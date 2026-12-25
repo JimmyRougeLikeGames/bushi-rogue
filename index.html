@@ -117,7 +117,7 @@
   .badge { position: absolute; top: -8px; right: -4px; background: #1a1400; color: #ffd34d; border: 1.5px solid #ffd34d;
     border-radius: 999px; font-size: 11px; font-weight: 800; padding: 2px 6px; min-width: 30px; text-align: center; display: none; z-index: 2; }
   /* ---------- BLOCK: shield with a wind gust ---------- */
-  #blockBtn { position: absolute; z-index: 40; display: none; width: 124px; height: 124px; padding: 0;
+  #blockBtn { position: absolute; z-index: 45; display: none; width: 124px; height: 124px; padding: 0;
     background: transparent; border: none; cursor: pointer;
     filter: drop-shadow(0 0 16px rgba(255,205,60,.75)) drop-shadow(0 4px 10px rgba(0,0,0,.55)); }
   #blockBtn:active { transform: scale(.93); }
@@ -220,6 +220,37 @@
   <div id="archText">DUNGEON 1</div>
   <div id="yourMove">YOUR MOVE</div>
   <div id="cards"></div>
+
+  <div class="screen" id="titleScreen">
+    <h1>BUSHI ROGUE</h1>
+    <p id="titleBest">BEST 0</p>
+    <p>Survive the horde. Block the hits. Kill the boss, take his power.</p>
+    <button class="bigBtn" id="startBtn" type="button">TAP TO START</button>
+    <p class="credits">'Clash Defiant' Kevin MacLeod (incompetech.com) — CC BY 4.0 · 'Oppressive Gloom' Kevin MacLeod (incompetech.com) — CC BY 4.0 · 'Swordsman under the Moon' — Otomusu · Zombie voices: artisticdude, EmoPreben, ianzazz (OpenGameArt, CC0)</p>
+  </div>
+
+  <div class="screen" id="noticeScreen">
+    <h2 id="noticeText">SURVIVE THE HORDE</h2>
+  </div>
+
+  <div class="screen" id="draftScreen">
+    <h2>ROGUE ABILITY</h2>
+    <p>Pick 1</p>
+    <div id="draftCards"></div>
+  </div>
+
+  <div class="screen" id="stealScreen">
+    <h2>BOSS SPECIAL ACQUIRED</h2>
+    <div id="stealList"></div>
+    <button class="bigBtn" id="stealBtn" type="button">CONTINUE</button>
+  </div>
+
+  <div class="screen" id="overScreen">
+    <h2>RUN OVER</h2>
+    <p id="finalScore">SCORE 0</p>
+    <p id="finalBest">BEST 0</p>
+    <button class="bigBtn" id="againBtn" type="button">NEW RUN</button>
+  </div>
   <button id="blockBtn" type="button" aria-label="Block">
     <svg viewBox="0 0 124 124" aria-hidden="true">
       <defs>
@@ -272,37 +303,6 @@
     </svg>
     <span class="blockLbl">BLOCK</span>
   </button>
-
-  <div class="screen" id="titleScreen">
-    <h1>BUSHI ROGUE</h1>
-    <p id="titleBest">BEST 0</p>
-    <p>Survive the horde. Block the hits. Kill the boss, take his power.</p>
-    <button class="bigBtn" id="startBtn" type="button">TAP TO START</button>
-    <p class="credits">'Clash Defiant' Kevin MacLeod (incompetech.com) — CC BY 4.0 · 'Oppressive Gloom' Kevin MacLeod (incompetech.com) — CC BY 4.0 · 'Swordsman under the Moon' — Otomusu · Zombie voices: artisticdude, EmoPreben, ianzazz (OpenGameArt, CC0)</p>
-  </div>
-
-  <div class="screen" id="noticeScreen">
-    <h2 id="noticeText">SURVIVE THE HORDE</h2>
-  </div>
-
-  <div class="screen" id="draftScreen">
-    <h2>ROGUE ABILITY</h2>
-    <p>Pick 1</p>
-    <div id="draftCards"></div>
-  </div>
-
-  <div class="screen" id="stealScreen">
-    <h2>BOSS SPECIAL ACQUIRED</h2>
-    <div id="stealList"></div>
-    <button class="bigBtn" id="stealBtn" type="button">CONTINUE</button>
-  </div>
-
-  <div class="screen" id="overScreen">
-    <h2>RUN OVER</h2>
-    <p id="finalScore">SCORE 0</p>
-    <p id="finalBest">BEST 0</p>
-    <button class="bigBtn" id="againBtn" type="button">NEW RUN</button>
-  </div>
 </div>
 
 <script>
@@ -419,6 +419,7 @@ function freshState(best) {
     crumbleAlt: false,
     muted: false, hasDied: false,
     choiceShownAt: 0, turnId: 0, turnDeadline: 0, turnConcluded: false, turnPendingEffect: false, fogClockStarted: false,
+    greyKey: null, greyStartAt: 0, greyEndAt: 0,
     poisonTicks: [], burnTicks: [], groundRounds: 0, toxicRounds: 0,
     veilNext: false, bossStunned: false, bossNextHalf: false, bossNextSoft: false,
     playerNextHalf: false, snareNext: false, thunderDelay: false,
@@ -902,11 +903,34 @@ function refreshCardStates() {
     }
   });
 }
-setInterval(function () { refreshCardStates(); }, 100);
+function greyFadeTick() {
+  if (!S || S.greyKey == null) return;
+  if (S.phase === "choosing") { S.greyKey = null; return; }
+  var c = null;
+  cardEls.forEach(function (x) { if (x.key === S.greyKey) c = x; });
+  if (!c) { S.greyKey = null; return; }
+  var now = Date.now();
+  if (now >= S.greyEndAt) S.greyEndAt = now + 800; /* long film: the fade keeps creeping until the set re-opens */
+  var p = (now - S.greyStartAt) / (S.greyEndAt - S.greyStartAt);
+  if (p < 0) p = 0; if (p > 1) p = 1;
+  var newOpacity = 0.45 + 0.55 * p;
+  var curOpacity = parseFloat(c.el.style.opacity);
+  if (isNaN(curOpacity)) curOpacity = 0.45;
+  if (newOpacity < curOpacity) newOpacity = curOpacity;
+  c.el.style.opacity = newOpacity.toFixed(3);
+  var newGrey = 0.7 * (1 - p);
+  var curGrey = 0.7;
+  var gm = /grayscale\(([^)]+)\)/.exec(c.el.style.filter || "");
+  if (gm) { var pg = parseFloat(gm[1]); if (!isNaN(pg)) curGrey = pg; }
+  if (newGrey > curGrey) newGrey = curGrey;
+  c.el.style.filter = "grayscale(" + newGrey.toFixed(3) + ")";
+}
+setInterval(function () { refreshCardStates(); greyFadeTick(); }, 100);
 
 function showChoices() {
   if (!S || S.hp <= 0) return;
   if (!S.boss && S.cycleTime >= 170) { startBoss(); return; }
+  S.greyKey = null;
   S.phase = "choosing";
   S.choiceShownAt = Date.now();
   if (!S.fogClockStarted) { S.fogClockStarted = true; S.fogReadyAt = Date.now() + specialCountdownMs("fog"); }
@@ -930,15 +954,21 @@ function hideChoices() {
   $("cards").style.pointerEvents = "";
   $("yourMove").style.display = "none";
 }
-/* after a choice is used, the set STAYS VISIBLE through the 3-second gap:
+/* after a choice is used, the set STAYS VISIBLE through the whole turn:
    only the card that was picked wears the grey (marking what was used); the
-   rest stay lit. Nothing is pickable during the gap — the container takes no
-   taps and the handlers require phase "choosing". At the return moment
-   showChoices rebuilds the set fresh, so the grey comes off and every card
-   is lit and pickable together (the special follows its own 120s state). */
+   rest stay lit. Nothing is pickable mid-turn — the container takes no taps
+   and the handlers require phase "choosing". The picked card FADES BACK
+   gradually across the whole span until the set re-opens (the longer of the
+   3-second return and the move's full film/flow): greyFadeTick drives its
+   opacity steadily from 0.45 up to 1.0 and its grayscale from 0.7 down to 0
+   off the real timestamps (greyStartAt → greyEndAt = the turn deadline),
+   reaching full brightness exactly when showChoices rebuilds the set fresh
+   and every card is lit and pickable together (the special follows its own
+   120s state). */
 function greyOutPickedCard(key) {
   cardEls.forEach(function (c) { if (c.key === key) c.el.classList.add("grey"); });
   $("cards").style.pointerEvents = "none";
+  S.greyKey = key; S.greyStartAt = Date.now(); S.greyEndAt = S.turnDeadline;
 }
 function rollAngle(moveId) {
   var a = Math.random() < 0.5;
@@ -947,12 +977,20 @@ function rollAngle(moveId) {
   return a;
 }
 
-/* ================= TURN DEADLINE (choices return at tap + returnDelay) ================= */
+/* ================= TURNS (strictly sequential: a pressed choice COMPLETES) =================
+   Once a choice is pressed it must complete — its film/effect plays in full —
+   before the next choice can be pressed. No timer ever concludes a turn and
+   nothing cuts a film at the tap+returnDelay deadline: the turn concludes
+   only from the handler flow itself, at showChoicesWithDelay, once BOTH the
+   move has fully finished AND the picked card's grey return (tap +
+   returnDelay) has elapsed. S.turnDeadline still records that grey-return
+   moment (Fast Choices / Thunder Clap modify it as before). */
 var turnSeq = 0;
-var deadlineTimer = null;
 var defenseInterrupt = null;
 var defenseCancel = null; /* cancel handle of THE one open shield window — EVERY defenseRoll registers here while its window is up (horde rhythm strikes included, not only turn-bound boss strikes) and clears it when the window resolves, so startBoss() can close whichever window is open before the boss entrance plays. There is only ever one: a new window cannot open while another is up. */
-var defenseHoldDeadline = 0; /* while a turn-bound (boss) block window is open, this holds the moment that window closes; concludeTurn defers until the window resolves instead of cutting it short — the treatment turn-free horde strikes already get by never registering for interruption */
+var defenseTurnBound = false; /* true while the open shield window belongs to a live turn (a defenseRoll with a turnId — boss answers, Horde Call): card taps stay inert until it resolves. Turn-free horde windows leave it false, so they never swallow choice taps. */
+var hordeWindowOverTurn = false; /* true while a turn-free horde shield window is open over a live turn's waiting/enemy phase: card taps stay inert until it resolves (the turn underneath is still playing out) */
+var defenseHoldDeadline = 0; /* while a turn-bound (boss) block window is open, this holds the moment that window closes; the turn's conclusion waits for the window to resolve instead of cutting it short — the player always gets the full blockWindowSeconds(), and the answer flow concludes the turn itself the moment the defense settles */
 var MODAL_PHASES = ["draft", "steal", "bossIn", "bossdead", "arch", "dead"];
 function turnAlive(t) { return !!S && t != null && S.turnId === t && !S.turnConcluded; }
 function beginTurn() {
@@ -961,32 +999,7 @@ function beginTurn() {
   S.turnConcluded = false;
   S.turnPendingEffect = false;
   S.turnDeadline = Date.now() + returnDelay() * 1000;
-  if (deadlineTimer) clearTimeout(deadlineTimer);
-  deadlineTimer = setTimeout(function () { onDeadline(t); }, returnDelay() * 1000);
   return t;
-}
-function onDeadline(t) {
-  if (!S || S.turnId !== t || S.turnConcluded) return;
-  if (MODAL_PHASES.indexOf(S.phase) >= 0) return; /* modal flows are never interrupted */
-  if (S.thunderDelay) {
-    S.thunderDelay = false;
-    centerMsg("THUNDER CLAP \u2014 SHAKEN", 1200, "#7fb2ff");
-    S.turnDeadline = Date.now() + 1500;
-    deadlineTimer = setTimeout(function () { onDeadline(t); }, 1500);
-    return;
-  }
-  concludeTurn(t);
-}
-function concludeTurn(t) {
-  if (!S || S.turnId !== t || S.turnConcluded) return;
-  if (MODAL_PHASES.indexOf(S.phase) >= 0) return;
-  if (defenseHoldDeadline) return; /* a boss block window is open: the deadline DEFERS until the window resolves (catch or expiry) — the player always gets the full blockWindowSeconds(); the answer flow concludes the turn itself the moment the defense settles */
-  S.turnConcluded = true;
-  if (defenseInterrupt) { var f = defenseInterrupt; defenseInterrupt = null; f(); }
-  if (clipFin) clipFin();
-  if (samFin) samFin();
-  if (S.turnPendingEffect) return; /* the special handler applies its effect, then finishes the conclusion */
-  finishConclusion();
 }
 function finishConclusion() {
   if (!S || S.hp <= 0) return;
@@ -1082,22 +1095,24 @@ function checkDeath() {
 
 /* ================= PLAYER ACTIONS ================= */
 function onMove(mv) {
-  if (S.phase !== "choosing") return;
-  if ($("blockBtn").style.display === "block") return; /* a shield is up: the strike must be answered first */
+  if (S.phase === "defense") { if (defenseTurnBound || hordeWindowOverTurn) return; }
+  else if (S.phase !== "choosing") return;
+  if (defenseTurnBound) return;
   var pickedKey = mv.id;
   if (S.snareNext) {
     S.snareNext = false;
     mv = pick(MOVES);
     centerMsg("SNARED! RANDOM MOVE: " + mv.name, 1300, "#ffb0a5");
   }
+  var t = beginTurn();
   greyOutPickedCard(pickedKey);
   S.phase = "film";
-  var t = beginTurn();
   doPlayerMove(mv, false, t);
 }
 function onSpecial(sp) {
-  if (S.phase !== "choosing") return;
-  if ($("blockBtn").style.display === "block") return; /* a shield is up: the strike must be answered first */
+  if (S.phase === "defense") { if (defenseTurnBound || hordeWindowOverTurn) return; }
+  else if (S.phase !== "choosing") return;
+  if (defenseTurnBound) return;
   var now = Date.now();
   if (now < liveReadyAt(sp.key)) return; /* still counting down from 120 */
   var t = beginTurn();
@@ -1125,9 +1140,10 @@ async function doFog(t) {
     bossAnswer(t);
   } else {
     var onScreen = currentAttackers() + 2;
-    killZombies(onScreen);
+    var fogKills = onScreen <= 5 ? onScreen : rnd(5, onScreen);
+    killZombies(fogKills);
     if (!turnAlive(t)) { finishConclusion(); return; }
-    centerMsg("POISON FOG \u2014 HORDE CLEARED", 1500, "#7dd87d");
+    centerMsg("POISON FOG \u2014 " + fogKills + " KILLED", 1500, "#7dd87d");
     if (await maybeDraft()) return;
     hordeAnswer(t);
   }
@@ -1166,9 +1182,9 @@ async function doPlayerMove(mv, isSecond, t) {
   hideSam(); /* his move film takes the full stage */
   SFX.whoosh(mv.id);
   var flip = rollAngle(mv.id);
-  /* horde turns: the film yields at ~1.15s so the turn resolves well inside
-     the tap+3s choice deadline (horde strikes run on their own 3s rhythm,
-     not inside the turn). Boss fights keep their full-length film. */
+  /* horde turns: the film yields at ~1.15s (horde strikes run on their own
+     random-gap rhythm, not inside the turn). Boss fights keep their
+     full-length film. */
   await playClip(mv.clip, { flip: flip, ms: S.boss ? 2400 : 1150 });
   if (!turnAlive(t)) return;
   if (S.boss) {
@@ -1250,6 +1266,7 @@ function defenseRoll(opts) {
   opts = opts || {};
   return new Promise(function (resolve) {
     var settled = false;
+    var openedWindow = false;
     var timers = [];
     var roam = null, winTo = null;
     function done(r) {
@@ -1259,6 +1276,7 @@ function defenseRoll(opts) {
       if (winTo) { clearTimeout(winTo); winTo = null; }
       if (defenseInterrupt === myInterrupt) defenseInterrupt = null;
       if (defenseCancel === myInterrupt) defenseCancel = null; /* window resolved normally: its cancel handle is gone */
+      if (openedWindow) defenseTurnBound = false;
       if (opts.turnId != null) defenseHoldDeadline = 0; /* window resolved: any deferred deadline now concludes through the answer flow */
       $("blockBtn").style.display = "none";
       resolve(r);
@@ -1267,6 +1285,7 @@ function defenseRoll(opts) {
       if (roam) { clearInterval(roam); roam = null; }
       if (winTo) { clearTimeout(winTo); winTo = null; }
       $("blockBtn").style.display = "none";
+      defenseTurnBound = false;
       done("interrupted");
     };
     /* only turn-bound strikes (boss answers) register for deadline interruption;
@@ -1295,6 +1314,7 @@ function defenseRoll(opts) {
     if (!opening) { landHit(opts).then(hitDone); return; }
     /* BLOCK opening: the shield + wind gust, roaming, catch window */
     defenseCancel = myInterrupt; /* every open window registers its cancel handle — horde rhythm strikes included — so the boss entrance can close this exact window if it fires mid-window */
+    openedWindow = true; defenseTurnBound = opts.turnId != null;
     S.phase = "defense";
     var btn = $("blockBtn");
     var stage = $("stage");
@@ -1324,6 +1344,7 @@ function defenseRoll(opts) {
       btn.style.display = "none";
       if (defenseInterrupt === myInterrupt) defenseInterrupt = null; /* outcome locked: the strike lands */
       if (defenseCancel === myInterrupt) defenseCancel = null;
+      defenseTurnBound = false;
       if (layered) {
         /* the shield expired — the strike lands NOW, for full damage, on the
            center samurai (hurt film plays over the landed hit) */
@@ -1345,6 +1366,7 @@ function defenseRoll(opts) {
       btn.style.display = "none";
       if (defenseInterrupt === myInterrupt) defenseInterrupt = null; /* outcome locked: blocked */
       if (defenseCancel === myInterrupt) defenseCancel = null;
+      defenseTurnBound = false;
       SFX.clang(!!S.boss && !opts.hordeStrike);
       S.blocks++; addScore(5);
       var heal = abLvl("blocksurge") * 2;
@@ -1416,9 +1438,9 @@ async function hordeAnswer(t) {
   if (t != null && !turnAlive(t)) return;
   if (S.cycleTime >= 170 && !S.boss) { startBoss(); return; }
   /* the horde no longer strikes inside the turn flow: zombie attacks run on
-     their own fixed 3-second rhythm (the scheduler below), independent of the
+     their own random-gap rhythm (the scheduler below), independent of the
      player's turns. The turn flow only ticks the round-based effects and
-     returns the choices at the tap deadline. */
+     concludes the turn through showChoicesWithDelay. */
   samIdleShow();
   S.phase = "enemy";
   tickDots();
@@ -1428,38 +1450,52 @@ async function hordeAnswer(t) {
 }
 
 /* ================= HORDE ATTACK RHYTHM =================
-   During horde play a zombie attack falls due EVERY 3.0 SECONDS: one random
-   zombie throws one random strike (lunge/swipe/grab on the back layer, groan
-   at launch), and its ONE shield opens with the 3-second block window. The
-   cadence is independent of the player's turns — attacks come while choosing,
-   while the choices wait greyed, and between turns. If an attack falls due
+   During horde play a zombie strike pops up at a RANDOM moment: after a
+   strike RESOLVES (caught or expired), the next strike is rolled fresh at
+   1–10 seconds later (hordeGapMs) — never on a fixed beat. One random zombie
+   throws one random strike (lunge/swipe/grab on the back layer, groan at
+   launch), and its ONE shield opens with the 3-second block window. The
+   rhythm is independent of the player's turns — strikes come while choosing,
+   while the choices wait greyed, and between turns. No strikes while a modal
+   flow is active (draft, steal, boss entrance/death, arch, death, title,
+   game over) or a boss fight is running: if a strike falls due during a
+   modal, the roll happens after the modal clears. If a strike falls due
    while the player's move film is playing, it launches the moment that film
-   resolves. If a modal flow is active (draft, steal, boss entrance/death,
-   arch, death, title, game over) or a boss fight is running, the attack is
-   HELD until horde play resumes. Only one shield is ever on screen: if a
-   window is still open when the next attack comes due, that attack launches
-   immediately after the window resolves. */
+   resolves. Only one shield is ever on screen: a new strike never launches
+   while another window is still open. */
 var hordeAtkNextAt = 0;
 var hordeAtkBusy = false;
+function hordeGapMs() { return 1000 + Math.random() * 9000; }
 function hordePlayActive() {
   if (!S || S.boss || S.hp <= 0) return false;
   return S.phase === "choosing" || S.phase === "waiting" || S.phase === "enemy";
 }
 function launchHordeAttack() {
   hordeAtkBusy = true;
-  hordeAtkNextAt = Date.now() + 3000;
   var resumePhase = S.phase;
+  hordeWindowOverTurn = (resumePhase === "waiting" || resumePhase === "enemy");
   defenseRoll({ dmg: rnd(8, 14), clip: pick(HORDE_ATTACKS), hordeStrike: true }).then(function () {
     hordeAtkBusy = false;
+    hordeAtkNextAt = Date.now() + hordeGapMs(); /* the next gap is rolled at resolution, never at launch */
+    hordeWindowOverTurn = false;
     if (!S) return;
     if (S.phase === "defense") S.phase = resumePhase;
     if (S.hp <= 0) checkDeath();
   });
 }
 setInterval(function () {
-  if (!hordePlayActive() || hordeAtkBusy) return;
-  if (hordeAtkNextAt === 0) { hordeAtkNextAt = Date.now() + 3000; return; }
-  if (Date.now() >= hordeAtkNextAt) launchHordeAttack();
+  if (!S || S.boss || S.hp <= 0) return;
+  if (MODAL_PHASES.indexOf(S.phase) >= 0 || S.phase === "title") {
+    if (hordeAtkNextAt > 0 && Date.now() >= hordeAtkNextAt) hordeAtkNextAt = -1; /* fell due during a modal: re-roll after it clears */
+    return;
+  }
+  if (!hordePlayActive()) {
+    /* the player's move film is playing: a due strike launches the moment the film resolves; a modal-held roll starts now */
+    if (hordeAtkNextAt === -1) hordeAtkNextAt = Date.now() + hordeGapMs();
+    return;
+  }
+  if (hordeAtkNextAt === -1 || hordeAtkNextAt === 0) { hordeAtkNextAt = Date.now() + hordeGapMs(); return; }
+  if (!hordeAtkBusy && Date.now() >= hordeAtkNextAt) launchHordeAttack();
 }, 100);
 function tickDots() {
   /* player poison / burn from boss techniques tick per round */
@@ -1479,30 +1515,32 @@ function tickDots() {
   }
 }
 function showChoicesWithDelay(t) {
-  /* anchored to the tap deadline: the full set returns exactly at
-     tap + returnDelay() \u2014 the beginTurn deadline timer concludes the turn
-     and brings the choices back. If the deadline already passed while a
-     modal flow held the game, return now; Thunder Clap still adds +1.5s. */
+  /* THE single conclusion point of a turn (hordeAnswer and bossAnswer both
+     end here): the handler flow has fully finished, so the set re-opens as
+     soon as the picked card's grey return (tap + returnDelay) has also
+     elapsed — if the film/flow ran longer, the set returns right now;
+     Thunder Clap still adds +1.5s to the return. No timer anywhere else may
+     conclude a turn or cut a film. */
   if (!S || S.hp <= 0) return;
   if (t != null && S.turnId !== t) return;
   if (S.turnConcluded) return;
   S.phase = "waiting";
   idleFilm();
   var remaining = S.turnDeadline - Date.now();
-  if (remaining <= 0) {
-    if (S.thunderDelay) {
-      S.thunderDelay = false;
-      centerMsg("THUNDER CLAP \u2014 SHAKEN", 1200, "#7fb2ff");
-      setTimeout(function () {
-        if (!S || S.hp <= 0 || S.phase !== "waiting") return;
-        S.turnConcluded = true;
-        showChoices();
-      }, 1500);
-      return;
-    }
+  if (S.thunderDelay) {
+    S.thunderDelay = false;
+    centerMsg("THUNDER CLAP \u2014 SHAKEN", 1200, "#7fb2ff");
+    S.turnDeadline += 1500;
+    if (S.greyEndAt) S.greyEndAt += 1500;
+    remaining += 1500;
+  }
+  if (remaining <= 0) { S.turnConcluded = true; showChoices(); return; }
+  setTimeout(function () {
+    if (!S || S.hp <= 0 || S.turnId !== t || S.turnConcluded) return;
+    if (MODAL_PHASES.indexOf(S.phase) >= 0) return;
     S.turnConcluded = true;
     showChoices();
-  }
+  }, remaining);
 }
 
 /* ================= BOSS ================= */
@@ -1666,7 +1704,7 @@ async function archWalk() {
 function startCycle() {
   S.cycleTime = 0;
   hordeAtkBusy = false;
-  hordeAtkNextAt = Date.now() + 3000;
+  hordeAtkNextAt = Date.now() + hordeGapMs();
   playMusic("battle");
   S.phase = "choosing";
   /* world event roll ~50% */
