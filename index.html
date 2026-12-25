@@ -135,8 +135,8 @@
     72% { opacity: .8; }
     100% { transform: translateX(30px); opacity: 0; }
   }
-  #blockBtn .shieldPulse { transform-origin: 62px 56px; animation: shieldPulse .75s ease-in-out infinite alternate; }
-  @keyframes shieldPulse { from { transform: scale(1); } to { transform: scale(1.045); } }
+  #blockBtn .shieldPulse { transform-origin: 62px 56px; animation: shieldPulse .8s ease-in-out infinite alternate; }
+  @keyframes shieldPulse { from { transform: scale(0.88); } to { transform: scale(1.13); } }
   /* ---------- full screens ---------- */
   .screen { position: absolute; inset: 0; z-index: 50; display: none; flex-direction: column; align-items: center; justify-content: center;
     background: rgba(5,5,8,.72); text-align: center; padding: 24px calc(env(safe-area-inset-right, 0px) + 18px) calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 24px) calc(env(safe-area-inset-left, 0px) + 18px); }
@@ -261,11 +261,11 @@
           <stop offset="1" stop-color="#7a5200" />
         </linearGradient>
         <linearGradient id="steelGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="#f4f7fa" />
-          <stop offset=".28" stop-color="#c3ccd6" />
-          <stop offset=".55" stop-color="#8d99a8" />
-          <stop offset=".8" stop-color="#5d6875" />
-          <stop offset="1" stop-color="#39424e" />
+          <stop offset="0" stop-color="#8a5a00" />
+          <stop offset=".28" stop-color="#d99a16" />
+          <stop offset=".55" stop-color="#f6c945" />
+          <stop offset=".8" stop-color="#d99a16" />
+          <stop offset="1" stop-color="#8a5a00" />
         </linearGradient>
         <linearGradient id="crestGrad" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stop-color="#ff8a7a" />
@@ -702,53 +702,120 @@ function ambientTick() {
 }
 
 /* ================= VIDEO ================= */
-var clipTimer = null;
-var clipFin = null;
 var moveFilmActive = false; /* true while a pressed choice's film owns the back (#film) layer: nothing else may swap that layer until the film ends — strike, hurt and block films route to the center samurai layer instead, so the move film always plays to its end */
 function setFilm(src, opts) {
   opts = opts || {};
   film.classList.toggle("flip", !!opts.flip);
-  film.playbackRate = opts.rate || 1;
   var wantLoop = !!opts.loop;
   if (film.getAttribute("src") !== src) { film.src = src; film.loop = wantLoop; }
   else film.loop = wantLoop;
+  film.playbackRate = opts.rate || 1;
   film.currentTime = 0;
   var p = film.play(); if (p && p.catch) p.catch(function () {});
 }
+var filmPendingCall = null;
 function playClip(src, opts) {
   opts = opts || {};
+  if (filmPendingCall) { var prevFilmCall = filmPendingCall; filmPendingCall = null; prevFilmCall.resolveNow(); }
   return new Promise(function (res) {
-    setFilm(src, opts);
     var ms = opts.ms || 2600;
+    var rate = opts.rate || 1;
     var done = false;
-    function fin() { if (done) return; done = true; clearTimeout(clipTimer); film.removeEventListener("ended", fin); if (clipFin === fin) clipFin = null; res(); }
-    clipFin = fin;
+    var hardTimer = null;
+    var capTimer = null;
+    var capArmed = false;
+    var call = null;
+    function cleanup() {
+      if (hardTimer) { clearTimeout(hardTimer); hardTimer = null; }
+      if (capTimer) { clearTimeout(capTimer); capTimer = null; }
+      film.removeEventListener("ended", fin);
+      film.removeEventListener("playing", onPlaying);
+      if (filmPendingCall === call) filmPendingCall = null;
+    }
+    function fin() { if (done) return; done = true; cleanup(); res(); }
+    function onPlaying() {
+      if (done || capArmed) return;
+      capArmed = true;
+      if (hardTimer) { clearTimeout(hardTimer); hardTimer = null; }
+      var capMs;
+      var dur = film.duration;
+      var pr = film.playbackRate || rate;
+      if (typeof dur === "number" && isFinite(dur) && dur > 0) {
+        var remaining = dur - (film.currentTime || 0);
+        if (remaining < 0) remaining = 0;
+        capMs = (remaining / pr) * 1000 + 900;
+      } else {
+        capMs = (ms / rate) + 1500;
+      }
+      capTimer = setTimeout(fin, capMs);
+    }
+    call = { resolveNow: fin };
+    filmPendingCall = call;
     film.addEventListener("ended", fin);
-    clipTimer = setTimeout(fin, ms / (opts.rate || 1));
+    film.addEventListener("playing", onPlaying);
+    setFilm(src, opts);
+    if (!film.paused && film.readyState >= 2) onPlaying();
+    if (!capArmed) {
+      hardTimer = setTimeout(fin, (ms / rate) + 4000);
+    }
   });
 }
 /* ---- center samurai layer: during the horde phase he never leaves the screen ---- */
 var samEl = $("samCenter");
-var samTimer = null;
-var samFin = null;
 function setSam(src, opts) {
   opts = opts || {};
+  if (opts.rate) { try { samEl.playbackRate = opts.rate; } catch (e) {} }
   var wantLoop = !!opts.loop;
   if (samEl.getAttribute("src") !== src) { samEl.src = src; samEl.loop = wantLoop; }
   else samEl.loop = wantLoop;
   samEl.currentTime = 0;
   var p = samEl.play(); if (p && p.catch) p.catch(function () {});
 }
+var samPendingCall = null;
 function playSam(src, opts) {
   opts = opts || {};
+  if (samPendingCall) { var prevSamCall = samPendingCall; samPendingCall = null; prevSamCall.resolveNow(); }
   return new Promise(function (res) {
-    setSam(src, opts);
     var ms = opts.ms || 2000;
+    var rate = opts.rate || 1;
     var done = false;
-    function fin() { if (done) return; done = true; clearTimeout(samTimer); samEl.removeEventListener("ended", fin); if (samFin === fin) samFin = null; res(); }
-    samFin = fin;
+    var hardTimer = null;
+    var capTimer = null;
+    var capArmed = false;
+    var call = null;
+    function cleanup() {
+      if (hardTimer) { clearTimeout(hardTimer); hardTimer = null; }
+      if (capTimer) { clearTimeout(capTimer); capTimer = null; }
+      samEl.removeEventListener("ended", fin);
+      samEl.removeEventListener("playing", onPlaying);
+      if (samPendingCall === call) samPendingCall = null;
+    }
+    function fin() { if (done) return; done = true; cleanup(); res(); }
+    function onPlaying() {
+      if (done || capArmed) return;
+      capArmed = true;
+      if (hardTimer) { clearTimeout(hardTimer); hardTimer = null; }
+      var capMs;
+      var dur = samEl.duration;
+      var pr = samEl.playbackRate || rate;
+      if (typeof dur === "number" && isFinite(dur) && dur > 0) {
+        var remaining = dur - (samEl.currentTime || 0);
+        if (remaining < 0) remaining = 0;
+        capMs = (remaining / pr) * 1000 + 900;
+      } else {
+        capMs = (ms / rate) + 1500;
+      }
+      capTimer = setTimeout(fin, capMs);
+    }
+    call = { resolveNow: fin };
+    samPendingCall = call;
     samEl.addEventListener("ended", fin);
-    samTimer = setTimeout(fin, ms);
+    samEl.addEventListener("playing", onPlaying);
+    setSam(src, opts);
+    if (!samEl.paused && samEl.readyState >= 2) onPlaying();
+    if (!capArmed) {
+      hardTimer = setTimeout(fin, (ms / rate) + 4000);
+    }
   });
 }
 function samIdleShow() {
@@ -756,9 +823,51 @@ function samIdleShow() {
   setSam(CLIPS.idle, { loop: true });
 }
 function hideSam() { samEl.style.display = "none"; }
+function isOneShotPlayingOnFilm() {
+  if (!film) return false;
+  if (film.loop) return false;
+  if (film.ended) return false;
+  if (!film.getAttribute("src")) return false;
+  return true;
+}
+function deferFilmIdleUntilEnded(applyFn) {
+  var srcAtDefer = film.getAttribute("src");
+  var fallbackTimer = null;
+  function onEnded() {
+    if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = null; }
+    film.removeEventListener("ended", onEnded);
+    if (film.getAttribute("src") !== srcAtDefer) return;
+    applyFn();
+  }
+  film.addEventListener("ended", onEnded);
+  var dur = film.duration;
+  var pr = film.playbackRate || 1;
+  var fallbackMs;
+  if (typeof dur === "number" && isFinite(dur) && dur > 0) {
+    var remaining = dur - (film.currentTime || 0);
+    if (remaining < 0) remaining = 0;
+    fallbackMs = (remaining / pr) * 1000 + 2500;
+  } else {
+    fallbackMs = 9000;
+  }
+  fallbackTimer = setTimeout(function () {
+    film.removeEventListener("ended", onEnded);
+    if (film.getAttribute("src") !== srcAtDefer) return;
+    applyFn();
+  }, fallbackMs);
+}
 function hordeStageIdle() {
   /* back layer: the swaying horde; center layer: the samurai, mid-frame */
   film.classList.remove("flip");
+  if (isOneShotPlayingOnFilm()) {
+    samIdleShow();
+    deferFilmIdleUntilEnded(function () {
+      film.classList.remove("flip");
+      setFilm(CLIPS.hordeIdle, { loop: true });
+      samIdleShow();
+    });
+    return;
+  }
   setFilm(CLIPS.hordeIdle, { loop: true });
   samIdleShow();
 }
@@ -768,7 +877,18 @@ function playBlockClip() {
 }
 function idleFilm() {
   film.classList.remove("flip");
-  if (S.boss) { setFilm(CLIPS.hordeIdle, { loop: true }); hideSam(); }
+  if (S.boss) {
+    if (isOneShotPlayingOnFilm()) {
+      hideSam();
+      deferFilmIdleUntilEnded(function () {
+        film.classList.remove("flip");
+        setFilm(CLIPS.hordeIdle, { loop: true });
+        hideSam();
+      });
+      return;
+    }
+    setFilm(CLIPS.hordeIdle, { loop: true }); hideSam();
+  }
   else hordeStageIdle();
 }
 
