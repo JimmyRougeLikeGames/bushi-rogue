@@ -991,6 +991,9 @@ var defenseCancel = null; /* cancel handle of THE one open shield window — EVE
 var defenseTurnBound = false; /* true while the open shield window belongs to a live turn (a defenseRoll with a turnId — boss answers, Horde Call): card taps stay inert until it resolves. Turn-free horde windows leave it false, so they never swallow choice taps. */
 var hordeWindowOverTurn = false; /* true while a turn-free horde shield window is open over a live turn's waiting/enemy phase: card taps stay inert until it resolves (the turn underneath is still playing out) */
 var defenseHoldDeadline = 0; /* while a turn-bound (boss) block window is open, this holds the moment that window closes; the turn's conclusion waits for the window to resolve instead of cutting it short — the player always gets the full blockWindowSeconds(), and the answer flow concludes the turn itself the moment the defense settles */
+var activeWindow = null; /* control handle of THE one open shield window, registered by defenseRoll while its window is up and cleared when it resolves. MOVE FREEZE (Jimmy's rule: a pressed choice completes BEFORE anything): pressing a choice freezes the open window — its countdown pauses with the remaining time preserved and the shield stays visible — and the move's completion (the answer flow) resumes it. A shield tap while frozen registers the catch only; the block film and resolution run at resume, never over the move film. */
+function freezeActiveWindow() { if (activeWindow) activeWindow.freeze(); }
+function resumeActiveWindow() { if (activeWindow) activeWindow.resume(); }
 var MODAL_PHASES = ["draft", "steal", "bossIn", "bossdead", "arch", "dead"];
 function turnAlive(t) { return !!S && t != null && S.turnId === t && !S.turnConcluded; }
 function beginTurn() {
@@ -1004,6 +1007,7 @@ function beginTurn() {
 function finishConclusion() {
   if (!S || S.hp <= 0) return;
   if (MODAL_PHASES.indexOf(S.phase) >= 0) return;
+  resumeActiveWindow(); /* the move is over on this path too: never leave a frozen shield window hanging */
   showChoices();
 }
 
@@ -1107,6 +1111,7 @@ function onMove(mv) {
   var t = beginTurn();
   greyOutPickedCard(pickedKey);
   S.phase = "film";
+  freezeActiveWindow(); /* the whole fight waits on this move: an open shield window freezes until the move fully completes */
   doPlayerMove(mv, false, t);
 }
 function onSpecial(sp) {
@@ -1118,6 +1123,7 @@ function onSpecial(sp) {
   var t = beginTurn();
   greyOutPickedCard(sp.key);
   S.phase = "film";
+  freezeActiveWindow(); /* the whole fight waits on this move: an open shield window freezes until the move fully completes */
   if (sp.key === "fog") {
     S.fogReadyAt = now + specialCountdownMs("fog");
     doFog(t);
@@ -1186,7 +1192,7 @@ async function doPlayerMove(mv, isSecond, t) {
      random-gap rhythm, not inside the turn). Boss fights keep their
      full-length film. */
   await playClip(mv.clip, { flip: flip, ms: S.boss ? 2400 : 1150 });
-  if (!turnAlive(t)) return;
+  if (!turnAlive(t)) { resumeActiveWindow(); return; }
   if (S.boss) {
     var dmg = mv.bossDmg + abLvl("heavy") * 4 + (mv.id === "slash" ? abLvl("bane") * 8 : 0);
     var dealt = damageBoss(dmg);
@@ -1267,6 +1273,7 @@ function defenseRoll(opts) {
   return new Promise(function (resolve) {
     var settled = false;
     var openedWindow = false;
+    var winHandle = null; /* this window's freeze/resume handle while it is the active window */
     var timers = [];
     var roam = null, winTo = null;
     function done(r) {
@@ -1276,6 +1283,7 @@ function defenseRoll(opts) {
       if (winTo) { clearTimeout(winTo); winTo = null; }
       if (defenseInterrupt === myInterrupt) defenseInterrupt = null;
       if (defenseCancel === myInterrupt) defenseCancel = null; /* window resolved normally: its cancel handle is gone */
+      if (winHandle && activeWindow === winHandle) activeWindow = null; /* the window is gone: nothing left to freeze or resume */
       if (openedWindow) defenseTurnBound = false;
       if (opts.turnId != null) defenseHoldDeadline = 0; /* window resolved: any deferred deadline now concludes through the answer flow */
       $("blockBtn").style.display = "none";
@@ -1336,8 +1344,18 @@ function defenseRoll(opts) {
     }
     moveBtn();
     btn.style.display = "block";
-    roam = setInterval(moveBtn, 260);
-    winTo = setTimeout(function () {
+    /* MOVE FREEZE state: winDeadline/winRemaining drive the catch countdown.
+       freezeWindow() (called when the player presses a choice) clears the
+       countdown and the roam with the remaining time preserved; the shield
+       stays visible where it stands. resumeWindow() (called when the move
+       fully completes) re-arms the countdown with exactly that remaining
+       time — the strike does NOT auto-land at move end — or, if a catch was
+       registered during the freeze, runs the catch resolution then. */
+    var winDeadline = Date.now() + winSec * 1000;
+    var winRemaining = winSec * 1000;
+    var winFrozen = false;
+    var pendingCatch = false;
+    function expireWindow() {
       if (caught) return;
       if (roam) { clearInterval(roam); roam = null; }
       winTo = null;
@@ -1358,9 +1376,8 @@ function defenseRoll(opts) {
         return;
       }
       landHit(opts).then(hitDone);
-    }, winSec * 1000);
-    btn.onclick = function () {
-      if (caught) return; caught = true;
+    }
+    function resolveCatch() {
       if (winTo) { clearTimeout(winTo); winTo = null; }
       if (roam) { clearInterval(roam); roam = null; }
       btn.style.display = "none";
@@ -1399,7 +1416,38 @@ function defenseRoll(opts) {
       }
       playBlockClip().then(afterBlockFilm, afterBlockFilm);
       later(afterBlockFilm, 1300);
+    }
+    btn.onclick = function () {
+      if (winFrozen) {
+        /* the player's move is still playing: register the catch ONLY — no
+           block film, no resolution, no center-layer switch until the move
+           fully completes; resumeWindow() runs resolveCatch() then */
+        if (!caught && !pendingCatch) { caught = true; pendingCatch = true; }
+        return;
+      }
+      if (caught) return; caught = true;
+      resolveCatch();
     };
+    function freezeWindow() {
+      if (winFrozen || caught || settled) return;
+      winFrozen = true;
+      if (winTo) { clearTimeout(winTo); winTo = null; }
+      if (roam) { clearInterval(roam); roam = null; }
+      winRemaining = Math.max(0, winDeadline - Date.now());
+      /* the shield stays exactly where it is: visible, tappable, unmoving */
+    }
+    function resumeWindow() {
+      if (!winFrozen || settled) return;
+      winFrozen = false;
+      if (pendingCatch) { pendingCatch = false; resolveCatch(); return; }
+      winDeadline = Date.now() + winRemaining;
+      roam = setInterval(moveBtn, 260);
+      winTo = setTimeout(expireWindow, winRemaining);
+    }
+    winHandle = { freeze: freezeWindow, resume: resumeWindow };
+    activeWindow = winHandle;
+    roam = setInterval(moveBtn, 260);
+    winTo = setTimeout(expireWindow, winSec * 1000);
   });
 }
 async function landHit(opts) {
@@ -1436,6 +1484,7 @@ function currentAttackers() {
 async function hordeAnswer(t) {
   if (S.hp <= 0) return;
   if (t != null && !turnAlive(t)) return;
+  resumeActiveWindow(); /* the player's move has fully completed: a shield window frozen by the press resumes here with its remaining time intact (a catch registered during the move resolves now, block film and all) */
   if (S.cycleTime >= 170 && !S.boss) { startBoss(); return; }
   /* the horde no longer strikes inside the turn flow: zombie attacks run on
      their own random-gap rhythm (the scheduler below), independent of the
@@ -1462,7 +1511,12 @@ async function hordeAnswer(t) {
    modal, the roll happens after the modal clears. If a strike falls due
    while the player's move film is playing, it launches the moment that film
    resolves. Only one shield is ever on screen: a new strike never launches
-   while another window is still open. */
+   while another window is still open. MOVE FREEZE: if a window is already
+   open when the player presses a choice, the window freezes for the whole
+   move — countdown paused with its remaining time preserved, shield visible
+   where it stands, no expiry, no hurt film, no center-layer switch — and
+   resumes with that remaining time when the move completes; a catch tapped
+   during the freeze registers and resolves only at that resume. */
 var hordeAtkNextAt = 0;
 var hordeAtkBusy = false;
 function hordeGapMs() { return 1000 + Math.random() * 9000; }
@@ -1607,6 +1661,7 @@ async function bossAnswer(t) {
   if (!S.boss || S.hp <= 0) return;
   if (await afterPlayerHitBoss()) return;
   if (t != null && !turnAlive(t)) return;
+  resumeActiveWindow(); /* the player's move has fully completed: only now may the boss answer — his techniques and strikes wait for the move film like everything else */
   S.phase = "enemy";
   tickDots();
   if (S.boss.hp <= 0) { await bossDies(); return; }
@@ -1784,7 +1839,7 @@ setInterval(function () {
        instead of waiting for another turn. startBoss guards on S.boss/hp
        and sets phase "bossIn" + S.boss synchronously, so the turn flow's
        own checks cannot double-fire it. */
-    if (S.cycleTime >= 170 && !S.boss) { startBoss(); } /* startBoss closes any open shield window, then hides the choice row itself as the entrance (a modal) begins */
+    if (S.cycleTime >= 170 && !S.boss && S.phase !== "film") { startBoss(); } /* startBoss closes any open shield window, then hides the choice row itself as the entrance (a modal) begins. While a player's move film is playing the entrance WAITS: the turn flow (hordeAnswer / showChoices) fires it the moment the move completes, so the entrance film never plays over a move film */
   }
 }, 250);
 /* lightning */
