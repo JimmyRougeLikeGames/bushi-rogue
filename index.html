@@ -102,6 +102,34 @@
   #yourMove { position: absolute; left: 0; right: 0; z-index: 22; text-align: center; pointer-events: none;
     bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 128px);
     font-size: 15px; font-weight: 900; letter-spacing: .3em; text-shadow: 0 2px 8px #000, 0 0 14px rgba(0,0,0,.9); display: none; }
+  /* hesitation pick clock: thin draining line just under YOUR MOVE */
+  #pickBar { position: absolute; left: 50%; transform: translateX(-50%); width: min(46vw, 240px); height: 3px;
+    bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 115px);
+    z-index: 22; pointer-events: none; background: rgba(255,255,255,.18); border-radius: 2px; display: none; }
+  #pickBarFill { height: 100%; width: 100%; border-radius: 2px; }
+  /* ---------- boss kind overlays (game-laid over the neutral boss films) ---------- */
+  #bossAura { position: absolute; left: 50%; top: 32%; transform: translate(-50%, -50%);
+    width: min(86vw, 560px); height: min(54vh, 460px); z-index: 12; pointer-events: none;
+    display: none; border-radius: 50%; animation: bossAuraPulse 2.6s ease-in-out infinite alternate; }
+  @keyframes bossAuraPulse { from { opacity: .38; transform: translate(-50%, -50%) scale(.96); } to { opacity: .58; transform: translate(-50%, -50%) scale(1.05); } }
+  #bossFx { position: absolute; inset: 0; z-index: 13; pointer-events: none; overflow: hidden; }
+  .bfx { position: absolute; pointer-events: none; }
+  .bfx-puff { width: 130px; height: 130px; border-radius: 50%; transform: translate(-50%, -50%); animation: bfxPuff .95s ease-out forwards; }
+  @keyframes bfxPuff { from { transform: translate(-50%, -50%) scale(.35); opacity: .95; } to { transform: translate(-50%, -50%) scale(2.7); opacity: 0; } }
+  .bfx-drop { width: 8px; height: 15px; border-radius: 50%; animation: bfxDrop .85s ease-in forwards; }
+  @keyframes bfxDrop { from { transform: translate(-50%, 0); opacity: 1; } to { transform: translate(-50%, 115px); opacity: 0; } }
+  .bfx-bolt { transform: translate(-50%, -50%); animation: bfxBolt .8s linear forwards; }
+  @keyframes bfxBolt { 0%, 100% { opacity: 0; } 14% { opacity: 1; } 30% { opacity: .08; } 46% { opacity: 1; } 62% { opacity: .12; } 78% { opacity: 1; } }
+  .bfx-flash { width: 320px; height: 230px; border-radius: 50%; transform: translate(-50%, -50%); animation: bfxFlash .7s ease-out forwards; }
+  @keyframes bfxFlash { from { opacity: .8; } to { opacity: 0; } }
+  .bfx-ember { width: 9px; height: 9px; border-radius: 50%; animation: bfxEmber .95s ease-out forwards; }
+  @keyframes bfxEmber { from { transform: translate(-50%, -50%) scale(1); opacity: 1; } to { transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, -90px))) scale(.3); opacity: 0; } }
+  .bfx-shard { width: 20px; height: 26px; clip-path: polygon(50% 0, 100% 100%, 0 100%); animation: bfxShard .9s ease-out forwards; }
+  @keyframes bfxShard { from { transform: translate(-50%, -50%) rotate(0deg); opacity: 1; } to { transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 60px))) rotate(var(--rot, 120deg)); opacity: 0; } }
+  .bfx-shadow { width: 360px; height: 270px; border-radius: 50%; transform: translate(-50%, -50%); animation: bfxShadow 1s ease-in-out forwards; }
+  @keyframes bfxShadow { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.8); } 35% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1.18); } }
+  .bfx-wisp { width: 54px; height: 54px; border-radius: 50%; animation: bfxWisp 1.1s ease-out forwards; }
+  @keyframes bfxWisp { from { transform: translate(-50%, -50%); opacity: .9; } to { transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, -44px))); opacity: 0; } }
   #cards { position: absolute; left: 0; right: 0; z-index: 22; display: none; gap: 5px;
     padding: 0 calc(env(safe-area-inset-right, 0px) + 6px) calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 8px) calc(env(safe-area-inset-left, 0px) + 6px);
     bottom: 0; }
@@ -156,6 +184,7 @@
   .draftCard .lv { font-size: 11px; color: #ffd34d; font-weight: 800; margin-top: 5px; }
   #stealList { font-size: 16px; line-height: 1.7; font-weight: 700; }
   @media (prefers-reduced-motion: reduce) {
+    #bossAura { animation: none; opacity: .45; }
     #rain, #fogDrift { animation: none; }
     #blockBtn .gust, #blockBtn .shieldPulse { animation: none; }
     #blockBtn .gust { opacity: .8; }
@@ -174,6 +203,8 @@
   <div class="tint" id="rain"></div>
   <div class="tint" id="hurtVignette"></div>
   <div class="tint" id="flash"></div>
+  <div id="bossAura"></div>
+  <div id="bossFx"></div>
   <div id="scratch" aria-hidden="true">
     <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
       <g fill="#8f1218" opacity=".55" transform="translate(1.1,1.1)">
@@ -219,6 +250,7 @@
   <div id="centerMsg"></div>
   <div id="archText">DUNGEON 1</div>
   <div id="yourMove">YOUR MOVE</div>
+  <div id="pickBar"><div id="pickBarFill"></div></div>
   <div id="cards"></div>
 
   <div class="screen" id="titleScreen">
@@ -363,8 +395,7 @@ var KINDS = {
   ELECTRIC: { color: "#3f7fe0", rgb: "63,127,224", techs: ["Storm Blink", "Chain Lightning", "Thunder Clap"] },
   FIRE:     { color: "#e07b2a", rgb: "224,123,42", techs: ["Ember Burst", "Burning Ground", "Flame Charge"] },
   FROST:    { color: "#bfe3ec", rgb: "191,227,236", techs: ["Chill Aura", "Ice Armor", "Freeze Snap"] },
-  SHADOW:   { color: "#7a4fd0", rgb: "122,79,208", techs: ["Shadow Decoys", "Blink Strike", "Dark Veil"] },
-  IRON:     { color: "#b0524a", rgb: "176,82,74", techs: ["Bandage Snare", "Iron Wraps", "Horde Call"] }
+  SHADOW:   { color: "#7a4fd0", rgb: "122,79,208", techs: ["Shadow Decoys", "Blink Strike", "Dark Veil"] }
 };
 var KIND_NAMES = Object.keys(KINDS);
 var UNBLOCKABLE = { "Storm Blink": true, "Blink Strike": true };
@@ -385,10 +416,7 @@ var CONVERT = {
   "Freeze Snap":     { name: "Frost Snap", kind: "FROST", type: "passive", dmg: 0, note: "20% chance your hit halves his next attack" },
   "Shadow Decoys":   { name: "Shadow Double", kind: "SHADOW", type: "passive", dmg: 0, note: "15% chance his attack hits your decoy and misses" },
   "Blink Strike":    { name: "Blink Counter", kind: "SHADOW", type: "active", dmg: 12, note: "Fire: vanishing counter-strike for 12" },
-  "Dark Veil":       { name: "Veil Step", kind: "SHADOW", type: "active", dmg: 0, note: "Fire: shroud \u2014 his next attack misses completely" },
-  "Iron Wraps":      { name: "Iron Stance", kind: "IRON", type: "passive", dmg: 0, note: "Once per boss fight, a killing hit leaves you at 1 HP" },
-  "Bandage Snare":   { name: "Snare Throw", kind: "IRON", type: "passive", dmg: 0, note: "20% chance your hit tangles him \u2014 his next attack cancels" },
-  "Horde Call":      { name: "Horde Bane", kind: "IRON", type: "passive", dmg: 0, note: "Horde moves kill +1 zombie" }
+  "Dark Veil":       { name: "Veil Step", kind: "SHADOW", type: "active", dmg: 0, note: "Fire: shroud \u2014 his next attack misses completely" }
 };
 
 function $(id) { return document.getElementById(id); }
@@ -422,10 +450,12 @@ function freshState(best) {
     greyKey: null, greyStartAt: 0, greyEndAt: 0,
     poisonTicks: [], burnTicks: [], groundRounds: 0, toxicRounds: 0,
     veilNext: false, bossStunned: false, bossNextHalf: false, bossNextSoft: false,
-    playerNextHalf: false, snareNext: false, thunderDelay: false,
-    acidSplashUsed: false, fogVeilUsed: false, ironStanceUsed: false, iceSkinUsed: false,
+    playerNextHalf: false, thunderDelay: false,
+    acidSplashUsed: false, fogVeilUsed: false, iceSkinUsed: false,
     scorchedRounds: 0, flameRushUsed: false,
     bossBlind: 0, darkVeilRounds: 0,
+    pickArmed: false, pickActive: false, pickRemainMs: 3000, pickDeadlineAt: 0,
+    moveStreakId: null, moveStreakN: 0,
     startedAt: Date.now()
   };
 }
@@ -875,19 +905,46 @@ function playBlockClip() {
   if (S.boss && !moveFilmActive) return playClip(CLIPS.block, { ms: 1100 });
   return playSam(CLIPS.block, { ms: 1100 }).then(function () { samIdleShow(); });
 }
+var HORDE_CLIPS = [CLIPS.hordeIdle, CLIPS.lunge, CLIPS.swipe, CLIPS.grab, CLIPS.crumbleA, CLIPS.crumbleB];
+/* Boss-stage hold: once the boss rises the stage is a duel — the back layer
+   NEVER shows a horde film. It holds the current boss/player film's frame
+   (an ended <video> keeps displaying its last frame). Defensive case: if the
+   back layer somehow sits on a horde clip (or nothing) when the hold applies,
+   load the boss entrance and hold its final frame instead. */
+function holdBossStage() {
+  film.classList.remove("flip");
+  hideSam();
+  var cur = film.getAttribute("src");
+  if (!cur || HORDE_CLIPS.indexOf(cur) >= 0) {
+    function holdBossInEnd() {
+      film.removeEventListener("loadedmetadata", holdBossInEnd);
+      if (typeof film.duration === "number" && isFinite(film.duration) && film.duration > 0.1) {
+        try { film.currentTime = film.duration - 0.05; } catch (e) {}
+      }
+      film.loop = false;
+      film.pause();
+    }
+    if (cur !== CLIPS.bossIn) {
+      film.loop = false;
+      film.addEventListener("loadedmetadata", holdBossInEnd);
+      film.src = CLIPS.bossIn;
+    } else {
+      holdBossInEnd();
+    }
+    return;
+  }
+  film.loop = false;
+  film.pause();
+}
 function idleFilm() {
   film.classList.remove("flip");
   if (S.boss) {
+    hideSam();
     if (isOneShotPlayingOnFilm()) {
-      hideSam();
-      deferFilmIdleUntilEnded(function () {
-        film.classList.remove("flip");
-        setFilm(CLIPS.hordeIdle, { loop: true });
-        hideSam();
-      });
+      deferFilmIdleUntilEnded(holdBossStage);
       return;
     }
-    setFilm(CLIPS.hordeIdle, { loop: true }); hideSam();
+    holdBossStage();
   }
   else hordeStageIdle();
 }
@@ -909,10 +966,20 @@ function updateHUD() {
     $("bossBarFill").style.width = Math.max(0, (S.boss.hp / S.boss.maxHp) * 100) + "%";
     $("bossBarFill").style.background = KINDS[S.boss.kind].color;
     $("bossIcons").style.display = "flex";
+    var auraEl = $("bossAura");
+    if (auraEl) {
+      var kRgb = KINDS[S.boss.kind].rgb;
+      auraEl.style.background = "radial-gradient(ellipse at center, rgba(" + kRgb + ",.62) 0%, rgba(" + kRgb + ",.30) 42%, rgba(" + kRgb + ",0) 72%)";
+      auraEl.style.display = "block";
+    }
   } else {
     $("bossBarWrap").style.display = "none";
     $("bossIcons").style.display = "none";
     $("bossTint").style.opacity = 0;
+    var auraOff = $("bossAura");
+    if (auraOff) auraOff.style.display = "none";
+    var fxOff = $("bossFx");
+    if (fxOff) fxOff.innerHTML = "";
   }
   updateBossCountdown();
   renderChips();
@@ -961,6 +1028,80 @@ function effectFlash(color, ms) {
   setTimeout(function () { e.style.opacity = 0; }, ms || 220);
 }
 function hurtFlash() { var h = $("hurtVignette"); h.style.opacity = 1; setTimeout(function () { h.style.opacity = 0; }, 350); }
+/* ================= BOSS KIND BURSTS =================
+   The boss films are neutral; the kind is laid over him as game overlays.
+   One unmistakable burst per KIND fires the moment a technique is announced
+   in bossAnswer — procedurally built DOM/SVG inside #bossFx, contained to
+   the boss's stage area (upper-center), pointer-events none, cleaned up
+   when its animation ends. */
+function bossKindBurst(kind, tech) {
+  var layer = $("bossFx"); if (!layer) return;
+  var K = KINDS[kind]; if (!K) return;
+  var color = K.color, rgb = K.rgb;
+  var veilBoost = (kind === "SHADOW" && tech === "Dark Veil");
+  while (layer.childNodes.length > 30) layer.removeChild(layer.firstChild);
+  function spawn(cls, styles, lifeMs) {
+    var d = document.createElement("div");
+    d.className = "bfx " + cls;
+    if (styles) for (var k in styles) d.style[k] = styles[k];
+    layer.appendChild(d);
+    setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, lifeMs || 1100);
+    return d;
+  }
+  function bx(offPx) { return "calc(50% + " + offPx + "px)"; }
+  var i, dx, dy;
+  if (kind === "POISON") {
+    spawn("bfx-puff", { left: "50%", top: "30%", background: "radial-gradient(circle, rgba(" + rgb + ",.80) 0%, rgba(" + rgb + ",.35) 45%, rgba(" + rgb + ",0) 72%)" }, 1000);
+    for (i = 0; i < 7; i++) {
+      spawn("bfx-drop", { left: bx(rnd(-95, 95)), top: "calc(28% + " + rnd(-14, 20) + "px)", background: color, animationDelay: (Math.random() * 0.25) + "s" }, 1250);
+    }
+  } else if (kind === "ELECTRIC") {
+    var wrap = spawn("bfx-bolt", { left: "50%", top: "30%", width: "280px", height: "210px" }, 900);
+    var svgNS = "http://www.w3.org/2000/svg";
+    var svg = document.createElementNS(svgNS, "svg");
+    svg.setAttribute("viewBox", "0 0 280 210");
+    svg.setAttribute("width", "280"); svg.setAttribute("height", "210");
+    svg.style.overflow = "visible";
+    for (i = 0; i < 4; i++) {
+      var pts = [];
+      var px = 30 + i * 68 + rnd(-10, 10), py = 6;
+      pts.push(px + "," + py);
+      while (py < 190) { py += rnd(26, 44); px += rnd(-26, 26); pts.push(px + "," + Math.min(py, 200)); }
+      var pl = document.createElementNS(svgNS, "polyline");
+      pl.setAttribute("points", pts.join(" "));
+      pl.setAttribute("fill", "none");
+      pl.setAttribute("stroke", "#eafcff");
+      pl.setAttribute("stroke-width", "3.5");
+      pl.setAttribute("stroke-linejoin", "round");
+      pl.style.filter = "drop-shadow(0 0 7px rgba(160,225,255,.95)) drop-shadow(0 0 16px rgba(63,127,224,.8))";
+      svg.appendChild(pl);
+    }
+    wrap.appendChild(svg);
+  } else if (kind === "FIRE") {
+    spawn("bfx-flash", { left: "50%", top: "30%", background: "radial-gradient(ellipse at center, rgba(255,170,60,.85) 0%, rgba(" + rgb + ",.45) 48%, rgba(" + rgb + ",0) 72%)" }, 800);
+    for (i = 0; i < 11; i++) {
+      dx = rnd(-120, 120); dy = rnd(-130, -35);
+      var em = spawn("bfx-ember", { left: bx(rnd(-50, 50)), top: "calc(34% + " + rnd(-12, 12) + "px)", background: i % 3 ? "#ff9a3c" : "#ffc46b", boxShadow: "0 0 8px rgba(255,140,40,.95)", animationDelay: (Math.random() * 0.15) + "s" }, 1200);
+      em.style.setProperty("--dx", dx + "px"); em.style.setProperty("--dy", dy + "px");
+    }
+  } else if (kind === "FROST") {
+    spawn("bfx-flash", { left: "50%", top: "30%", background: "radial-gradient(ellipse at center, rgba(240,252,255,.85) 0%, rgba(" + rgb + ",.45) 48%, rgba(" + rgb + ",0) 72%)" }, 800);
+    for (i = 0; i < 7; i++) {
+      dx = rnd(-120, 120); dy = rnd(25, 95);
+      var sh = spawn("bfx-shard", { left: bx(rnd(-60, 60)), top: "calc(28% + " + rnd(-14, 14) + "px)", background: "rgba(214,242,250,.92)", boxShadow: "0 0 7px rgba(191,227,236,.9)", animationDelay: (Math.random() * 0.12) + "s" }, 1100);
+      sh.style.setProperty("--dx", dx + "px"); sh.style.setProperty("--dy", dy + "px"); sh.style.setProperty("--rot", rnd(90, 260) + "deg");
+    }
+  } else if (kind === "SHADOW") {
+    var shLife = veilBoost ? 2000 : 1100;
+    var shEl = spawn("bfx-shadow", { left: "50%", top: "30%", background: "radial-gradient(ellipse at center, rgba(16,6,36,.92) 0%, rgba(" + rgb + ",.55) 48%, rgba(" + rgb + ",0) 74%)", animationDuration: (veilBoost ? 1.9 : 1) + "s" }, shLife);
+    if (veilBoost) { shEl.style.width = "440px"; shEl.style.height = "330px"; }
+    for (i = 0; i < 5; i++) {
+      dx = rnd(-110, 110); dy = rnd(-60, -10);
+      var wi = spawn("bfx-wisp", { left: bx(rnd(-70, 70)), top: "calc(32% + " + rnd(-16, 16) + "px)", background: "radial-gradient(circle, rgba(" + rgb + ",.85) 0%, rgba(" + rgb + ",0) 70%)", animationDelay: (Math.random() * 0.2) + "s", animationDuration: (veilBoost ? 1.8 : 1.1) + "s" }, veilBoost ? 2100 : 1400);
+      wi.style.setProperty("--dx", dx + "px"); wi.style.setProperty("--dy", dy + "px");
+    }
+  }
+}
 /* scratch tear on a landed strike: called ONLY where a strike's damage
    actually lands on the samurai (beside SFX.hit in landHit and in the horde
    window-expiry path) — never on a caught block, a veil/decoy/blind miss, or
@@ -1046,7 +1187,55 @@ function greyFadeTick() {
   if (newGrey > curGrey) newGrey = curGrey;
   c.el.style.filter = "grayscale(" + newGrey.toFixed(3) + ")";
 }
-setInterval(function () { refreshCardStates(); greyFadeTick(); }, 100);
+setInterval(function () { refreshCardStates(); greyFadeTick(); pickClockTick(); }, 100);
+
+/* ================= HESITATION PICK CLOCK =================
+   Jimmy: "If players don't pick a move in 3 seconds he automatically get
+   hit — no block can stop." A 3.0s clock runs whenever the choice set is
+   up and pickable (horde AND boss fights). It keeps running while a
+   turn-free horde shield window is open over the choices (the shield never
+   pauses it) and PAUSES — remaining time preserved — during turn-bound
+   boss defense windows and every modal phase. A real pick disarms it;
+   showChoices re-arms it fresh at every presentation. */
+function armPickClock() {
+  if (!S) return;
+  S.pickArmed = true; S.pickActive = true;
+  S.pickRemainMs = 3000; S.pickDeadlineAt = Date.now() + 3000;
+}
+function pickClockTick() {
+  var bar = $("pickBar"), fill = $("pickBarFill");
+  if (!bar || !fill) return;
+  var now = Date.now();
+  var active = !!S && !!S.pickArmed && S.hp > 0 &&
+    (S.phase === "choosing" || (S.phase === "defense" && !defenseTurnBound && !hordeWindowOverTurn));
+  if (!active) {
+    if (S && S.pickArmed && S.pickActive) { S.pickRemainMs = Math.max(0, S.pickDeadlineAt - now); S.pickActive = false; }
+    bar.style.display = "none";
+    return;
+  }
+  if (!S.pickActive) { S.pickDeadlineAt = now + S.pickRemainMs; S.pickActive = true; }
+  var remain = S.pickDeadlineAt - now;
+  if (remain <= 0) { fireHesitationHit(); return; }
+  bar.style.display = "block";
+  fill.style.width = (remain / 3000 * 100) + "%";
+  fill.style.background = "hsl(" + Math.round(45 * remain / 3000) + ",100%,55%)";
+}
+function fireHesitationHit() {
+  if (!S) return;
+  /* restart FIRST: dawdling again earns another hit every 3 seconds */
+  S.pickRemainMs = 3000; S.pickDeadlineAt = Date.now() + 3000; S.pickActive = true;
+  var dmg = S.boss ? rnd(15, 22) + S.boss.dmgBonus : rnd(8, 14);
+  var inBoss = !!S.boss;
+  /* UNBLOCKABLE, entirely outside the shield system: no defenseRoll, no
+     #blockBtn / defenseCancel / window state is read or touched — an open
+     shield window is neither checked nor consumed and keeps counting. */
+  SFX.hit(inBoss);
+  scratchFlash();
+  damagePlayer(dmg, { noHurt: true });
+  playSam(CLIPS.hurt, { ms: 1100 }).then(inBoss ? hideSam : samIdleShow);
+  if (S.hp <= 0) S.pickArmed = false;
+  checkDeath();
+}
 
 function showChoices() {
   if (!S || S.hp <= 0) return;
@@ -1061,6 +1250,7 @@ function showChoices() {
   $("cards").style.display = "flex";
   $("yourMove").style.display = "block";
   updateHUD();
+  armPickClock();
 }
 function hideChoices() {
   /* THE CHOICE ROW NEVER LEAVES MID-TURN: it may only be hidden by a modal
@@ -1109,7 +1299,7 @@ function rollAngle(moveId) {
 var turnSeq = 0;
 var defenseInterrupt = null;
 var defenseCancel = null; /* cancel handle of THE one open shield window — EVERY defenseRoll registers here while its window is up (horde rhythm strikes included, not only turn-bound boss strikes) and clears it when the window resolves, so startBoss() can close whichever window is open before the boss entrance plays. There is only ever one: a new window cannot open while another is up. */
-var defenseTurnBound = false; /* true while the open shield window belongs to a live turn (a defenseRoll with a turnId — boss answers, Horde Call): card taps stay inert until it resolves. Turn-free horde windows leave it false, so they never swallow choice taps. */
+var defenseTurnBound = false; /* true while the open shield window belongs to a live turn (a defenseRoll with a turnId — boss answers): card taps stay inert until it resolves. Turn-free horde windows leave it false, so they never swallow choice taps. */
 var hordeWindowOverTurn = false; /* true while a turn-free horde shield window is open over a live turn's waiting/enemy phase: card taps stay inert until it resolves (the turn underneath is still playing out) */
 var defenseHoldDeadline = 0; /* while a turn-bound (boss) block window is open, this holds the moment that window closes; the turn's conclusion waits for the window to resolve instead of cutting it short — the player always gets the full blockWindowSeconds(), and the answer flow concludes the turn itself the moment the defense settles */
 var MODAL_PHASES = ["draft", "steal", "bossIn", "bossdead", "arch", "dead"];
@@ -1150,7 +1340,6 @@ function damageBoss(amount, opts) {
   var dmg = amount;
   if (S.playerNextHalf) { dmg = Math.floor(dmg / 2); S.playerNextHalf = false; centerMsg("WEAKENED \u2014 HALF DAMAGE", 1100); }
   if (b.techs.indexOf("Ice Armor") >= 0 && b.iceHits < 3) { dmg = Math.floor(dmg / 2); b.iceHits++; }
-  if (b.ironWrapsRounds > 0) dmg = Math.floor(dmg / 2);
   if (b.techs.indexOf("Shadow Decoys") >= 0 && !opts.noDecoy && Math.random() < 0.25) {
     centerMsg("DECOY! MOVE WASTED", 1300, "#c9a7ff"); updateHUD(); return 0;
   }
@@ -1165,7 +1354,6 @@ function damageBoss(amount, opts) {
   if (stolenPct("Chain Brand", 0.25)) { b.hp -= Math.round(8 * bossDamageMult(S.stolenOwned["Chain Brand"])); effectFlash("#3f7fe0"); centerMsg("CHAIN BRAND +8", 1000, "#7fb2ff"); }
   if (stolenPct("Ember Heart", 0.20)) { b.hp -= Math.round(6 * bossDamageMult(S.stolenOwned["Ember Heart"])); effectFlash("#e07b2a"); centerMsg("EMBER HEART +6", 1000, "#ffb066"); }
   if (stolenPct("Thunder Palm", 0.20)) { S.bossStunned = true; centerMsg("THUNDER PALM \u2014 STUNNED", 1200, "#7fb2ff"); }
-  if (stolenPct("Snare Throw", 0.20)) { S.bossStunned = true; centerMsg("SNARE THROW \u2014 TANGLED", 1200, "#ffb0a5"); }
   if (stolenPct("Frost Snap", 0.20)) { S.bossNextHalf = true; centerMsg("FROST SNAP", 1000, "#bfe3ec"); }
   if (hasStolen("Scorched Floor") && S.scorchedRounds === 0 && !S._scorchStarted) { S.scorchedRounds = 3; S._scorchStarted = true; }
   if (b.techs.indexOf("Acid Splash") >= 0 && !S.acidSplashUsed && b.hp <= b.maxHp / 2 && b.hp > 0) {
@@ -1204,11 +1392,6 @@ function damagePlayer(amount, opts) {
 }
 function checkDeath() {
   if (S.hp > 0) return false;
-  if (S.boss && hasStolen("Iron Stance") && !S.ironStanceUsed) {
-    S.ironStanceUsed = true; S.hp = 1; updateHUD();
-    centerMsg("IRON STANCE \u2014 1 HP", 1500, "#ffb0a5");
-    return false;
-  }
   S.hp = 0; updateHUD();
   doDeath();
   return true;
@@ -1219,16 +1402,20 @@ function onMove(mv) {
   if (S.phase === "defense") { if (defenseTurnBound || hordeWindowOverTurn) return; }
   else if (S.phase !== "choosing") return;
   if (defenseTurnBound) return;
+  S.pickArmed = false; /* a real pick cancels the hesitation clock */
   var pickedKey = mv.id;
-  if (S.snareNext) {
-    S.snareNext = false;
-    mv = pick(MOVES);
-    centerMsg("SNARED! RANDOM MOVE: " + mv.name, 1300, "#ffb0a5");
-  }
+  /* SAME-MOVE STREAK (Champions law): the same move 3 times in a row is
+     fine; the 4th consecutive pick of it MISSES and the enemy counter-hits
+     harder. Tracked on the move that actually plays; specials never touch
+     the streak. */
+  if (S.moveStreakId === mv.id) S.moveStreakN++;
+  else { S.moveStreakId = mv.id; S.moveStreakN = 1; }
+  var missed = false;
+  if (S.moveStreakN >= 4) { missed = true; S.moveStreakId = null; S.moveStreakN = 0; }
   var t = beginTurn();
   greyOutPickedCard(pickedKey);
   S.phase = "film";
-  doPlayerMove(mv, false, t);
+  doPlayerMove(mv, false, t, missed);
 }
 function onSpecial(sp) {
   if (S.phase === "defense") { if (defenseTurnBound || hordeWindowOverTurn) return; }
@@ -1236,6 +1423,7 @@ function onSpecial(sp) {
   if (defenseTurnBound) return;
   var now = Date.now();
   if (now < liveReadyAt(sp.key)) return; /* still counting down from 120 */
+  S.pickArmed = false; /* a real pick cancels the hesitation clock (Poison Fog and stolen specials included) */
   var t = beginTurn();
   greyOutPickedCard(sp.key);
   S.phase = "film";
@@ -1303,7 +1491,7 @@ async function doStolenActive(key, t) {
   if (await maybeDraft()) return;
   hordeAnswer(t);
 }
-async function doPlayerMove(mv, isSecond, t) {
+async function doPlayerMove(mv, isSecond, t, missed) {
   hideSam(); /* his move film takes the full stage */
   SFX.whoosh(mv.id);
   var flip = rollAngle(mv.id);
@@ -1314,6 +1502,28 @@ async function doPlayerMove(mv, isSecond, t) {
   await playClip(mv.clip, { flip: flip, ms: S.boss ? 2400 : 1150 });
   moveFilmActive = false;
   if (!turnAlive(t)) return;
+  if (missed) {
+    /* 4TH SAME MOVE IN A ROW: the film played but connected with nothing —
+       no damage, no kills, no on-hit effects — and the enemy counter-hits
+       at 1.5x its normal strike. The counter REPLACES the enemy's answer. */
+    centerMsg("MISS", 1400, "#ffb0a5");
+    if (S.boss) {
+      var counterDmgB = Math.round((rnd(15, 22) + S.boss.dmgBonus) * 1.5);
+      await landHit({ dmg: counterDmgB, clip: CLIPS.bossBlink, turnId: t });
+      if (!turnAlive(t)) return;
+      if (await afterPlayerHitBoss()) return;
+      tickDots();
+      if (await afterPlayerHitBoss()) return;
+      showChoicesWithDelay(t);
+      return;
+    }
+    var counterDmgH = Math.round(rnd(8, 14) * 1.5);
+    await landHit({ dmg: counterDmgH, clip: pick(HORDE_ATTACKS), turnId: t, hordeStrike: true });
+    if (!turnAlive(t)) { finishConclusion(); return; }
+    if (checkDeath()) return;
+    hordeAnswer(t);
+    return;
+  }
   if (S.boss) {
     var dmg = mv.bossDmg + abLvl("heavy") * 4 + (mv.id === "slash" ? abLvl("bane") * 8 : 0);
     var dealt = damageBoss(dmg);
@@ -1329,7 +1539,6 @@ async function doPlayerMove(mv, isSecond, t) {
     var kills = rnd(mv.kMin, mv.kMax);
     if (mv.id === "spin" || mv.id === "wide") kills += abLvl("twin");
     if (mv.id === "kick") kills += abLvl("kickc");
-    if (hasStolen("Horde Bane")) kills += 1;
     killZombies(kills);
     SFX.connect(kills);
     if (mv.push) S.pushbackNext = true;
@@ -1689,7 +1898,6 @@ function tickDots() {
   if (S.boss) {
     if (S.boss.poisonRounds > 0) { S.boss.hp -= 3; S.boss.poisonRounds--; centerMsg("VENOM EDGE TICKS", 900, "#7dd87d"); }
     if (S.scorchedRounds > 0) { S.boss.hp -= 3; S.scorchedRounds--; }
-    if (S.boss.ironWrapsRounds > 0) S.boss.ironWrapsRounds--;
     if (S.darkVeilRounds > 0) S.darkVeilRounds--;
     updateHUD();
   }
@@ -1757,23 +1965,26 @@ async function startBoss() {
   var hp = Math.round(300 * Math.pow(1.5, n - 1));
   S.boss = {
     kind: kind, number: n, hp: hp, maxHp: hp, techs: techs,
-    dmgBonus: 2 * (n - 1), iceHits: 0, ironWrapsRounds: 0, poisonRounds: 0, hybrid: count >= 4
+    dmgBonus: 2 * (n - 1), iceHits: 0, poisonRounds: 0, hybrid: count >= 4
   };
   var thisBoss = S.boss; /* the boss this entrance created — read him from here, never re-read S.boss after an await (he may already be dead and S.boss null) */
-  S.acidSplashUsed = false; S.fogVeilUsed = false; S.ironStanceUsed = false; S.iceSkinUsed = false;
+  S.acidSplashUsed = false; S.fogVeilUsed = false; S.iceSkinUsed = false;
   S.flameRushUsed = false; S._scorchStarted = false; S.scorchedRounds = 0;
   S.bossBlind = 0; S.thunderDelay = false;
   var tint = $("bossTint");
   tint.style.background = KINDS[kind].color; tint.style.opacity = 0.28;
+  effectFlash(KINDS[kind].color, 500); /* the kind flashes the stage the moment the entrance begins */
   var icons = $("bossIcons"); icons.innerHTML = "";
   techs.forEach(function (t) {
     var d = document.createElement("div"); d.className = "techIcon";
     d.style.background = KINDS[kind].color;
+    d.style.boxShadow = "0 0 10px " + KINDS[kind].color + ", 0 0 22px " + KINDS[kind].color + ", 0 2px 6px rgba(0,0,0,.6)";
+    d.style.borderColor = "#fff3c4";
     d.title = t;
     d.textContent = t.split(" ").map(function (w) { return w[0]; }).join("");
     icons.appendChild(d);
   });
-  updateHUD();
+  updateHUD(); /* drives #bossAura too: the kind aura is up from the first entrance frame */
   SFX.sting();
   playMusic("boss");
   await playClip(CLIPS.bossIn, { rate: 0.6, ms: 3400 });
@@ -1797,6 +2008,7 @@ async function bossAnswer(t) {
   var baseDmg = rnd(15, 22) + b.dmgBonus;
   var clip = CLIPS.bossBlink, dmg = baseDmg, opts = { clip: clip, dmg: dmg };
   centerMsg(tech.toUpperCase(), 1100, KINDS[b.kind].color);
+  bossKindBurst(b.kind, tech); /* the kind's effect bursts over the boss as the technique fires */
   switch (tech) {
     case "Venom Spit": clip = CLIPS.bossVenom; opts.after = function () { S.poisonRounds = 1; }; break;
     case "Toxic Fog": opts.after = function () { S.toxicRounds = 3; }; break;
@@ -1812,12 +2024,6 @@ async function bossAnswer(t) {
     case "Freeze Snap": dmg = 14 + b.dmgBonus; opts.after = function () { S.playerNextHalf = true; }; break;
     case "Shadow Decoys": dmg = baseDmg; break;
     case "Dark Veil": S.darkVeilRounds = 2; $("bossTint").style.opacity = 0.10; dmg = baseDmg; break;
-    case "Iron Wraps": b.ironWrapsRounds = 2; dmg = baseDmg; break;
-    case "Bandage Snare": clip = CLIPS.bossSnare; opts.after = function () { S.snareNext = true; }; break;
-    case "Horde Call":
-      dmg = baseDmg;
-      opts.after = function () { centerMsg("HORDE CALL \u2014 +3 ZOMBIES", 1200, "#ffb0a5"); killZombies(0, true); S._hordeCall = 1; };
-      break;
   }
   opts.clip = clip; opts.dmg = dmg; opts.turnId = t;
   var r = await defenseRoll(opts);
@@ -1825,12 +2031,6 @@ async function bossAnswer(t) {
   if (r === "bossdead" || r === "dead") return;
   if (S.boss && S.boss.hp <= 0) { await bossDies(); return; }
   if (checkDeath()) return;
-  if (S._hordeCall) {
-    S._hordeCall = 0;
-    var hr = await defenseRoll({ dmg: rnd(8, 14), clip: pick(HORDE_ATTACKS), turnId: t, hordeStrike: true });
-    if (t != null && !turnAlive(t)) return;
-    if (hr === "dead" || S.hp <= 0) { checkDeath(); return; }
-  }
   if (S.darkVeilRounds <= 0 && S.boss) $("bossTint").style.opacity = 0.28;
   showChoicesWithDelay(t);
 }
