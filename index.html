@@ -33,23 +33,24 @@
     -webkit-mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 66%, transparent 90%);
     mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 66%, transparent 90%);
   }
-  /* WHOLE-FILM MOTION BLUR — only while the BLOCK shield window is up:
-     filmMotionBlur() sets the filter DIRECTLY on the two <video> elements
-     (inline style) and toggles .filmBlur on the elements THEMSELVES — the
-     old mechanism (a class on the #stage container + descendant selectors +
-     will-change on the videos) was silently dropped by iOS Safari, so the
-     blur never showed on Jimmy's iPhone. The .filmBlur class on each element
-     carries ONLY the directional smear animation; the blur itself is the
-     inline filter. The world streaks sideways while time hangs on the
-     block; the shield itself stays crisp. The blur lifts the moment the
-     window resolves. */
-  #film, #samCenter { transition: filter .15s ease; }
-  #film.filmBlur { animation: filmSmear .26s ease-in-out infinite alternate; }
-  #film.filmBlur.flip { animation-name: filmSmearFlip; }
-  #samCenter.filmBlur { animation: samSmear .26s ease-in-out infinite alternate; }
-  @keyframes filmSmear { from { transform: translateX(-7px) scale(1.045, 1.012); } to { transform: translateX(7px) scale(1.045, 1.012); } }
-  @keyframes filmSmearFlip { from { transform: scaleX(-1) translateX(-7px) scale(1.045, 1.012); } to { transform: scaleX(-1) translateX(7px) scale(1.045, 1.012); } }
-  @keyframes samSmear { from { transform: translate(calc(-50% - 6px), -50%) scale(1.05); } to { transform: translate(calc(-50% + 6px), -50%) scale(1.05); } }
+  /* WHOLE-FILM FROST — only while the BLOCK shield window is up:
+     filmMotionBlur() toggles #filmFrost, a frosted-glass overlay ABOVE the
+     film layers that blurs whatever is BEHIND it (backdrop-filter) and
+     never touches the <video> elements themselves. Two CSS-filter
+     approaches failed on Jimmy's iPhone (a filter on the #stage container,
+     then an inline filter on the videos) because iOS routes <video>
+     through a hardware layer that bypasses element filters — backdrop-
+     filter is Apple's own frosted-glass route and blurs the composited
+     backdrop instead. The videos keep exactly their base clarity filter
+     (brightness/contrast/saturate above) at all times, in CSS only. The
+     overlay sits at z-index 2: above #film/#samCenter (z 1), below
+     #scratch (z 15), #hud (z 20), the cards (z 22) and #blockBtn (z 45),
+     so the shield and every UI element stay crisp; only the film frosts.
+     The frost lifts the moment the window resolves. */
+  #filmFrost { position: absolute; inset: 0; z-index: 2; pointer-events: none; opacity: 0;
+    transition: opacity .12s ease;
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  #filmFrost.on { opacity: 1; }
   /* ---------- overlays ---------- */
   .tint { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .5s; }
   #bloodMoon { background: radial-gradient(ellipse at center, rgba(160,10,10,.28) 0%, rgba(120,0,0,.55) 100%); }
@@ -188,8 +189,8 @@
     filter: drop-shadow(0 0 16px rgba(255,205,60,.75)) drop-shadow(0 4px 10px rgba(0,0,0,.55)); }
   #blockBtn:active { transform: scale(.93); }
   /* soft gold halo around the shield — always on while the shield is up,
-     humming with energy behind the crisp shield (the motion blur itself
-     now lives on the film layers — see .filmBlur above) */
+     humming with energy behind the crisp shield (the film frost itself
+     lives on the #filmFrost overlay — see the WHOLE-FILM FROST note above) */
   #blockBtn .shieldHalo { position: absolute; pointer-events: none; border-radius: 50%; inset: -20px -16px; z-index: 0;
     background: radial-gradient(ellipse 68% 62% at 50% 48%, rgba(255,236,150,.95) 0%, rgba(255,205,60,.68) 34%, rgba(255,165,10,.32) 58%, rgba(255,150,0,0) 74%);
     -webkit-filter: blur(14px) saturate(1.25); filter: blur(14px) saturate(1.25); opacity: .9;
@@ -231,7 +232,6 @@
     #blockBtn .shieldPulse { animation: none; }
     #blockBtn .shieldHalo, #blockBtn .innerSwirl, #blockBtn .innerSweep { animation: none; }
     #blockBtn .shieldHalo { opacity: .85; }
-    #film.filmBlur, #samCenter.filmBlur { animation: none; }
     #scratch.on { animation-duration: .3s; }
   }
 </style>
@@ -240,6 +240,7 @@
 <div id="stage">
   <video id="film" playsinline muted loop preload="auto"></video>
   <video id="samCenter" playsinline muted loop preload="auto"></video>
+  <div id="filmFrost" aria-hidden="true"></div>
   <div class="tint" id="bloodMoon"></div>
   <div class="tint" id="fogDrift"></div>
   <div class="tint" id="bossTint"></div>
@@ -1786,27 +1787,18 @@ function pickAbility(a) {
 }
 
 /* ================= DEFENSE (Champions block) ================= */
-/* whole-film motion blur rides the shield window: ON while the shield is
-   up, OFF the moment it resolves — every show/hide of #blockBtn goes
-   through these two states together, so the blur can never be left on */
+/* whole-film frost rides the shield window: ON while the shield is up,
+   OFF the moment it resolves — every show/hide of #blockBtn goes through
+   these two states together, so the frost can never be left on */
 function filmMotionBlur(on) {
-  /* iOS fix: the blur is set DIRECTLY on the two <video> elements (inline
-     filter + a .filmBlur class on the elements themselves for the smear
-     animation) — a container-class descendant selector combined with
-     will-change on the videos was silently dropped by iOS Safari, so the
-     blur never rendered on the phone. ON = clarity values + blur(5px),
-     unmissable at phone scale; OFF = the exact base clarity filter. The
-     .15s filter transition on both elements still smooths the change, and
-     #samCenter's mask feather is untouched. Call sites/lifecycle unchanged:
-     on at window open, off on catch, expiry, cancel, boss entrance, death. */
-  var f = on ? "brightness(1.09) contrast(1.07) saturate(1.05) blur(5px)"
-             : "brightness(1.09) contrast(1.07) saturate(1.05)";
-  [film, samEl].forEach(function (el) {
-    if (!el) return;
-    el.classList.toggle("filmBlur", !!on);
-    el.style.filter = f;
-    try { el.style.webkitFilter = f; } catch (e) {}
-  });
+  /* backdrop-filter technique: the frost lives on the #filmFrost overlay
+     (z 2, above the film layers, below every UI element), which blurs
+     whatever is behind it — the <video> elements are never filtered, so
+     iOS's hardware video layer no longer bypasses the effect. Call
+     sites/lifecycle unchanged: on at window open, off on catch, expiry,
+     cancel, boss entrance, death. */
+  var frost = document.getElementById("filmFrost");
+  if (frost) frost.classList.toggle("on", !!on);
 }
 function blockWindowSeconds() {
   var w = 3.0 + abLvl("wideguard") * 0.25;
