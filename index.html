@@ -260,6 +260,41 @@
   .card .nm { font-size: clamp(9px, 2.5vw, 12px); font-weight: 800; line-height: 1.15; letter-spacing: .02em; }
   .card .sb { font-size: clamp(8px, 2.1vw, 10px); color: #c9c2b2; line-height: 1.2; margin-top: 2px; }
   .card.grey { opacity: .45; filter: grayscale(.7); }
+  /* ---------- CHOICE-CARD SYSTEM: colored blink / smoke puff / BLOCKED ----------
+     MAIN row only (#cards): each card carries its own blink color in --bc,
+     set at render time. The blink is a HARD on/off pulse (steps) — ON half
+     wears the card's color on its border + glow, OFF half is the plain card.
+     Plain borders / shadows / opacity / transforms only — NO CSS filters. */
+  #cards.puffedOut { visibility: hidden; }
+  .card.blinkColor { animation: cardBlinkColor .333s steps(1, end) infinite; }
+  @keyframes cardBlinkColor {
+    0%, 49% { border-color: var(--bc, #ffd34d); box-shadow: 0 0 16px var(--bc, #ffd34d), 0 0 5px var(--bc, #ffd34d), inset 0 0 10px rgba(0,0,0,.25); }
+    50%, 100% { border-color: rgba(255,255,255,.5); box-shadow: none; }
+  }
+  .card.blinkColor .ic { border-color: var(--bc, #ffd34d); }
+  .card.blocked { opacity: .55; }
+  .blockedOverlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    pointer-events: none; z-index: 3; }
+  .blockedX { font-size: 40px; line-height: 1; font-weight: 900; color: #ff3b30; text-shadow: 0 2px 6px #000, 0 0 12px rgba(0,0,0,.9); }
+  .blockedWord { margin-top: 2px; font-size: 10px; font-weight: 900; letter-spacing: .18em; color: #ff3b30; text-shadow: 0 1px 4px #000, 0 0 8px rgba(0,0,0,.9); }
+  .card.shake { animation: cardShake .3s ease-in-out; }
+  @keyframes cardShake {
+    0%, 100% { transform: translateX(0); }
+    20% { transform: translateX(-5px); }
+    40% { transform: translateX(5px); }
+    60% { transform: translateX(-4px); }
+    80% { transform: translateX(3px); }
+  }
+  .smokePuff { position: absolute; border-radius: 50%; pointer-events: none; z-index: 30;
+    background: radial-gradient(circle, rgba(235,235,240,.85) 0%, rgba(200,200,210,.5) 45%, rgba(180,180,190,0) 72%);
+    animation: smokePuffAnim .5s ease-out forwards; will-change: transform, opacity; }
+  @keyframes smokePuffAnim {
+    from { transform: translate(-50%, -50%) scale(.35); opacity: .9; }
+    to { transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, -18px))) scale(1.7); opacity: 0; }
+  }
+  #blockedFlash { position: absolute; left: 0; right: 0; top: 30%; text-align: center; z-index: 25; pointer-events: none;
+    font-size: clamp(38px, 13vw, 52px); font-weight: 900; letter-spacing: .14em; color: #ff3b30;
+    text-shadow: 0 3px 12px #000, 0 0 26px rgba(0,0,0,.95), 0 0 18px rgba(255,59,48,.55); opacity: 0; transition: opacity .18s; padding: 0 16px; }
   /* boss-fight row refit: SIX cards (5 moves + Poison Fog) must sit fully on
      screen at 390px and 430px alike — tighter gaps, padding and type, and a
      shorter card so the row never climbs onto the samurai's face. The horde
@@ -540,6 +575,7 @@
 
   <div id="banner"></div>
   <div id="centerMsg"></div>
+  <div id="blockedFlash">BLOCKED</div>
   <div id="archText">DUNGEON 1</div>
   <div id="cardStack"><div id="comboRow"><button id="comboBtn" type="button"><span class="cNm">COMBO</span><span class="cSub" id="comboSub">0/4</span></button></div><div id="acquiredRow"></div><div id="cards"></div></div>
 
@@ -847,6 +883,7 @@ function freshState(best) {
     muted: false, hasDied: false,
     choiceShownAt: 0, turnId: 0, turnDeadline: 0, turnConcluded: false, turnPendingEffect: false, fogClockStarted: false,
     greyKey: null, greyStartAt: 0, greyEndAt: 0,
+    blockedKeys: [],
     poisonTicks: [], burnTicks: [], groundRounds: 0, toxicRounds: 0,
     veilNext: false, bossStunned: false, bossNextHalf: false, bossNextSoft: false,
     playerNextHalf: false, thunderDelay: false,
@@ -977,6 +1014,11 @@ function pauseGame() {
     pauseBedResume = !bedElCache.paused;
     try { bedElCache.pause(); } catch (e) {}
   }
+  pauseGrowlResume = false;
+  if (typeof growlElCache !== "undefined" && growlElCache) {
+    pauseGrowlResume = !growlElCache.paused;
+    try { growlElCache.pause(); } catch (e) {}
+  }
   pauseACResume = !!(AC && AC.state === "running");
   if (AC && pauseACResume) { try { var sp = AC.suspend(); if (sp && sp.catch) sp.catch(function () {}); } catch (e) {} }
   $("stage").classList.add("paused");
@@ -987,6 +1029,7 @@ function pauseGame() {
   $("pauseCount").style.display = "none";
   $("pauseMain").style.display = "flex";
   $("pauseOverlay").style.display = "flex";
+  syncCardBlink(); /* paused: the choice set is not live, so every blink stops */
   updatePauseBtn();
 }
 function resumeGame() {
@@ -1020,6 +1063,9 @@ function finishResume() {
   pauseMusicResume = false;
   if (pauseBedResume && !S.muted) bedSync(); /* resume the bed only if it was playing and the game is back in horde play — bedSync re-checks cue, phase, boss and paused */
   pauseBedResume = false;
+  if (pauseGrowlResume && !S.muted && typeof growlElCache !== "undefined" && growlElCache) { try { var pgr = growlElCache.play(); if (pgr && pgr.catch) pgr.catch(function () {}); } catch (e) {} }
+  pauseGrowlResume = false;
+  syncCardBlink(); /* unpaused: a live choice set starts blinking again on this frame */
   humSync(); /* unpaused now: if a track is cued and the hum was never built, start it */
   dimLastTs = 0; /* the dimension clock restarts clean: no dt debt from the pause */
   updatePauseBtn();
@@ -1082,6 +1128,7 @@ function quitToTitle() {
   setFilm(CLIPS.idle, { loop: true });
   if (AC && AC.state === "suspended") { try { var qr = AC.resume(); if (qr && qr.catch) qr.catch(function () {}); } catch (e) {} }
   bedStop(); pauseBedResume = false; /* quit-to-title: the horde bed stops and rewinds — it never plays on the title screen */
+  growlStop(); pauseGrowlResume = false; /* the growl never plays on the title screen either */
   playMusic("title");
   scheduleAmbient();
   updatePauseBtn();
@@ -1614,27 +1661,33 @@ function playMusic(key) {
 function musicMuteSync() {
   humSync(); /* SOUND OFF stops the hum; SOUND ON restarts it if a track is cued */
   bedSync(); /* SOUND OFF silences the battle bed too; SOUND ON resumes it only if horde play is running */
+  if (S && S.muted) growlStop(); /* SOUND OFF silences a growl mid-roar immediately */
   if (!musicCur) return;
   var el = musicEl(musicCur);
   if (S && S.muted) { try { el.pause(); } catch (e) {} }
   else { try { var p = el.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {} }
 }
 
-/* ================= BATTLE BED (horde-only streamed loop) =================
+/* ================= BATTLE BED (streamed loop: horde + boss fights) =================
    Jimmy's order: samurai-movie battle sounds in the background throughout
-   the whole horde. ONE continuous pre-mixed loop (sword swings, blade
-   clashes, samurai shouts, zombie groans) delivered exactly like the
-   music — a plain streaming <audio> element, NOT the WebAudio triggered-
-   sample system. The file sits BESIDE the page as "battle-bed.mp3" (a
-   plain relative URL: never inlined, never under assets/), loops at
-   BED_VOL under the horde music (MUSIC_VOL through its own element).
-   HORDE-ONLY law: it starts at horde cycle starts (startCycle, where the
-   "battle" music is cued) and is stopped + rewound at boss entrance,
-   dimension entry, quit-to-title, RUN OVER and RUN COMPLETE — it never
-   overlaps the boss music, never plays in the dimension, never plays on
-   the title screen. All start/stop decisions route through bedSync(),
-   keyed off the game's real state (music cue "battle", not muted, not
-   paused, no boss, horde phase), so the conditions cannot drift.
+   the whole horde — and carried into the boss battle too. ONE continuous
+   pre-mixed loop (sword swings, blade clashes, samurai shouts, zombie
+   groans) delivered exactly like the music — a plain streaming <audio>
+   element, NOT the WebAudio triggered-sample system. The file sits
+   BESIDE the page as "battle-bed.mp3" (a plain relative URL: never
+   inlined, never under assets/), loops at BED_VOL under the horde music
+   AND under the boss music (each MUSIC_VOL through its own element).
+   LAW: it starts at horde cycle starts (startCycle, where the "battle"
+   music is cued), carries STRAIGHT THROUGH the boss entrance and plays
+   under the boss music for the whole duel, and stops + rewinds the
+   moment the boss dies (bossDies) — plus dimension entry, quit-to-title,
+   RUN OVER and RUN COMPLETE. It never plays in the dimension, never on
+   the title screen, and never on the steal/pick screens after a boss
+   dies. All start/stop decisions route through bedSync(), keyed off the
+   game's real state, so the conditions cannot drift: the horde branch
+   keys on the "battle" music cue; the boss branch keys on a live boss +
+   a boss-fight phase (never on the music cue, so the entrance window
+   where S.boss is set but the cue is still "battle" cannot hiccup it).
    FAILURE SAFETY: stream errors are swallowed like the music elements',
    a rejected play() is caught, and a failed bed gets exactly ONE retry,
    at the next horde cycle start only (bedStart) — pause/mute syncs never
@@ -1658,10 +1711,18 @@ function bedElFn() {
   }
   return bedElCache;
 }
+function bedInTerritory() {
+  /* bed territory for the pause-only-vs-stop decision: the horde shape
+     (the "battle" cue, no boss) OR the boss shape (a live boss) */
+  if (!S) return false;
+  if (S.boss) return true;
+  return musicCur === "battle" && !S.boss;
+}
 function bedShouldPlay() {
   if (!S || S.muted || S.paused) return false;
+  if (S.hp <= 0) return false;
+  if (S.boss) return ["bossIn", "choosing", "film", "enemy", "defense", "waiting", "draft"].indexOf(S.phase) >= 0; /* boss fight: the bed rolls under the boss music until he dies */
   if (musicCur !== "battle") return false;
-  if (S.boss || S.hp <= 0) return false;
   return ["choosing", "film", "enemy", "defense", "waiting", "draft"].indexOf(S.phase) >= 0;
 }
 function bedAttempt(fromCycleStart) {
@@ -1692,14 +1753,57 @@ function bedStop() {
 function bedSync() {
   if (!bedElCache) { if (bedShouldPlay()) bedAttempt(false); return; }
   if (!bedShouldPlay()) {
-    /* muted or paused mid-horde: pause only (position kept, like the
-       music) — the run is still in horde play. Anything else (boss cue,
-       title cue, dimension, run over/complete): full stop + rewind. */
-    if (S && (S.muted || S.paused) && musicCur === "battle" && !S.boss) bedPause();
+    /* muted or paused in bed territory (horde or a live boss fight):
+       pause only (position kept, like the music) — the fight is still
+       running. Anything else (title cue, dimension, boss dead, run
+       over/complete): full stop + rewind. */
+    if (S && (S.muted || S.paused) && bedInTerritory()) bedPause();
     else bedStop();
     return;
   }
   bedAttempt(false);
+}
+
+/* ================= BOSS GROWL (one-shot streamed roar) =================
+   Jimmy's order: the boss has to make the growl. A one-shot <audio>
+   element streaming the plain relative URL "boss-growl.mp3" (a 2.59s
+   deep monster growl recording, CC0 — the file sits BESIDE the page like
+   battle-bed.mp3: never inlined, never under assets/), modeled on the
+   bed's element pattern: lazy creation, errors swallowed, a rejected
+   play() caught — a missing or failed file never breaks the run.
+   TRIGGERS (exactly three): the boss entrance (startBoss, with the
+   sting), every technique the boss fires (bossAnswer, at the kind
+   burst), and the moment his low-HP smolder starts (maybeStartSmolder).
+   Every trigger restarts the growl from 0 — triggers never stack.
+   Stopped + rewound at boss death, dimension entry, quit-to-title and
+   new runs, and the moment SOUND is toggled OFF; pause mirrors the bed
+   (pauseGame banks whether it was playing, finishResume resumes it). */
+var GROWL_VOL = 0.8;
+var growlElCache = null;
+var pauseGrowlResume = false; /* set by pauseGame, consumed by finishResume (mirrors pauseBedResume) */
+function growlElFn() {
+  if (!growlElCache) {
+    var el = new Audio();
+    el.src = "boss-growl.mp3";
+    el.loop = false;
+    el.preload = "auto";
+    el.volume = GROWL_VOL;
+    el.addEventListener("error", function () { /* stream failed: stay silent, game plays on */ });
+    growlElCache = el;
+  }
+  return growlElCache;
+}
+function growlPlay() {
+  if (!S || S.muted || S.paused) return;
+  var el = growlElFn();
+  try { el.pause(); } catch (e) {}
+  try { el.currentTime = 0; } catch (e) {}
+  try { var p = el.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {}
+}
+function growlStop() {
+  if (!growlElCache) return;
+  try { growlElCache.pause(); } catch (e) {}
+  try { growlElCache.currentTime = 0; } catch (e) {}
 }
 
 /* ================= DUNGEON HUM (synthesized, NO assets) =================
@@ -2340,6 +2444,7 @@ function maybeStartSmolder() {
   if (!S || !S.boss || S.bossSmolder) return;
   if (S.boss.hp > 0 && S.boss.hp < S.boss.maxHp * 0.25) {
     S.bossSmolder = true;
+    growlPlay(); /* the smoldering boss growls as the embers start (exactly once per boss — the flag guard above) */
     smolderStep(S.boss);
   }
 }
@@ -2497,18 +2602,135 @@ function stolenActiveList() {
   return list;
 }
 var cardEls = [];
+/* ================= CHOICE-CARD SYSTEM (MAIN row only) =================
+   Jimmy's order: every choice blinks its OWN color while it is time to
+   pick; picking one puffs ALL the choices away in smoke until the set
+   re-opens (they puff back in and blink again); and every presentation
+   randomly BLOCKS 1–2 choices — red X + BLOCKED on the card, BLOCKED
+   flashed across the screen, and a tap on one fires nothing but a shake
+   and another flash. This governs ONLY the cards renderCards appends to
+   #cards (the moves, boss-fight Flurry, and Poison Fog). The acquired
+   row (#acquiredRow) never blinks, never blocks and never puffs; the
+   COMBO button and the shield are untouched. */
+var CARD_BLINK_COLORS = { spin: "#ffd34d", wide: "#35c4e8", kick: "#4fe07a", slash: "#ff6a3d", fog: "#b78cff", flurry: "#e9edf5" };
+function isMainEntry(c) { var w = $("cards"); return !!(c && c.el && w && w.contains(c.el)); }
+function mainCardEntries() { return cardEls.filter(function (c) { return isMainEntry(c); }); }
+/* the REAL pickability gate (the v79 predicate): the set is live iff no
+   combo montage owns the films; in a defense phase only while the open
+   shield window is neither turn-bound nor over a live turn; otherwise
+   only while choosing; the trailing turn-bound check applies too; and
+   never while paused or dead. A turn-free horde shield window over a
+   live set keeps taps live, so the blink stays ON there. */
+function cardSetLive() {
+  if (!S || S.paused || S.hp <= 0) return false;
+  if (comboMontageActive || bossComboMontageActive) return false;
+  if (S.phase === "defense") { if (defenseTurnBound || hordeWindowOverTurn) return false; }
+  else if (S.phase !== "choosing") return false;
+  if (defenseTurnBound) return false;
+  return true;
+}
+function syncCardBlink() {
+  if (!S) return;
+  var live = cardSetLive();
+  var blocked = S.blockedKeys || [];
+  var now = Date.now();
+  cardEls.forEach(function (c) {
+    if (!isMainEntry(c)) { c.el.classList.remove("blinkColor"); return; }
+    var on = live && blocked.indexOf(c.key) < 0 && (c.key !== "fog" || now >= liveReadyAt("fog"));
+    c.el.classList.toggle("blinkColor", !!on);
+  });
+}
+var blockedFlashTimer = null;
+function flashBlocked(ms) {
+  var f = $("blockedFlash"); if (!f) return;
+  f.style.opacity = 1;
+  pClearTimeout(blockedFlashTimer);
+  blockedFlashTimer = pTimeout(function () { f.style.opacity = 0; }, ms || 1000);
+}
+function rollBlocked() {
+  /* THE ROLL, fresh at every presentation: the pool is every MAIN-row
+     card pickable right now — every move present, plus Fog ONLY while
+     it is ready (a counting-down Fog can never be double-blocked).
+     1–2 blocked (coin flip), capped so at least 2 pool cards always
+     stay pickable. Blocked state never persists between presentations. */
+  S.blockedKeys = [];
+  var now = Date.now();
+  var pool = [];
+  mainCardEntries().forEach(function (c) {
+    if (c.key === "fog") { if (now >= liveReadyAt("fog")) pool.push("fog"); return; }
+    pool.push(c.key);
+  });
+  var rolled = Math.random() < 0.5 ? 1 : 2;
+  var nBlocked = Math.max(0, Math.min(rolled, pool.length - 2));
+  var shuffled = shuffle(pool.slice());
+  S.blockedKeys = shuffled.slice(0, nBlocked);
+  mainCardEntries().forEach(function (c) {
+    if (S.blockedKeys.indexOf(c.key) < 0) return;
+    c.el.classList.add("blocked");
+    var ov = document.createElement("div");
+    ov.className = "blockedOverlay";
+    ov.innerHTML = '<div class="blockedX">\u2715</div><div class="blockedWord">BLOCKED</div>';
+    c.el.appendChild(ov);
+  });
+  if (S.blockedKeys.length) flashBlocked(1000);
+}
+function handleBlockedTap(key) {
+  var entry = null;
+  mainCardEntries().forEach(function (c) { if (c.key === key) entry = c; });
+  if (entry) {
+    entry.el.classList.remove("shake");
+    void entry.el.offsetWidth; /* restart the jitter from its first frame */
+    entry.el.classList.add("shake");
+    pTimeout(function () { if (entry.el) entry.el.classList.remove("shake"); }, 350);
+  }
+  flashBlocked(600);
+}
+/* SMOKE PUFFS: soft grey-white radial-gradient DOM puffs spawned at a
+   card's live position inside #cardStack (absolute, from the card's
+   rect relative to the stack), expanding, rising slightly and fading,
+   self-cleaning on the pause-aware pTimeout. No CSS filters. */
+function spawnSmokeAtCard(el, count, lifeMs) {
+  var stack = $("cardStack"); if (!stack || !el) return;
+  var sr = stack.getBoundingClientRect();
+  var r = el.getBoundingClientRect();
+  if (!r.width && !r.height) return;
+  var cx = r.left - sr.left + r.width / 2, cy = r.top - sr.top + r.height / 2;
+  for (var i = 0; i < count; i++) {
+    var d = document.createElement("div");
+    d.className = "smokePuff";
+    var size = rnd(26, 52);
+    d.style.width = size + "px"; d.style.height = size + "px";
+    d.style.left = (cx + rnd(-18, 18)) + "px";
+    d.style.top = (cy + rnd(-14, 14)) + "px";
+    d.style.setProperty("--dx", rnd(-16, 16) + "px");
+    d.style.setProperty("--dy", rnd(-30, -10) + "px");
+    d.style.animationDuration = (lifeMs / 1000) + "s";
+    stack.appendChild(d);
+    (function (node) { pTimeout(function () { if (node.parentNode) node.parentNode.removeChild(node); }, lifeMs + 60); })(d);
+  }
+}
+function puffOutMainRow() {
+  mainCardEntries().forEach(function (c) { spawnSmokeAtCard(c.el, rnd(5, 8), rnd(400, 600)); });
+  $("cards").classList.add("puffedOut"); /* hidden but space kept: the stack never collapses */
+}
+function puffInMainRow() {
+  $("cards").classList.remove("puffedOut");
+  mainCardEntries().forEach(function (c) { spawnSmokeAtCard(c.el, rnd(3, 4), 350); });
+}
 function renderCards() {
   var wrap = $("cards"); wrap.innerHTML = ""; cardEls = [];
   wrap.classList.toggle("bossRow", !!S.boss); /* boss fights carry one more card: the row refits tighter (see #cards.bossRow CSS) */
   MOVES.forEach(function (mv) {
     if (mv.bossOnly && !S.boss) return; /* SWORD FLURRY never appears in horde fights */
     var d = document.createElement("button"); d.type = "button"; d.className = "card";
+    d.style.setProperty("--bc", CARD_BLINK_COLORS[mv.id] || "#ffd34d"); /* MAIN row only: the card's own blink color */
     d.innerHTML = '<div class="ic">' + mv.icon + '</div><div class="nm">' + mv.name + '</div><div class="sb">' + mv.sub + '</div>';
     d.addEventListener("click", function () { onMove(mv); });
     wrap.appendChild(d); cardEls.push({ el: d, key: mv.id, readyAt: 0 });
   });
   specialList().forEach(function (sp) {
     var d = document.createElement("button"); d.type = "button"; d.className = "card grey";
+    d.style.setProperty("--bc", CARD_BLINK_COLORS[sp.key] || "#b78cff"); /* MAIN row only: Fog blinks violet when ready */
     d.innerHTML = '<div class="badge"></div><div class="ic">' + sp.icon + '</div><div class="nm">' + sp.name + '</div><div class="sb">' + sp.sub + '</div>';
     d.addEventListener("click", function () { onSpecial(sp); });
     wrap.appendChild(d); cardEls.push({ el: d, key: sp.key, readyAt: sp.readyAt, badge: d.querySelector(".badge"), isSpecial: true });
@@ -2583,6 +2805,7 @@ function refreshCardStates() {
   if (!S || S.phase !== "choosing") return;
   var now = Date.now();
   cardEls.forEach(function (c) {
+    if (isMainEntry(c) && (S.blockedKeys || []).indexOf(c.key) >= 0) return; /* blocked MAIN-row cards keep their .blocked look untouched — never stripped, never greyed here */
     if (!c.isSpecial) { c.el.classList.remove("grey"); return; }
     var waitMs = liveReadyAt(c.key) - now;
     if (waitMs > 0) {
@@ -2616,7 +2839,7 @@ function greyFadeTick() {
   if (newGrey > curGrey) newGrey = curGrey;
   c.el.style.filter = "grayscale(" + newGrey.toFixed(3) + ")";
 }
-setInterval(function () { updatePauseBtn(); if (S && S.paused) return; refreshCardStates(); updateComboBtn(); greyFadeTick(); pickClockTick(); }, 100);
+setInterval(function () { updatePauseBtn(); syncCardBlink(); if (S && S.paused) return; refreshCardStates(); updateComboBtn(); greyFadeTick(); pickClockTick(); }, 100);
 
 /* ================= HESITATION PICK CLOCK =================
    Jimmy: "If players don't pick a move in 3 seconds he automatically get
@@ -2679,6 +2902,9 @@ function showChoices() {
   renderCards();
   $("cardStack").style.display = "flex";
   syncAcqOffset(); /* the row can only be measured once the stack is on screen */
+  puffInMainRow(); /* the set puffs back in as it re-opens */
+  rollBlocked(); /* a fresh 1–2 choices are BLOCKED at every presentation */
+  syncCardBlink(); /* the unblocked, ready choices blink in their own colors */
   updateHUD();
   armPickClock();
 }
@@ -2695,23 +2921,30 @@ function hideChoices() {
   syncAcqOffset();
   $("cards").style.pointerEvents = "";
   $("cardStack").style.pointerEvents = "";
+  syncCardBlink(); /* hidden behind a modal: nothing blinks */
 }
-/* after a choice is used, the set STAYS VISIBLE through the whole turn:
-   only the card that was picked wears the grey (marking what was used); the
-   rest stay lit. Nothing is pickable mid-turn — the container takes no taps
-   and the handlers require phase "choosing". The picked card FADES BACK
-   gradually across the whole span until the set re-opens (the longer of the
-   3-second return and the move's full film/flow): greyFadeTick drives its
-   opacity steadily from 0.45 up to 1.0 and its grayscale from 0.7 down to 0
-   off the real timestamps (greyStartAt → greyEndAt = the turn deadline),
-   reaching full brightness exactly when showChoices rebuilds the set fresh
-   and every card is lit and pickable together (the special follows its own
-   120s state). */
+/* after a choice is used, the presentation is OVER: on a MAIN-row pick
+   every main-row card puffs away in smoke and the row stays hidden (space
+   kept, visibility only) for the whole move resolution, until showChoices
+   puffs the fresh set back in — the smoke replaces the old grey-out /
+   slow fade for the main row entirely (no greyKey timestamps are set, so
+   greyFadeTick has nothing to fade). On an ACQUIRED-row pick the acquired
+   card keeps its grey behavior exactly as before (grey + the greyFadeTick
+   fade back across the turn, off greyStartAt → greyEndAt = the turn
+   deadline) AND the main row still puffs out. Nothing is pickable
+   mid-turn — the container takes no taps and the handlers require phase
+   "choosing". */
 function greyOutPickedCard(key) {
-  cardEls.forEach(function (c) { if (c.key === key) c.el.classList.add("grey"); });
+  var isMainPick = false;
+  mainCardEntries().forEach(function (c) { if (c.key === key) isMainPick = true; });
   $("cards").style.pointerEvents = "none";
   $("cardStack").style.pointerEvents = "none"; /* the acquired row's taps freeze mid-turn with the main row's */
-  S.greyKey = key; S.greyStartAt = Date.now(); S.greyEndAt = S.turnDeadline;
+  if (!isMainPick) {
+    cardEls.forEach(function (c) { if (c.key === key && !isMainEntry(c)) c.el.classList.add("grey"); });
+    S.greyKey = key; S.greyStartAt = Date.now(); S.greyEndAt = S.turnDeadline;
+  }
+  puffOutMainRow();
+  syncCardBlink();
 }
 function rollAngle(moveId) {
   var a = Math.random() < 0.5;
@@ -3243,6 +3476,7 @@ function checkDeath() {
 
 /* ================= PLAYER ACTIONS ================= */
 function onMove(mv) {
+  if (S && (S.blockedKeys || []).indexOf(mv.id) >= 0) { handleBlockedTap(mv.id); return; } /* BLOCKED tap: fires NOTHING — no pick, no streak, no turn; the hesitation clock keeps running untouched */
   if (comboMontageActive || bossComboMontageActive) return; /* a combo montage owns the back film layer until it ends: choice taps stay inert, exactly as while a choice film owns the turn */
   if (S.phase === "defense") { if (defenseTurnBound || hordeWindowOverTurn) return; }
   else if (S.phase !== "choosing") return;
@@ -3263,6 +3497,7 @@ function onMove(mv) {
   doPlayerMove(mv, false, t, missed);
 }
 function onSpecial(sp) {
+  if (S && (S.blockedKeys || []).indexOf(sp.key) >= 0) { handleBlockedTap(sp.key); return; } /* BLOCKED tap (Fog): fires NOTHING — no pick, no countdown reset, no turn */
   if (comboMontageActive || bossComboMontageActive) return; /* a combo montage owns the back film layer until it ends: choice taps stay inert, exactly as while a choice film owns the turn */
   if (S.phase === "defense") { if (defenseTurnBound || hordeWindowOverTurn) return; }
   else if (S.phase !== "choosing") return;
@@ -4651,8 +4886,8 @@ async function startBoss() {
     pTimeout(function () { auraBloom.classList.remove("blooming"); }, 1250);
   }
   SFX.sting();
-  bedStop(); /* boss entrance: the horde bed stops and rewinds — the boss music takes over alone */
-  playMusic("boss");
+  growlPlay(); /* the boss announces himself with the growl as he enters */
+  playMusic("boss"); /* the battle bed carries straight through the entrance and rolls under the boss music (bedSync re-checks under the boss gate) */
   await playClip(CLIPS.duelIn, { rate: 0.6, ms: 3400 });
   if (S.boss === thisBoss) { /* announce only if this boss is still the live boss */
     showBossTitle(kind, techs, thisBoss.hybrid); /* the film-title treatment replaces the centerMsg/banner pair for the boss intro only */
@@ -4679,6 +4914,7 @@ async function bossAnswer(t) {
   centerMsg(tech.toUpperCase(), 1100, KINDS[techKind].color);
   effectFlash(KINDS[techKind].color, 260);
   bossKindBurst(techKind, tech); /* the technique's effect bursts over the boss as it fires */
+  growlPlay(); /* every technique the boss fires growls */
   switch (tech) {
     case "Venom Spit": clip = CLIPS.duelVenom; opts.after = function () { S.poisonRounds = 1; }; break;
     case "Toxic Fog": opts.after = function () { S.toxicRounds = 3; }; break;
@@ -4710,6 +4946,8 @@ async function bossDies() {
   S.phase = "bossdead";
   S.boss = null;
   S.bossSmolder = false; /* the smolder chain dies with him */
+  bedStop(); /* the fight is over: the battle bed stops and rewinds — the steal screen stays bed-silent */
+  growlStop(); /* no growl outlives the boss */
   letterbox(false);
   addScore(500);
   S.bossesKilled++;
@@ -4957,6 +5195,7 @@ function newRun(fromDeath) {
   var died = fromDeath || (S && S.hasDied);
   cancelBossCombo(); /* a fresh run never inherits a boss pop-up chain */
   bedStop(); bedFailed = false; bedRetrySpent = false; pauseBedResume = false; /* a fresh run never inherits the bed's state: stopped, rewound, and its one failure retry is fresh again */
+  growlStop(); pauseGrowlResume = false; /* a fresh run never inherits a growl either */
   /* tear down any dimension state so a new run always starts in the realm */
   if (dimRaf) { cancelAnimationFrame(dimRaf); dimRaf = 0; }
   $("dimLayer").style.display = "none";
@@ -5245,6 +5484,7 @@ function dimTeleportFlash(ms) {
 async function mysticShadowSequence() {
   S.phase = "mystic";
   bedStop(); /* dimension entry: the horde bed stops and rewinds — it never plays in the dimension */
+  growlStop(); /* the growl never plays in the dimension either */
   hideChoices();
   hideSam();
   $("blockBtn").style.display = "none";
@@ -6206,6 +6446,8 @@ window.SB_DEBUG = {
   spit: function () { return { plays: SFXC.spit }; },
   hum: function () { return { running: !!hum, gain: hum ? hum.master.gain.value : 0, freqs: [55, 55.5] }; },
   bed: function () { var el = bedElCache; return { exists: !!el, src: el ? (el.getAttribute("src") || el.src || "") : null, loop: el ? !!el.loop : false, paused: el ? !!el.paused : true, currentTime: el ? (el.currentTime || 0) : 0, volume: el ? el.volume : BED_VOL, shouldPlay: bedShouldPlay(), failed: bedFailed }; },
+  growl: function () { var el = growlElCache; return { exists: !!el, src: el ? (el.getAttribute("src") || el.src || "") : null, paused: el ? !!el.paused : true, currentTime: el ? (el.currentTime || 0) : 0, volume: el ? el.volume : GROWL_VOL }; },
+  bossTech: function () { bossAnswer(null); },
   forceBoss: function () { if (!S.boss) { S.cycleTime = CYCLE_SECONDS; startBoss(); } },
   /* CINEMATIC BOSS FX (test rig): force the next entrance's kind, fire a
      technique burst / the boss-hit pulse directly, set the boss's HP
