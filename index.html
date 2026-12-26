@@ -34,17 +34,19 @@
     mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 66%, transparent 90%);
   }
   /* WHOLE-FILM MOTION BLUR — only while the BLOCK shield window is up:
-     defenseRoll toggles .filmBlur on #stage with the shield, so the film
-     layers smear sideways — a light blur plus a fast horizontal micro-shift
-     with a slight stretch — and the world reads as streaking with motion
-     while time hangs on the block. Fighters stay recognizable; the shield
-     itself stays crisp. The blur lifts the moment the window resolves. */
+     filmMotionBlur() sets the filter DIRECTLY on the two <video> elements
+     (inline style) and toggles .filmBlur on the elements THEMSELVES — the
+     old mechanism (a class on the #stage container + descendant selectors +
+     will-change on the videos) was silently dropped by iOS Safari, so the
+     blur never showed on Jimmy's iPhone. The .filmBlur class on each element
+     carries ONLY the directional smear animation; the blur itself is the
+     inline filter. The world streaks sideways while time hangs on the
+     block; the shield itself stays crisp. The blur lifts the moment the
+     window resolves. */
   #film, #samCenter { transition: filter .15s ease; }
-  #stage.filmBlur #film { filter: brightness(1.09) contrast(1.07) saturate(1.05) blur(2.5px);
-    animation: filmSmear .26s ease-in-out infinite alternate; will-change: transform, filter; }
-  #stage.filmBlur #film.flip { animation-name: filmSmearFlip; }
-  #stage.filmBlur #samCenter { filter: brightness(1.09) contrast(1.07) saturate(1.05) blur(2.5px);
-    animation: samSmear .26s ease-in-out infinite alternate; will-change: transform, filter; }
+  #film.filmBlur { animation: filmSmear .26s ease-in-out infinite alternate; }
+  #film.filmBlur.flip { animation-name: filmSmearFlip; }
+  #samCenter.filmBlur { animation: samSmear .26s ease-in-out infinite alternate; }
   @keyframes filmSmear { from { transform: translateX(-7px) scale(1.045, 1.012); } to { transform: translateX(7px) scale(1.045, 1.012); } }
   @keyframes filmSmearFlip { from { transform: scaleX(-1) translateX(-7px) scale(1.045, 1.012); } to { transform: scaleX(-1) translateX(7px) scale(1.045, 1.012); } }
   @keyframes samSmear { from { transform: translate(calc(-50% - 6px), -50%) scale(1.05); } to { transform: translate(calc(-50% + 6px), -50%) scale(1.05); } }
@@ -229,7 +231,7 @@
     #blockBtn .shieldPulse { animation: none; }
     #blockBtn .shieldHalo, #blockBtn .innerSwirl, #blockBtn .innerSweep { animation: none; }
     #blockBtn .shieldHalo { opacity: .85; }
-    #stage.filmBlur #film, #stage.filmBlur #samCenter { animation: none; }
+    #film.filmBlur, #samCenter.filmBlur { animation: none; }
     #scratch.on { animation-duration: .3s; }
   }
 </style>
@@ -324,6 +326,14 @@
     <p id="finalScore">SCORE 0</p>
     <p id="finalBest">BEST 0</p>
     <button class="bigBtn" id="againBtn" type="button">NEW RUN</button>
+  </div>
+
+  <div class="screen" id="completeScreen">
+    <h2>RUN COMPLETE — ALL 5 DUNGEONS CLEARED</h2>
+    <p id="completeScore">SCORE 0</p>
+    <p id="completeStats">KILLS 0 · BLOCKS 0</p>
+    <p id="completeBest">BEST 0</p>
+    <button class="bigBtn" id="completeBtn" type="button">NEW RUN</button>
   </div>
   <button id="blockBtn" type="button" aria-label="Block">
     <span class="shieldHalo" aria-hidden="true"></span>
@@ -988,6 +998,11 @@ function playBlockClip() {
   /* against the boss the catch plays the duel blink film — it ends on the
      crossed-dagger catch, so it IS the block visual in a duel */
   if (S.boss && !moveFilmActive) return playClip(CLIPS.duelBlink, { ms: 1100 });
+  /* horde fight: no block film — the catch resolves immediately and the
+     samurai simply stays on his idle film (Jimmy: "U don't need show block
+     animation in horde fight"). The TING, +5 and BLOCKS +1 live in the
+     defense resolution, not here, so they are unchanged. */
+  if (!S.boss) return Promise.resolve();
   return playSam(CLIPS.block, { ms: 1100 }).then(function () { samIdleShow(); });
 }
 var HORDE_CLIPS = [CLIPS.hordeIdle, CLIPS.lunge, CLIPS.swipe, CLIPS.grab, CLIPS.crumbleA, CLIPS.crumbleB];
@@ -1044,7 +1059,7 @@ function updateHUD() {
   $("blocksText").textContent = S.blocks;
   $("killsText").textContent = S.kills;
   $("bestText").textContent = "BEST " + S.best;
-  $("dungeonText").textContent = "DUNGEON " + S.dungeon;
+  $("dungeonText").textContent = "DUNGEON " + Math.min(5, S.dungeon);
   if (S.boss) {
     $("bossBarWrap").style.display = "block";
     $("bossText").textContent = S.boss.kind + " BOSS " + Math.max(0, Math.ceil(S.boss.hp)) + " / " + S.boss.maxHp;
@@ -1774,7 +1789,25 @@ function pickAbility(a) {
 /* whole-film motion blur rides the shield window: ON while the shield is
    up, OFF the moment it resolves — every show/hide of #blockBtn goes
    through these two states together, so the blur can never be left on */
-function filmMotionBlur(on) { $("stage").classList.toggle("filmBlur", !!on); }
+function filmMotionBlur(on) {
+  /* iOS fix: the blur is set DIRECTLY on the two <video> elements (inline
+     filter + a .filmBlur class on the elements themselves for the smear
+     animation) — a container-class descendant selector combined with
+     will-change on the videos was silently dropped by iOS Safari, so the
+     blur never rendered on the phone. ON = clarity values + blur(5px),
+     unmissable at phone scale; OFF = the exact base clarity filter. The
+     .15s filter transition on both elements still smooths the change, and
+     #samCenter's mask feather is untouched. Call sites/lifecycle unchanged:
+     on at window open, off on catch, expiry, cancel, boss entrance, death. */
+  var f = on ? "brightness(1.09) contrast(1.07) saturate(1.05) blur(5px)"
+             : "brightness(1.09) contrast(1.07) saturate(1.05)";
+  [film, samEl].forEach(function (el) {
+    if (!el) return;
+    el.classList.toggle("filmBlur", !!on);
+    el.style.filter = f;
+    try { el.style.webkitFilter = f; } catch (e) {}
+  });
+}
 function blockWindowSeconds() {
   var w = 3.0 + abLvl("wideguard") * 0.25;
   if (S.boss && S.boss.techs.indexOf("Chill Aura") >= 0) { w = w * 0.8; if (w < 0.5) w = 0.5; }
@@ -2273,6 +2306,10 @@ async function bossDies() {
   SFX.sting();
   await playClip(CLIPS.duelDeath, { rate: 0.6, ms: 3400 });
   centerMsg("BOSS DOWN +500", 1600, "#ffd34d");
+  /* BOSS 5 DOWN: the run ENDS IN VICTORY — no steal (his techniques are
+     not collected), no arch walk, no Dungeon 6. Save the best exactly as
+     the death path does and show the RUN COMPLETE screen. */
+  if (b.number === 5) { runComplete(); return; }
   /* steal every technique */
   var gained = [];
   b.techs.forEach(function (t) {
@@ -2297,10 +2334,10 @@ $("stealBtn").addEventListener("click", function () {
 });
 async function archWalk() {
   S.phase = "arch";
-  S.dungeon = Math.max(S.dungeon, S.bossesKilled + 1);
+  S.dungeon = Math.min(5, Math.max(S.dungeon, S.bossesKilled + 1)); /* a run is Dungeons 1–5 — never a Dungeon 6 */
   var heal = abLvl("archbless") * 15;
   if (heal > 0) { S.hp = Math.min(S.maxHp, S.hp + heal); centerMsg("ARCH BLESSING +" + heal + " HP", 1600, "#ffe98a"); }
-  $("archText").textContent = "DUNGEON " + S.dungeon;
+  $("archText").textContent = "DUNGEON " + Math.min(5, S.dungeon);
   $("archText").style.display = "block";
   updateHUD();
   await playClip(CLIPS.arch, { ms: 3600 });
@@ -2340,6 +2377,7 @@ function newRun(fromDeath) {
   updateHUD();
   $("titleScreen").style.display = "none";
   $("overScreen").style.display = "none";
+  $("completeScreen").style.display = "none";
   $("noticeText").textContent = died ? "ALL ROGUE ABILITIES ARE GONE \u2014 NEW RUN, BASE KIT ONLY" : "SURVIVE THE HORDE";
   $("noticeScreen").style.display = "flex";
   hideSam();
@@ -2348,6 +2386,24 @@ function newRun(fromDeath) {
     $("noticeScreen").style.display = "none";
     startCycle();
   }, 2600);
+}
+function runComplete() {
+  /* RUN COMPLETE: same end-of-run handling as the death screen — best
+     saved, battle music gives way to the title track, and the NEW RUN
+     button resets exactly like a death does (newRun(true): fresh state,
+     base kit only, rogue abilities and stolen specials wiped, with the
+     "ALL ROGUE ABILITIES ARE GONE" notice). */
+  S.phase = "complete";
+  hideChoices();
+  hideSam();
+  $("blockBtn").style.display = "none";
+  filmMotionBlur(false);
+  saveBest();
+  $("completeScore").textContent = "SCORE " + S.score;
+  $("completeStats").textContent = "KILLS " + S.kills + " \u00B7 BLOCKS " + S.blocks;
+  $("completeBest").textContent = "BEST " + S.best;
+  $("completeScreen").style.display = "flex";
+  playMusic("title");
 }
 async function doDeath() {
   if (S.phase === "dead") return;
@@ -2416,6 +2472,7 @@ $("muteBtn").addEventListener("click", function () {
 });
 $("startBtn").addEventListener("click", function () { ac(); newRun(false); });
 $("againBtn").addEventListener("click", function () { ac(); newRun(true); });
+$("completeBtn").addEventListener("click", function () { ac(); newRun(true); });
 document.addEventListener("gesturestart", function (e) { e.preventDefault(); });
 document.addEventListener("touchmove", function (e) { e.preventDefault(); }, { passive: false });
 
