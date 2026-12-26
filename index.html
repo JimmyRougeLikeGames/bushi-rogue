@@ -183,6 +183,65 @@
   @keyframes bfxBlast { from { transform: translate(-50%, -50%) scale(.4); opacity: .95; } to { transform: translate(-50%, -50%) scale(1.5); opacity: 0; } }
   .bfx-dust { width: 460px; height: 340px; border-radius: 50%; transform: translate(-50%, -50%); animation: bfxDust 1.4s ease-out forwards; }
   @keyframes bfxDust { from { transform: translate(-50%, -50%) scale(.45); opacity: .95; } to { transform: translate(-50%, -44%) scale(1.45); opacity: 0; } }
+  /* ---------- CINEMATIC BOSS FX (movie-quality round) ----------
+     Plain gradients / opacity / transforms / box-shadows only — NO CSS
+     filters or backdrop-filters over the films (iOS drops those). Every
+     layer is pointer-events none and sits below the HUD (z-20), the boss
+     bar, the cards and #blockBtn (z-49). Boss fights only. */
+  /* LETTERBOX: black bars slide over the stage's top/bottom edge strips
+     for the boss entrance only (z 17/18: above films/FX/blur, below HUD) */
+  .letterBar { position: absolute; left: 0; right: 0; height: 6.5%; background: #000; z-index: 17; pointer-events: none;
+    transition: transform .45s ease; will-change: transform; }
+  #letterTop { top: 0; transform: translateY(-102%); }
+  #letterBot { bottom: 0; transform: translateY(102%); z-index: 18; }
+  #letterTop.on, #letterBot.on { transform: translateY(0); } /* ID-qualified: the bars' off-state transforms live on their ID rules, which a plain class rule cannot override */
+  /* FILM TITLE: the boss entrance announcement — kind + BOSS huge in the
+     kind's color with a dark shadow and a soft kind-colored glow, the
+     technique list as a smaller letterspaced subtitle under it */
+  #bossTitle { position: absolute; left: 0; right: 0; top: 21%; z-index: 18; pointer-events: none; text-align: center;
+    opacity: 0; padding: 0 14px; }
+  #bossTitle.show { animation: bossTitleIn 2.9s ease forwards; }
+  @keyframes bossTitleIn {
+    0% { opacity: 0; transform: scale(.92); }
+    14% { opacity: 1; transform: scale(1); }
+    72% { opacity: 1; transform: scale(1); }
+    100% { opacity: 0; transform: scale(1.02); }
+  }
+  #bossTitleMain { font-size: clamp(34px, 9vw, 54px); font-weight: 900; letter-spacing: .28em; line-height: 1.1; }
+  #bossTitleSub { margin-top: 10px; font-size: clamp(12px, 3.4vw, 17px); font-weight: 800; letter-spacing: .3em; color: #f2ede4;
+    text-shadow: 0 2px 8px #000, 0 0 14px rgba(0,0,0,.9); }
+  /* AURA BLOOM: a one-shot swell on #bossAura as the entrance begins,
+     settling back into the normal pulse (the class removes itself) */
+  #bossAura.blooming { animation: bossAuraBloom 1.2s ease-out forwards; }
+  @keyframes bossAuraBloom {
+    0% { opacity: .38; transform: translate(-50%, -50%) scale(.96); }
+    35% { opacity: .95; transform: translate(-50%, -50%) scale(1.38); }
+    100% { opacity: .58; transform: translate(-50%, -50%) scale(1.05); }
+  }
+  /* BOSS HIT VIGNETTE: a dark red-black rim that pulses in fast and out
+     slower when a boss strike lands on the samurai — separate from
+     #hurtVignette, fired only while a boss fight is live */
+  #bossHitVignette { position: absolute; inset: 0; z-index: 15; pointer-events: none; opacity: 0;
+    background: radial-gradient(ellipse at center, transparent 50%, rgba(24,0,0,.62) 100%); }
+  #bossHitVignette.pulse { animation: bossHitPulse .47s ease-out forwards; }
+  @keyframes bossHitPulse { 0% { opacity: 0; } 25% { opacity: 1; } 100% { opacity: 0; } }
+  /* SHOCKWAVE RING: a bordered kind-colored circle expanding from the
+     boss's position — entrance, technique fires and the death send-off */
+  .bfx-ring { border-radius: 50%; transform: translate(-50%, -50%); animation: bfxRing .9s ease-out forwards; }
+  @keyframes bfxRing { from { transform: translate(-50%, -50%) scale(.05); opacity: .95; } to { transform: translate(-50%, -50%) scale(1); opacity: 0; } }
+  /* SPARK: a small fast kind-colored fleck flying outward on a landed hit */
+  .bfx-spark { width: 6px; height: 6px; border-radius: 50%; animation: bfxSpark .5s ease-out forwards; }
+  @keyframes bfxSpark { from { transform: translate(-50%, -50%) scale(1); opacity: 1; } to { transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px))) scale(.25); opacity: 0; } }
+  /* FILM SHAKE: transform on #film ONLY — the stage, HUD, cards and the
+     shield never move a pixel. One class per amplitude; self-removing. */
+  #film.shake2 { animation: filmShake2 .3s ease-in-out; }
+  #film.shake3 { animation: filmShake3 .3s ease-in-out; }
+  #film.shake4 { animation: filmShake4 .3s ease-in-out; }
+  #film.shakeHeavy { animation: filmShakeHeavy .35s ease-in-out; }
+  @keyframes filmShake2 { 0%, 100% { transform: translate(0, 0); } 20% { transform: translate(-2px, 1px); } 40% { transform: translate(2px, -1px); } 60% { transform: translate(-1px, -1px); } 80% { transform: translate(1px, 1px); } }
+  @keyframes filmShake3 { 0%, 100% { transform: translate(0, 0); } 20% { transform: translate(-3px, 2px); } 40% { transform: translate(3px, -1px); } 60% { transform: translate(-2px, -1px); } 80% { transform: translate(2px, 1px); } }
+  @keyframes filmShake4 { 0%, 100% { transform: translate(0, 0); } 20% { transform: translate(-4px, 2px); } 40% { transform: translate(4px, -2px); } 60% { transform: translate(-3px, -1px); } 80% { transform: translate(2px, 1px); } }
+  @keyframes filmShakeHeavy { 0%, 100% { transform: translate(0, 0); } 20% { transform: translate(-6px, 3px); } 40% { transform: translate(6px, -2px); } 60% { transform: translate(-4px, -2px); } 80% { transform: translate(3px, 2px); } }
   /* bottom stack: ONE column anchored to the screen bottom holding the
      acquired-powers row (only once powers are stolen) directly ABOVE the
      move/special row, so the stack's live top always spans both rows */
@@ -431,6 +490,10 @@
     #blockArrow { animation: none; }
     #comboBtn.ready { animation: none; }
     #scratch.on { animation-duration: .3s; }
+    #bossAura.blooming { animation: none; }
+    #film.shake2, #film.shake3, #film.shake4, #film.shakeHeavy { animation: none; }
+    .letterBar { transition: none; }
+    #bossTitle.show { animation-duration: .4s; }
   }
 </style>
 </head>
@@ -467,6 +530,10 @@
     </svg>
   </div>
   <canvas id="blurTrans" aria-hidden="true"></canvas>
+  <div id="bossHitVignette" aria-hidden="true"></div>
+  <div class="letterBar" id="letterTop" aria-hidden="true"></div>
+  <div class="letterBar" id="letterBot" aria-hidden="true"></div>
+  <div id="bossTitle" aria-hidden="true"><div id="bossTitleMain"></div><div id="bossTitleSub"></div></div>
 
   <div id="hud">
     <div id="hudTL">
@@ -794,6 +861,7 @@ function freshState(best) {
     forceBlockNext: false,
     pushbackNext: false,
     boss: null,
+    bossSmolder: false,
     lastAngle: {},
     crumbleAlt: false,
     comboBank: 0, comboFires: 0, comboLastRoll: 0, comboLastKilled: 0,
@@ -993,6 +1061,10 @@ function quitToTitle() {
   S = freshState(best);
   S.muted = muted;
   window.SB = S;
+  letterbox(false); /* no cinematic layer survives a quit to title */
+  var qbt = $("bossTitle"); if (qbt) qbt.classList.remove("show");
+  var qbv = $("bossHitVignette"); if (qbv) qbv.classList.remove("pulse");
+  if (film) film.classList.remove("shake2", "shake3", "shake4", "shakeHeavy");
   $("stage").classList.remove("paused");
   $("pauseOverlay").style.display = "none";
   $("dimLayer").style.display = "none";
@@ -1904,7 +1976,9 @@ function updateHUD() {
       auraEl.style.background = "radial-gradient(ellipse at center, rgba(" + kRgb + ",.62) 0%, rgba(" + kRgb + ",.30) 42%, rgba(" + kRgb + ",0) 72%)";
       auraEl.style.display = "block";
     }
+    maybeStartSmolder(); /* under 25% HP his aura starts throwing embers */
   } else {
+    S.bossSmolder = false; /* no boss live: the smolder chain stands down */
     $("bossBarWrap").style.display = "none";
     $("bossIcons").style.display = "none";
     $("bossTint").style.opacity = 0;
@@ -1974,7 +2048,7 @@ function bossKindBurst(kind, tech) {
   var K = KINDS[kind]; if (!K) return;
   var color = K.color, rgb = K.rgb;
   var veilBoost = (kind === "SHADOW" && tech === "Dark Veil");
-  while (layer.childNodes.length > 30) layer.removeChild(layer.firstChild);
+  while (layer.childNodes.length > 44) layer.removeChild(layer.firstChild);
   function spawn(cls, styles, lifeMs) {
     var d = document.createElement("div");
     d.className = "bfx " + cls;
@@ -1985,9 +2059,14 @@ function bossKindBurst(kind, tech) {
   }
   function bx(offPx) { return "calc(50% + " + offPx + "px)"; }
   var i, dx, dy;
+  /* the cinematic layer — shockwave ring, denser counts, lingering trail,
+     film shake — belongs to boss fights only: the same burst fired by a
+     stolen special during horde play stays exactly as it was */
+  var inBoss = !!S.boss;
+  if (inBoss) bossRing(kind, { durationMs: 900 });
   if (kind === "POISON") {
     spawn("bfx-puff", { left: "50%", top: "30%", background: "radial-gradient(circle, rgba(" + rgb + ",.80) 0%, rgba(" + rgb + ",.35) 45%, rgba(" + rgb + ",0) 72%)" }, 1000);
-    for (i = 0; i < 7; i++) {
+    for (i = 0; i < (inBoss ? 11 : 7); i++) {
       spawn("bfx-drop", { left: bx(rnd(-95, 95)), top: "calc(28% + " + rnd(-14, 20) + "px)", background: color, animationDelay: (Math.random() * 0.25) + "s" }, 1250);
     }
   } else if (kind === "ELECTRIC") {
@@ -2012,16 +2091,39 @@ function bossKindBurst(kind, tech) {
       svg.appendChild(pl);
     }
     wrap.appendChild(svg);
+    if (inBoss) {
+      /* a second, smaller bolt wrap crackling inside the first */
+      var wrap2 = spawn("bfx-bolt", { left: "50%", top: "30%", width: "180px", height: "130px", animationDuration: ".55s" }, 700);
+      var svg2 = document.createElementNS(svgNS, "svg");
+      svg2.setAttribute("viewBox", "0 0 180 130");
+      svg2.setAttribute("width", "180"); svg2.setAttribute("height", "130");
+      svg2.style.overflow = "visible";
+      for (i = 0; i < 2; i++) {
+        var pts2 = [];
+        var qx = 40 + i * 90 + rnd(-8, 8), qy = 4;
+        pts2.push(qx + "," + qy);
+        while (qy < 112) { qy += rnd(24, 40); qx += rnd(-20, 20); pts2.push(qx + "," + Math.min(qy, 122)); }
+        var pl2 = document.createElementNS(svgNS, "polyline");
+        pl2.setAttribute("points", pts2.join(" "));
+        pl2.setAttribute("fill", "none");
+        pl2.setAttribute("stroke", "#eafcff");
+        pl2.setAttribute("stroke-width", "2.5");
+        pl2.setAttribute("stroke-linejoin", "round");
+        pl2.style.filter = "drop-shadow(0 0 6px rgba(160,225,255,.95)) drop-shadow(0 0 12px rgba(63,127,224,.8))";
+        svg2.appendChild(pl2);
+      }
+      wrap2.appendChild(svg2);
+    }
   } else if (kind === "FIRE") {
     spawn("bfx-flash", { left: "50%", top: "30%", background: "radial-gradient(ellipse at center, rgba(255,170,60,.85) 0%, rgba(" + rgb + ",.45) 48%, rgba(" + rgb + ",0) 72%)" }, 800);
-    for (i = 0; i < 11; i++) {
+    for (i = 0; i < (inBoss ? 16 : 11); i++) {
       dx = rnd(-120, 120); dy = rnd(-130, -35);
       var em = spawn("bfx-ember", { left: bx(rnd(-50, 50)), top: "calc(34% + " + rnd(-12, 12) + "px)", background: i % 3 ? "#ff9a3c" : "#ffc46b", boxShadow: "0 0 8px rgba(255,140,40,.95)", animationDelay: (Math.random() * 0.15) + "s" }, 1200);
       em.style.setProperty("--dx", dx + "px"); em.style.setProperty("--dy", dy + "px");
     }
   } else if (kind === "FROST") {
     spawn("bfx-flash", { left: "50%", top: "30%", background: "radial-gradient(ellipse at center, rgba(240,252,255,.85) 0%, rgba(" + rgb + ",.45) 48%, rgba(" + rgb + ",0) 72%)" }, 800);
-    for (i = 0; i < 7; i++) {
+    for (i = 0; i < (inBoss ? 11 : 7); i++) {
       dx = rnd(-120, 120); dy = rnd(25, 95);
       var sh = spawn("bfx-shard", { left: bx(rnd(-60, 60)), top: "calc(28% + " + rnd(-14, 14) + "px)", background: "rgba(214,242,250,.92)", boxShadow: "0 0 7px rgba(191,227,236,.9)", animationDelay: (Math.random() * 0.12) + "s" }, 1100);
       sh.style.setProperty("--dx", dx + "px"); sh.style.setProperty("--dy", dy + "px"); sh.style.setProperty("--rot", rnd(90, 260) + "deg");
@@ -2030,24 +2132,168 @@ function bossKindBurst(kind, tech) {
     var shLife = veilBoost ? 2000 : 1100;
     var shEl = spawn("bfx-shadow", { left: "50%", top: "30%", background: "radial-gradient(ellipse at center, rgba(16,6,36,.92) 0%, rgba(" + rgb + ",.55) 48%, rgba(" + rgb + ",0) 74%)", animationDuration: (veilBoost ? 1.9 : 1) + "s" }, shLife);
     if (veilBoost) { shEl.style.width = "440px"; shEl.style.height = "330px"; }
-    for (i = 0; i < 5; i++) {
+    for (i = 0; i < (inBoss ? 8 : 5); i++) {
       dx = rnd(-110, 110); dy = rnd(-60, -10);
       var wi = spawn("bfx-wisp", { left: bx(rnd(-70, 70)), top: "calc(32% + " + rnd(-16, 16) + "px)", background: "radial-gradient(circle, rgba(" + rgb + ",.85) 0%, rgba(" + rgb + ",0) 70%)", animationDelay: (Math.random() * 0.2) + "s", animationDuration: (veilBoost ? 1.8 : 1.1) + "s" }, veilBoost ? 2100 : 1400);
       wi.style.setProperty("--dx", dx + "px"); wi.style.setProperty("--dy", dy + "px");
     }
+  }
+  if (inBoss) {
+    /* LINGERING TRAIL: a staggered tail in the kind's own vocabulary that
+       drifts and dies over ~1.5s, so the fire breathes after the pop
+       instead of vanishing at ~1s */
+    var ti, tel, tdx, tdy;
+    if (kind === "POISON") {
+      for (ti = 0; ti < 7; ti++) spawn("bfx-drop", { left: bx(rnd(-85, 85)), top: "calc(28% + " + rnd(-12, 18) + "px)", background: color, animationDelay: (0.15 + ti * 0.11) + "s", animationDuration: "1.5s" }, 2000);
+    } else if (kind === "ELECTRIC") {
+      for (ti = 0; ti < 6; ti++) {
+        tel = spawn("bfx-ember", { left: bx(rnd(-60, 60)), top: "calc(32% + " + rnd(-14, 14) + "px)", width: "6px", height: "6px", background: "#bfe0ff", boxShadow: "0 0 8px rgba(120,190,255,.95)", animationDelay: (ti * 0.12) + "s", animationDuration: "1.4s" }, 1900);
+        tel.style.setProperty("--dx", rnd(-70, 70) + "px"); tel.style.setProperty("--dy", rnd(-70, 10) + "px");
+      }
+    } else if (kind === "FIRE") {
+      for (ti = 0; ti < 8; ti++) {
+        tdx = rnd(-110, 110); tdy = rnd(-150, -50);
+        tel = spawn("bfx-ember", { left: bx(rnd(-55, 55)), top: "calc(34% + " + rnd(-12, 12) + "px)", background: ti % 3 ? "#ff9a3c" : "#ffc46b", boxShadow: "0 0 8px rgba(255,140,40,.95)", animationDelay: (0.1 + ti * 0.1) + "s", animationDuration: "1.5s" }, 2000);
+        tel.style.setProperty("--dx", tdx + "px"); tel.style.setProperty("--dy", tdy + "px");
+      }
+    } else if (kind === "FROST") {
+      for (ti = 0; ti < 7; ti++) {
+        tdx = rnd(-120, 120); tdy = rnd(20, 90);
+        tel = spawn("bfx-shard", { left: bx(rnd(-60, 60)), top: "calc(28% + " + rnd(-14, 14) + "px)", background: "rgba(214,242,250,.92)", boxShadow: "0 0 7px rgba(191,227,236,.9)", animationDelay: (0.1 + ti * 0.1) + "s", animationDuration: "1.4s" }, 1900);
+        tel.style.setProperty("--dx", tdx + "px"); tel.style.setProperty("--dy", tdy + "px"); tel.style.setProperty("--rot", rnd(90, 260) + "deg");
+      }
+    } else if (kind === "SHADOW") {
+      for (ti = 0; ti < 8; ti++) {
+        tdx = rnd(-100, 100); tdy = rnd(-70, -15);
+        tel = spawn("bfx-wisp", { left: bx(rnd(-70, 70)), top: "calc(32% + " + rnd(-16, 16) + "px)", background: "radial-gradient(circle, rgba(" + rgb + ",.85) 0%, rgba(" + rgb + ",0) 70%)", animationDelay: (0.12 + ti * 0.1) + "s", animationDuration: "1.6s" }, 2100);
+        tel.style.setProperty("--dx", tdx + "px"); tel.style.setProperty("--dy", tdy + "px");
+      }
+    }
+    /* FILM SHAKE: #film only, weighted by the technique — the heavy
+       hitters move it 4px, the mid weights 3px, everything else 2px */
+    var shakeAmp = 2;
+    if (tech === "Thunder Clap" || tech === "Flame Charge") shakeAmp = 4;
+    else if (tech === "Ember Burst" || tech === "Freeze Snap" || tech === "Venom Spit") shakeAmp = 3;
+    filmShake(shakeAmp, false);
   }
 }
 /* spawn one self-cleaning overlay node inside #bossFx (same pattern as the
    bursts above: capped children, removed when its life runs out) */
 function bossFxSpawn(cls, styles, lifeMs) {
   var layer = $("bossFx"); if (!layer) return null;
-  while (layer.childNodes.length > 30) layer.removeChild(layer.firstChild);
+  while (layer.childNodes.length > 44) layer.removeChild(layer.firstChild);
   var d = document.createElement("div");
   d.className = "bfx " + cls;
   if (styles) for (var k in styles) d.style[k] = styles[k];
   layer.appendChild(d);
   pTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, lifeMs || 1100);
   return d;
+}
+/* ================= CINEMATIC BOSS FX =================
+   The movie-quality layer over the boss fights: shockwave rings, the
+   letterbox + film-title entrance, the aura bloom, film-only shakes, the
+   boss-hit vignette and the low-HP smolder. Everything here is DOM work
+   in the #bossFx pattern (plain gradients, opacity, transforms,
+   box-shadows — NO CSS filters over the films), pointer-events none,
+   timed on the pause-aware pTimeout, and gated on a live boss so horde
+   fights and the dimension never see any of it. */
+/* a kind-colored shockwave ring expanding from the boss's position
+   (50% / 30%): entrance (~900ms), technique fires, and the death
+   send-off (slower, larger, optionally delayed) */
+function bossRing(kind, opts) {
+  opts = opts || {};
+  var K = KINDS[kind]; if (!K) return;
+  var dur = opts.durationMs || 900;
+  var size = opts.size || "min(120vw, 700px)";
+  function spawnRing() {
+    bossFxSpawn("bfx-ring", { left: "50%", top: "30%", width: size, height: size,
+      border: "3px solid rgba(" + K.rgb + ",.9)",
+      boxShadow: "0 0 22px rgba(" + K.rgb + ",.55), inset 0 0 22px rgba(" + K.rgb + ",.35)",
+      animationDuration: (dur / 1000) + "s" }, dur + 150);
+  }
+  if (opts.delayMs) pTimeout(spawnRing, opts.delayMs); else spawnRing();
+}
+/* FILM SHAKE: a transform on #film ONLY — never #stage, the HUD, the
+   cards or #blockBtn. The class removes itself; a fresh shake restarts
+   the keyframes cleanly so successive shakes never stack transforms. */
+var _shakeTimer = null;
+function filmShake(px, heavy) {
+  if (!S || !S.boss) return; /* boss fights only — never during horde play or the dimension */
+  var cls = heavy ? "shakeHeavy" : (px >= 4 ? "shake4" : (px >= 3 ? "shake3" : "shake2"));
+  var dur = heavy ? 350 : 300;
+  film.classList.remove("shake2", "shake3", "shake4", "shakeHeavy");
+  void film.offsetWidth; /* restart from the first frame */
+  film.classList.add(cls);
+  if (_shakeTimer) pClearTimeout(_shakeTimer);
+  _shakeTimer = pTimeout(function () { film.classList.remove("shake2", "shake3", "shake4", "shakeHeavy"); }, dur + 40);
+}
+/* a boss strike LANDS on the samurai: the dark vignette pulses in fast
+   and out slower, and the film takes the heavy shake. Boss fights only —
+   the horde hurt path keeps hurtFlash exactly as it is. */
+function bossHitPulse() {
+  if (!S || !S.boss) return;
+  var v = $("bossHitVignette");
+  if (v) {
+    v.classList.remove("pulse");
+    void v.offsetWidth;
+    v.classList.add("pulse");
+    pTimeout(function () { v.classList.remove("pulse"); }, 520);
+  }
+  filmShake(6, true);
+}
+/* the entrance letterbox bars: in as the entrance begins, back out right
+   as the fight's choices are first shown */
+function letterbox(on) {
+  var t = $("letterTop"), b = $("letterBot");
+  if (t) t.classList.toggle("on", !!on);
+  if (b) b.classList.toggle("on", !!on);
+}
+/* the film-title entrance announcement: kind + BOSS large in the kind's
+   color, the technique list as a letterspaced subtitle — fades/scales
+   in, holds ~1.6s, fades out */
+function showBossTitle(kind, techs, hybrid) {
+  var K = KINDS[kind]; if (!K) return;
+  var wrap = $("bossTitle"), main = $("bossTitleMain"), sub = $("bossTitleSub");
+  if (!wrap || !main || !sub) return;
+  main.textContent = kind + " BOSS";
+  main.style.color = K.color;
+  main.style.textShadow = "0 3px 10px #000, 0 0 26px rgba(" + K.rgb + ",.85), 0 0 52px rgba(" + K.rgb + ",.45)";
+  sub.textContent = techs.join(" \u00B7 ") + (hybrid ? " \u00B7 HYBRID" : "");
+  wrap.classList.remove("show");
+  void wrap.offsetWidth;
+  wrap.classList.add("show");
+  pTimeout(function () { wrap.classList.remove("show"); }, 2950);
+}
+/* LOW-HP SMOLDER: once the boss drops under 25% HP, a pause-aware
+   pTimeout chain throws one small kind-colored ember off him every
+   ~300–400ms (SHADOW throws wisps) — at most ~5 alive at once. The
+   chain self-terminates the moment the boss is gone, the flag clears
+   (death, steal flow, quit, new run), or he heals out of range is
+   impossible — once lit it burns until he dies. */
+function maybeStartSmolder() {
+  if (!S || !S.boss || S.bossSmolder) return;
+  if (S.boss.hp > 0 && S.boss.hp < S.boss.maxHp * 0.25) {
+    S.bossSmolder = true;
+    smolderStep(S.boss);
+  }
+}
+function smolderStep(bossObj) {
+  if (!S || S.boss !== bossObj || !S.bossSmolder || bossObj.hp <= 0) {
+    if (S && !S.boss) S.bossSmolder = false;
+    return;
+  }
+  var K = KINDS[bossObj.kind];
+  var layer = $("bossFx");
+  if (K && layer && layer.querySelectorAll(".smolderP").length < 5) {
+    var el;
+    if (bossObj.kind === "SHADOW") {
+      el = bossFxSpawn("bfx-wisp smolderP", { left: "calc(50% + " + rnd(-55, 55) + "px)", top: "calc(32% + " + rnd(-12, 12) + "px)", width: "34px", height: "34px", background: "radial-gradient(circle, rgba(" + K.rgb + ",.85) 0%, rgba(" + K.rgb + ",0) 70%)", animationDuration: "1.4s" }, 1500);
+    } else {
+      el = bossFxSpawn("bfx-ember smolderP", { left: "calc(50% + " + rnd(-55, 55) + "px)", top: "calc(33% + " + rnd(-10, 10) + "px)", background: K.color, boxShadow: "0 0 8px rgba(" + K.rgb + ",.95)", animationDuration: "1.4s" }, 1500);
+    }
+    if (el) { el.style.setProperty("--dx", rnd(-32, 32) + "px"); el.style.setProperty("--dy", rnd(-110, -60) + "px"); }
+  }
+  pTimeout(function () { smolderStep(bossObj); }, rnd(300, 400));
 }
 /* a compact particle puff in a kind's own vocabulary — half the announcement
    burst's count, ~0.6s of life. Used for the player's landed hits on the
@@ -2057,9 +2303,17 @@ function kindPuff(kind, count, lifeMs) {
   var color = K.color, rgb = K.rgb;
   function bx(offPx) { return "calc(50% + " + offPx + "px)"; }
   var i, dx, dy, el;
+  /* IMPACT FLASH + SPARK SPRAY: a kind-colored flash at the boss's chest
+     and a fan of ~6 fast sparks flying outward, on every landed hit */
+  bossFxSpawn("bfx-flash", { left: "50%", top: "30%", width: "250px", height: "180px", background: "radial-gradient(ellipse at center, rgba(" + rgb + ",.85) 0%, rgba(" + rgb + ",.40) 48%, rgba(" + rgb + ",0) 72%)", animationDuration: ".4s" }, 480);
+  for (i = 0; i < 6; i++) {
+    var sang = Math.random() * Math.PI * 2, sdist = rnd(60, 135);
+    el = bossFxSpawn("bfx-spark", { left: "50%", top: "30%", background: color, boxShadow: "0 0 7px rgba(" + rgb + ",.95)", animationDuration: ".5s" }, 560);
+    if (el) { el.style.setProperty("--dx", Math.round(Math.cos(sang) * sdist) + "px"); el.style.setProperty("--dy", Math.round(Math.sin(sang) * sdist) + "px"); }
+  }
   if (kind === "POISON") {
     bossFxSpawn("bfx-puff", { left: "50%", top: "30%", width: "90px", height: "90px", background: "radial-gradient(circle, rgba(" + rgb + ",.80) 0%, rgba(" + rgb + ",.35) 45%, rgba(" + rgb + ",0) 72%)", animationDuration: ".6s" }, lifeMs);
-    for (i = 0; i < count; i++) bossFxSpawn("bfx-drop", { left: bx(rnd(-80, 80)), top: "calc(28% + " + rnd(-12, 16) + "px)", background: color, animationDelay: (Math.random() * 0.15) + "s", animationDuration: ".6s" }, lifeMs);
+    for (i = 0; i < count + 3; i++) bossFxSpawn("bfx-drop", { left: bx(rnd(-80, 80)), top: "calc(28% + " + rnd(-12, 16) + "px)", background: color, animationDelay: (Math.random() * 0.15) + "s", animationDuration: ".6s" }, lifeMs);
   } else if (kind === "ELECTRIC") {
     var wrap = bossFxSpawn("bfx-bolt", { left: "50%", top: "30%", width: "200px", height: "150px", animationDuration: ".6s" }, lifeMs);
     if (wrap) {
@@ -2083,21 +2337,42 @@ function kindPuff(kind, count, lifeMs) {
         svg.appendChild(pl);
       }
       wrap.appendChild(svg);
+      /* a brief second, smaller bolt wrap inside the first */
+      var wrap2 = bossFxSpawn("bfx-bolt", { left: "50%", top: "30%", width: "130px", height: "95px", animationDuration: ".45s" }, Math.min(lifeMs, 550));
+      if (wrap2) {
+        var svg2 = document.createElementNS(svgNS, "svg");
+        svg2.setAttribute("viewBox", "0 0 130 95");
+        svg2.setAttribute("width", "130"); svg2.setAttribute("height", "95");
+        svg2.style.overflow = "visible";
+        var pts2 = [];
+        var qx = 55 + rnd(-8, 8), qy = 3;
+        pts2.push(qx + "," + qy);
+        while (qy < 80) { qy += rnd(20, 34); qx += rnd(-18, 18); pts2.push(qx + "," + Math.min(qy, 88)); }
+        var pl2 = document.createElementNS(svgNS, "polyline");
+        pl2.setAttribute("points", pts2.join(" "));
+        pl2.setAttribute("fill", "none");
+        pl2.setAttribute("stroke", "#eafcff");
+        pl2.setAttribute("stroke-width", "2.5");
+        pl2.setAttribute("stroke-linejoin", "round");
+        pl2.style.filter = "drop-shadow(0 0 6px rgba(160,225,255,.95)) drop-shadow(0 0 12px rgba(63,127,224,.8))";
+        svg2.appendChild(pl2);
+        wrap2.appendChild(svg2);
+      }
     }
   } else if (kind === "FIRE") {
-    for (i = 0; i < count; i++) {
-      dx = rnd(-100, 100); dy = rnd(-110, -30);
+    for (i = 0; i < count + 2; i++) {
+      dx = rnd(-100, 100); dy = rnd(-175, -60);
       el = bossFxSpawn("bfx-ember", { left: bx(rnd(-45, 45)), top: "calc(34% + " + rnd(-10, 10) + "px)", background: i % 3 ? "#ff9a3c" : "#ffc46b", boxShadow: "0 0 8px rgba(255,140,40,.95)", animationDelay: (Math.random() * 0.1) + "s", animationDuration: ".6s" }, lifeMs);
       if (el) { el.style.setProperty("--dx", dx + "px"); el.style.setProperty("--dy", dy + "px"); }
     }
   } else if (kind === "FROST") {
-    for (i = 0; i < count; i++) {
-      dx = rnd(-100, 100); dy = rnd(20, 80);
+    for (i = 0; i < count + 2; i++) {
+      dx = rnd(-140, 140); dy = rnd(20, 80);
       el = bossFxSpawn("bfx-shard", { left: bx(rnd(-50, 50)), top: "calc(28% + " + rnd(-12, 12) + "px)", background: "rgba(214,242,250,.92)", boxShadow: "0 0 7px rgba(191,227,236,.9)", animationDelay: (Math.random() * 0.08) + "s", animationDuration: ".6s" }, lifeMs);
       if (el) { el.style.setProperty("--dx", dx + "px"); el.style.setProperty("--dy", dy + "px"); el.style.setProperty("--rot", rnd(90, 260) + "deg"); }
     }
   } else if (kind === "SHADOW") {
-    for (i = 0; i < count; i++) {
+    for (i = 0; i < count + 2; i++) {
       dx = rnd(-90, 90); dy = rnd(-50, -8);
       el = bossFxSpawn("bfx-wisp", { left: bx(rnd(-60, 60)), top: "calc(32% + " + rnd(-14, 14) + "px)", background: "radial-gradient(circle, rgba(" + rgb + ",.85) 0%, rgba(" + rgb + ",0) 70%)", animationDelay: (Math.random() * 0.12) + "s", animationDuration: ".6s" }, lifeMs);
       if (el) { el.style.setProperty("--dx", dx + "px"); el.style.setProperty("--dy", dy + "px"); }
@@ -2360,6 +2635,7 @@ function fireHesitationHit() {
   SFX.hit(inBoss);
   scratchFlash();
   damagePlayer(dmg, { noHurt: true });
+  if (inBoss) bossHitPulse(); /* the boss's hesitation hit lands like his strikes: vignette + heavy shake */
   playSam(CLIPS.hurt, { ms: 1100 }).then(inBoss ? hideSam : samIdleShow);
   if (S.hp <= 0) S.pickArmed = false;
   checkDeath();
@@ -2367,6 +2643,7 @@ function fireHesitationHit() {
 
 function showChoices() {
   if (!S || S.hp <= 0) return;
+  if (S.boss) letterbox(false); /* the entrance bars never sit over the cards during play */
   if (!S.boss && S.cycleTime >= CYCLE_SECONDS) { startBoss(); return; }
   S.greyKey = null;
   S.phase = "choosing";
@@ -4116,6 +4393,7 @@ async function landHit(opts) {
   if (!landTimedHit) SFX.hit(!!S.boss && !opts.hordeStrike);
   scratchFlash(); /* the strike landed on the samurai: the screen tears */
   damagePlayer(opts.dmg, { noHurt: true });
+  if (S.boss) bossHitPulse(); /* a landed BOSS strike: dark vignette pulse + heavy film shake — boss fights only */
   if (opts.after) opts.after();
   return "hit";
 }
@@ -4284,7 +4562,9 @@ function showChoicesWithDelay(t) {
 }
 
 /* ================= BOSS ================= */
+var debugForceKind = null; /* test-rig only: SB_DEBUG.forceBossKind pins the next entrance's kind */
 function rollKind() {
+  if (debugForceKind && KINDS[debugForceKind]) { var fk = debugForceKind; debugForceKind = null; S.lastKind = fk; return fk; }
   var k = pick(KIND_NAMES.filter(function (x) { return x !== S.lastKind; }));
   S.lastKind = k;
   return k;
@@ -4319,6 +4599,7 @@ async function startBoss() {
     kind: kind, number: n, hp: hp, maxHp: hp, techs: techs,
     dmgBonus: 2 * (n - 1), iceHits: 0, poisonRounds: 0, venomTickDmg: 0, venomPerSecond: false, hybrid: count >= 4
   };
+  S.bossSmolder = false; /* a fresh boss never inherits the last one's smolder */
   var thisBoss = S.boss; /* the boss this entrance created — read him from here, never re-read S.boss after an await (he may already be dead and S.boss null) */
   armBossCombo(thisBoss); /* BOSS COMBO pop-ups: the first pop-up's random 20–45s gap is measured from this entrance */
   S.acidSplashUsed = false; S.fogVeilUsed = false; S.iceSkinUsed = false;
@@ -4343,14 +4624,25 @@ async function startBoss() {
     icons.appendChild(d);
   });
   updateHUD(); /* drives #bossAura too: the kind aura is up from the first entrance frame */
+  /* CINEMATIC ENTRANCE: the letterbox bars slide in, a kind-colored
+     shockwave rings out from the boss, and his aura blooms past its
+     pulse size before settling back into the normal pulse */
+  letterbox(true);
+  bossRing(kind, { durationMs: 900 });
+  var auraBloom = $("bossAura");
+  if (auraBloom) {
+    auraBloom.classList.remove("blooming");
+    void auraBloom.offsetWidth;
+    auraBloom.classList.add("blooming");
+    pTimeout(function () { auraBloom.classList.remove("blooming"); }, 1250);
+  }
   SFX.sting();
   playMusic("boss");
   await playClip(CLIPS.duelIn, { rate: 0.6, ms: 3400 });
   if (S.boss === thisBoss) { /* announce only if this boss is still the live boss */
-    centerMsg(kind + " BOSS \u00B7 " + techs.length + " TECHNIQUE" + (techs.length > 1 ? "S" : "") + (thisBoss.hybrid ? " \u00B7 HYBRID" : ""), 2200, KINDS[kind].color);
-    banner(techs.join(" \u00B7 "), 2400);
+    showBossTitle(kind, techs, thisBoss.hybrid); /* the film-title treatment replaces the centerMsg/banner pair for the boss intro only */
   }
-  pTimeout(function () { if (S.boss && S.hp > 0) showChoices(); }, 600);
+  pTimeout(function () { letterbox(false); if (S.boss && S.hp > 0) showChoices(); }, 600); /* the bars slide back out right as the choices are first shown */
 }
 async function bossAnswer(t) {
   if (!S.boss || S.hp <= 0) return;
@@ -4402,6 +4694,8 @@ async function bossDies() {
   cancelBossCombo(); /* his pop-up chain dies with him: no window outlives the boss */
   S.phase = "bossdead";
   S.boss = null;
+  S.bossSmolder = false; /* the smolder chain dies with him */
+  letterbox(false);
   addScore(500);
   S.bossesKilled++;
   $("bossTint").style.opacity = 0;
@@ -4413,7 +4707,16 @@ async function bossDies() {
   var dk = KINDS[b.kind];
   if (dk) {
     bossFxSpawn("bfx-dust", { left: "50%", top: "32%", background: "radial-gradient(ellipse at center, rgba(" + dk.rgb + ",.75) 0%, rgba(" + dk.rgb + ",.34) 46%, rgba(" + dk.rgb + ",0) 74%)" }, 1500);
-    for (var di = 0; di < 9; di++) {
+    /* SLOW SHOCKWAVE SEND-OFF: a large kind-colored ring expanding over
+       ~1.6s, then a second, slightly smaller ring ~400ms behind it */
+    bossRing(b.kind, { durationMs: 1600, size: "min(150vw, 900px)" });
+    bossRing(b.kind, { durationMs: 1500, size: "min(120vw, 720px)", delayMs: 400 });
+    /* kind-colored embers that RISE before they fall */
+    for (var ri = 0; ri < 6; ri++) {
+      var re = bossFxSpawn("bfx-ember", { left: "calc(50% + " + rnd(-90, 90) + "px)", top: "calc(32% + " + rnd(-14, 14) + "px)", background: dk.color, boxShadow: "0 0 9px rgba(" + dk.rgb + ",.95)", animationDelay: (Math.random() * 0.2) + "s", animationDuration: "1.5s" }, 1700);
+      if (re) { re.style.setProperty("--dx", rnd(-50, 50) + "px"); re.style.setProperty("--dy", rnd(-150, -80) + "px"); }
+    }
+    for (var di = 0; di < 16; di++) {
       var dm = bossFxSpawn("bfx-ember", { left: "calc(50% + " + rnd(-110, 110) + "px)", top: "calc(30% + " + rnd(-16, 16) + "px)", background: dk.color, boxShadow: "0 0 8px rgba(" + dk.rgb + ",.9)", animationDelay: (Math.random() * 0.25) + "s", animationDuration: "1.3s" }, 1600);
       if (dm) { dm.style.setProperty("--dx", rnd(-60, 60) + "px"); dm.style.setProperty("--dy", rnd(70, 150) + "px"); }
     }
@@ -4651,6 +4954,10 @@ function newRun(fromDeath) {
   S.tutOff = false;
   hideTutArrow();
   blurActive = false; /* a fresh run never inherits an open window's blur state — the next setFilm/setSam deal originals */
+  letterbox(false); /* a fresh run never inherits the cinematic boss layers */
+  var nbt = $("bossTitle"); if (nbt) nbt.classList.remove("show");
+  var nbv = $("bossHitVignette"); if (nbv) nbv.classList.remove("pulse");
+  film.classList.remove("shake2", "shake3", "shake4", "shakeHeavy");
   clearShieldFx(); shieldGestureTarget = null; /* a fresh run never inherits a flying shield or shards */
   hideBlurTransition(); /* a fresh run never inherits a blur transition */
   /* the dimension strikes EXACTLY ONCE per run, at a slot rolled here:
@@ -5878,6 +6185,31 @@ window.SB_DEBUG = {
   spit: function () { return { plays: SFXC.spit }; },
   hum: function () { return { running: !!hum, gain: hum ? hum.master.gain.value : 0, freqs: [55, 55.5] }; },
   forceBoss: function () { if (!S.boss) { S.cycleTime = CYCLE_SECONDS; startBoss(); } },
+  /* CINEMATIC BOSS FX (test rig): force the next entrance's kind, fire a
+     technique burst / the boss-hit pulse directly, set the boss's HP
+     fraction (smolder checks), and read the live cinematic layer state */
+  forceBossKind: function (k) { debugForceKind = k; if (!S.boss) { S.cycleTime = CYCLE_SECONDS; startBoss(); } },
+  burst: function (kind, tech) { if (KINDS[kind]) bossKindBurst(kind, tech || KINDS[kind].techs[0]); },
+  bossHitFx: function () { bossHitPulse(); },
+  setBossHpFrac: function (f) { if (S.boss) { S.boss.hp = Math.max(1, Math.round(S.boss.maxHp * f)); updateHUD(); } },
+  cineFx: function () {
+    var lt = $("letterTop"), tt = $("bossTitle"), vg = $("bossHitVignette"), fx = $("bossFx"), au = $("bossAura");
+    return {
+      letterbox: !!(lt && lt.classList.contains("on")),
+      titleShown: !!(tt && tt.classList.contains("show")),
+      titleMain: ($("bossTitleMain") || {}).textContent || "",
+      titleSub: ($("bossTitleSub") || {}).textContent || "",
+      vignettePulse: !!(vg && vg.classList.contains("pulse")),
+      vignetteOpacity: vg ? getComputedStyle(vg).opacity : "0",
+      filmShake: film ? (film.className || "") : "",
+      auraBlooming: !!(au && au.classList.contains("blooming")),
+      fxChildren: fx ? fx.childNodes.length : 0,
+      rings: fx ? fx.querySelectorAll(".bfx-ring").length : 0,
+      smolder: !!(S && S.bossSmolder),
+      bossKind: S && S.boss ? S.boss.kind : null,
+      phase: S ? S.phase : null
+    };
+  },
   combo: function () { return { bank: S ? (S.comboBank || 0) : 0, ready: !!S && (S.comboBank || 0) >= 4, pressable: comboPressable(), montage: comboMontageActive, shown: comboContextLive(), fires: S ? (S.comboFires || 0) : 0, lastRoll: S ? (S.comboLastRoll || 0) : 0, lastKilled: S ? (S.comboLastKilled || 0) : 0, bossUp: bossComboUp, bossPressable: bossComboPressable(), bossMontage: bossComboMontageActive, bossShown: bossComboContextLive(), bossFires: S ? (S.bossComboFires || 0) : 0, bossLastTotal: S ? (S.bossComboLastTotal || 0) : 0 }; },
   comboCharge: function (n) { if (S) chargeCombo(Math.max(0, Math.round(Number(n) || 0))); },
   comboFire: function () { fireCombo(); },
