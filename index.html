@@ -206,6 +206,37 @@
     font-size: 13px; font-weight: 900; letter-spacing: .22em; color: #fff3c4; text-shadow: 0 1px 4px #000, 0 0 8px rgba(0,0,0,.85); }
   #blockBtn .shieldPulse { transform-origin: 62px 56px; animation: shieldPulse .8s ease-in-out infinite alternate; }
   @keyframes shieldPulse { from { transform: scale(0.88); } to { transform: scale(1.13); } }
+  /* ---------- BLOCK shield FX: rune rings + orbiting sparks ----------
+     DOM-only animation layered on the shield's own children — transforms
+     and opacity, driven by shieldFxStart() from the window's real
+     remaining time (see the JS). Nothing here touches the film layers,
+     and every transform is centered on the shield's own center, so the
+     shield's placed position never drifts. */
+  #blockBtn .fxField { position: absolute; inset: 0; z-index: 0; pointer-events: none;
+    transform-origin: 50% 45%; animation: shieldPulse .8s ease-in-out infinite alternate; }
+  #blockBtn .ringWrap { position: absolute; left: 50%; top: 50%; will-change: transform; }
+  #blockBtn .ringWrap svg { display: block; width: 100%; height: 100%; overflow: visible; }
+  #blockBtn .ringA { width: 152px; height: 152px; }
+  #blockBtn .ringB { width: 170px; height: 170px; opacity: .85; }
+  #blockBtn .ringA .ringLine { stroke: var(--fxHeat, #f6c945); }
+  #blockBtn .ringB .ringLine { stroke: var(--fxHeat2, #e8b23a); }
+  #blockBtn .orbitTilt { position: absolute; inset: 0; transform: scaleY(.62); transform-origin: 50% 50%; }
+  #blockBtn .orbitSpin { position: absolute; left: 50%; top: 50%; will-change: transform; }
+  #blockBtn .orb1 { width: 158px; height: 158px; margin: -79px 0 0 -79px; }
+  #blockBtn .orb2 { width: 178px; height: 178px; margin: -89px 0 0 -89px; }
+  #blockBtn .orb3 { width: 138px; height: 138px; margin: -69px 0 0 -69px; }
+  #blockBtn .orb4 { width: 192px; height: 192px; margin: -96px 0 0 -96px; }
+  #blockBtn .orb5 { width: 120px; height: 120px; margin: -60px 0 0 -60px; }
+  #blockBtn .mote { position: absolute; left: 50%; top: 0; width: 9px; height: 9px; border-radius: 50%;
+    transform: translate(-50%, -50%); background: #ffe98a;
+    box-shadow: 0 0 9px 3px rgba(255,205,60,.8), 0 0 2px 1px rgba(255,246,200,.9); }
+  #blockBtn .mote.late { opacity: 0; }
+  /* catch shockwave: one gold ring bursts off the shield and fades */
+  #blockShock { position: absolute; z-index: 46; width: 150px; height: 150px; margin: -75px 0 0 -75px;
+    border-radius: 50%; border: 4px solid #ffe98a; display: none; pointer-events: none;
+    box-shadow: 0 0 18px rgba(255,210,80,.85), inset 0 0 16px rgba(255,210,80,.5); }
+  #blockShock.go { display: block; animation: shockBurst .45s ease-out forwards; }
+  @keyframes shockBurst { from { transform: scale(.38); opacity: .95; } to { transform: scale(2.25); opacity: 0; } }
   /* bouncing gold arrow pointing at the BLOCK shield while a window is open */
   #blockArrow { position: absolute; z-index: 46; width: 40px; height: 44px; display: none; pointer-events: none;
     filter: drop-shadow(0 2px 4px rgba(0,0,0,.6)); animation: blockArrowBounce .45s ease-in-out infinite alternate; }
@@ -293,6 +324,8 @@
     #bossTint.pulsing { animation: none; }
     #rain, #fogDrift { animation: none; }
     #blockBtn .shieldPulse { animation: none; }
+    #blockBtn .fxField { animation: none; }
+    #blockShock.go { display: none; }
     #blockBtn .shieldHalo, #blockBtn .innerSwirl, #blockBtn .innerSweep { animation: none; }
     #blockArrow { animation: none; }
     #blockBtn .shieldHalo { opacity: .85; }
@@ -437,6 +470,15 @@
   </div>
   <button id="blockBtn" type="button" aria-label="Block">
     <span class="shieldHalo" aria-hidden="true"></span>
+    <span class="fxField" aria-hidden="true">
+      <span class="ringWrap ringA"><svg viewBox="0 0 152 152"><circle class="ringLine" cx="76" cy="76" r="70" fill="none" stroke-width="6" stroke-dasharray="4 8.22" /><g class="ringLine" fill="none" stroke-width="2.4" stroke-linecap="round"><path d="M76 1 V13 M76 4.5 L83 1 M76 9 L83 5.5" /><path d="M76 1 V13 M76 4.5 L83 1 M76 9 L83 5.5" transform="rotate(90 76 76)" /><path d="M76 1 V13 M76 4.5 L83 1 M76 9 L83 5.5" transform="rotate(180 76 76)" /><path d="M76 1 V13 M76 4.5 L83 1 M76 9 L83 5.5" transform="rotate(270 76 76)" /></g></svg></span>
+      <span class="ringWrap ringB"><svg viewBox="0 0 170 170"><circle class="ringLine" cx="85" cy="85" r="79" fill="none" stroke-width="3.2" stroke-dasharray="16 8.82" /><circle class="ringLine" cx="85" cy="85" r="79" fill="none" stroke-width="5" stroke-linecap="round" stroke-dasharray="0.1 24.72" stroke-dashoffset="12.41" /></svg></span>
+      <span class="orbitTilt"><span class="orbitSpin orb1"><span class="mote"></span></span></span>
+      <span class="orbitTilt"><span class="orbitSpin orb2"><span class="mote"></span></span></span>
+      <span class="orbitTilt"><span class="orbitSpin orb3"><span class="mote"></span></span></span>
+      <span class="orbitTilt"><span class="orbitSpin orb4"><span class="mote late"></span></span></span>
+      <span class="orbitTilt"><span class="orbitSpin orb5"><span class="mote late"></span></span></span>
+    </span>
     <svg viewBox="0 0 124 124" aria-hidden="true">
       <defs>
         <linearGradient id="rimGrad" x1="0" y1="0" x2="0" y2="1">
@@ -514,6 +556,7 @@
     <span class="blockLbl">BLOCK</span>
   </button>
   <div id="blockArrow" aria-hidden="true"><svg viewBox="0 0 40 44" aria-hidden="true"><path d="M14 3 H26 V23 H35 L20 41 L5 23 H14 Z" fill="#ffd34d" stroke="#1a1400" stroke-width="3" stroke-linejoin="round" /></svg></div>
+  <div id="blockShock" aria-hidden="true"></div>
 </div>
 
 <script>
@@ -1918,6 +1961,86 @@ function filmMotionBlur(on) {
     }
   }
 }
+/* ================= BLOCK SHIELD FX =================
+   Rune rings + orbiting sparks layered on the shield's own children,
+   animated with transforms/opacity only and driven by the window's REAL
+   remaining time: as the catch window drains, the rings spin faster, two
+   late sparks fade in and hurry, and the halo/rings heat gold ->
+   white-gold, with a sharp extra ramp inside the last ~0.7s. The shield
+   itself never moves — moveBtn() placed it once, and every FX transform
+   is centered on the shield's own center. */
+var shieldFx = { raf: 0, start: 0, total: 0, last: 0, ringA: 0, ringB: 0, orb: [0, 140, 265, 60, 200], shocks: 0 };
+var SHIELD_ORB_SPEED = [80, -58, 108, 66, -132]; /* deg/s at window open, per orbit */
+function shieldFxEls() {
+  var btn = $("blockBtn");
+  if (!btn) return null;
+  return {
+    btn: btn,
+    ringA: btn.querySelector(".ringA"),
+    ringB: btn.querySelector(".ringB"),
+    halo: btn.querySelector(".shieldHalo"),
+    spins: btn.querySelectorAll(".orbitSpin"),
+    motes: btn.querySelectorAll(".mote")
+  };
+}
+function shieldFxStart(totalMs) {
+  shieldFxStop();
+  var els = shieldFxEls();
+  if (!els || !els.ringA) return;
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  shieldFx.start = performance.now();
+  shieldFx.total = totalMs;
+  shieldFx.last = shieldFx.start;
+  function frame(now) {
+    if (els.btn.style.display === "none") { shieldFx.raf = 0; return; }
+    var dt = Math.min(0.05, (now - shieldFx.last) / 1000); shieldFx.last = now;
+    var remain = Math.max(0, shieldFx.total - (now - shieldFx.start));
+    var p = shieldFx.total > 0 ? 1 - remain / shieldFx.total : 1;
+    var fin = remain < 700 ? (700 - remain) / 700 : 0;
+    var m = 1 + 2.0 * p + 3.2 * fin * fin; /* speed multiplier: 1x at open -> ~6.2x at expiry */
+    shieldFx.ringA += dt * 26 * m;
+    shieldFx.ringB -= dt * 19 * m;
+    els.ringA.style.transform = "translate(-50%,-50%) rotate(" + shieldFx.ringA.toFixed(2) + "deg)";
+    els.ringB.style.transform = "translate(-50%,-50%) rotate(" + shieldFx.ringB.toFixed(2) + "deg)";
+    for (var i = 0; i < els.spins.length; i++) {
+      shieldFx.orb[i] += dt * SHIELD_ORB_SPEED[i] * m;
+      els.spins[i].style.transform = "rotate(" + shieldFx.orb[i].toFixed(2) + "deg)";
+    }
+    /* late sparks join as the window drains: #4 past halfway, #5 in the final stretch */
+    if (els.motes[3]) els.motes[3].style.opacity = p < 0.5 ? "0" : String(Math.min(1, (p - 0.5) / 0.18));
+    if (els.motes[4]) els.motes[4].style.opacity = p < 0.78 ? "0" : String(Math.min(1, (p - 0.78) / 0.15));
+    /* halo + rings heat from gold toward white-gold */
+    var h = Math.min(1, p * 1.15);
+    els.btn.style.setProperty("--fxHeat", "rgb(" + Math.round(246 + 9 * h) + "," + Math.round(201 + 47 * h) + "," + Math.round(69 + 151 * h) + ")");
+    els.btn.style.setProperty("--fxHeat2", "rgb(" + Math.round(232 + 20 * h) + "," + Math.round(178 + 62 * h) + "," + Math.round(58 + 140 * h) + ")");
+    if (els.halo) els.halo.style.background = "radial-gradient(ellipse 68% 62% at 50% 48%, rgba(255," + Math.round(236 + 16 * h) + "," + Math.round(150 + 92 * h) + ",.95) 0%, rgba(255," + Math.round(205 + 42 * h) + "," + Math.round(60 + 150 * h) + "," + (0.68 + 0.1 * h).toFixed(2) + ") 34%, rgba(255," + Math.round(165 + 70 * h) + "," + Math.round(10 + 160 * h) + "," + (0.32 + 0.08 * h).toFixed(2) + ") 58%, rgba(255,150,0,0) 74%)";
+    shieldFx.raf = requestAnimationFrame(frame);
+  }
+  shieldFx.raf = requestAnimationFrame(frame);
+}
+function shieldFxStop() {
+  if (shieldFx.raf) cancelAnimationFrame(shieldFx.raf);
+  shieldFx.raf = 0;
+  var els = shieldFxEls();
+  if (els) {
+    if (els.halo) els.halo.style.background = "";
+    els.btn.style.removeProperty("--fxHeat");
+    els.btn.style.removeProperty("--fxHeat2");
+  }
+}
+/* catch shockwave: one gold ring bursts off the shield and fades (~0.45s),
+   on top of the existing TING/score feedback */
+function shieldShockwave() {
+  var btn = $("blockBtn"), sh = $("blockShock");
+  if (!btn || !sh) return;
+  shieldFx.shocks++;
+  sh.style.left = (btn.offsetLeft + 62) + "px";
+  sh.style.top = (btn.offsetTop + 62) + "px";
+  sh.classList.remove("go");
+  void sh.offsetWidth;
+  sh.classList.add("go");
+  setTimeout(function () { sh.classList.remove("go"); }, 520);
+}
 function blockWindowSeconds() {
   var w = 3.0 + abLvl("wideguard") * 0.25;
   if (S.boss && S.boss.techs.indexOf("Chill Aura") >= 0) { w = w * 0.8; if (w < 0.5) w = 0.5; }
@@ -1937,6 +2060,7 @@ function defenseRoll(opts) {
       if (defenseInterrupt === myInterrupt) defenseInterrupt = null;
       if (defenseCancel === myInterrupt) defenseCancel = null; /* window resolved normally: its cancel handle is gone */
       if (openedWindow) defenseTurnBound = false;
+      shieldFxStop();
       if (opts.turnId != null) defenseHoldDeadline = 0; /* window resolved: any deferred deadline now concludes through the answer flow */
       $("blockBtn").style.display = "none";
       filmMotionBlur(false);
@@ -2034,6 +2158,7 @@ function defenseRoll(opts) {
     moveBtn();
     btn.style.display = "block";
     filmMotionBlur(true); /* the whole film streaks with motion while the shield is up */
+    shieldFxStart(winSec * 1000); /* rune rings + sparks ride the window's real remaining time */
     /* FULLY LIVE (Jimmy's ruling — nothing has to stop): the catch countdown
        runs in REAL TIME from the moment the window opens, no matter what is
        playing. A choice film never pauses it, and a shield tap during a move
@@ -2041,6 +2166,7 @@ function defenseRoll(opts) {
     function expireWindow() {
       if (caught) return;
       winTo = null;
+      shieldFxStop();
       btn.style.display = "none";
       filmMotionBlur(false);
       if (defenseInterrupt === myInterrupt) defenseInterrupt = null; /* outcome locked: the strike lands */
@@ -2061,6 +2187,7 @@ function defenseRoll(opts) {
       landHit(opts).then(hitDone);
     }
     function resolveCatch() {
+      shieldShockwave(); /* gold ring bursts off the shield on the catch */
       if (winTo) { clearTimeout(winTo); winTo = null; }
       btn.style.display = "none";
       filmMotionBlur(false);
@@ -3570,7 +3697,21 @@ window.SB_DEBUG = {
   dimSetTime: function (sec) { if (S && S.dim && S.dim.active) { S.dim.timeLeft = Math.max(0, Number(sec) || 0); dimUpdateHUD(); } },
   dimKill: function () { if (S && S.dim && S.dim.active) { S.dim.hp = 0; dimUpdateHUD(); dimDie(); } },
   dimEnter: function () { if (S) enterDimension(1, null); },
-  dimFire: function (name) { dimFireSpecial(name); }
+  dimFire: function (name) { dimFireSpecial(name); },
+  shieldFx: function () {
+    var els = shieldFxEls();
+    function ang(el) { if (!el) return null; var mm = (el.style.transform || "").match(/rotate\((-?[\d.]+)deg\)/); return mm ? parseFloat(mm[1]) : null; }
+    return {
+      ringA: ang(els && els.ringA), ringB: ang(els && els.ringB),
+      orbs: els ? Array.prototype.map.call(els.spins, ang) : [],
+      moteOpacity: els ? Array.prototype.map.call(els.motes, function (mo) { return mo.style.opacity === "" ? null : parseFloat(mo.style.opacity); }) : [],
+      heat: els ? els.btn.style.getPropertyValue("--fxHeat") : "",
+      remainMs: shieldFx.start ? Math.max(0, shieldFx.total - (performance.now() - shieldFx.start)) : null,
+      running: !!shieldFx.raf,
+      shocks: shieldFx.shocks,
+      shockOn: !!($("blockShock") && $("blockShock").classList.contains("go"))
+    };
+  }
 };
 </script>
 </body>
