@@ -1981,8 +1981,10 @@ function ambientTick() {
 
 /* ================= VIDEO ================= */
 var moveFilmActive = false; /* true while a pressed choice's film owns the back (#film) layer: nothing else may swap that layer until the film ends — strike, hurt and block films route to the center samurai layer instead, so the move film always plays to its end */
+var bossDeathSeq = false; /* true only while bossDies plays the boss death film: the film layers belong to CLIPS.duelDeath alone — every other playClip/playSam call resolves instantly without touching its element, and setFilm/setSam ignore every other src, so an in-flight strike flow can never steal the layer from the death film */
 var filmLogical = null; /* the logical (unblurred) src last set on #film — the element itself may be showing its blurred twin while a shield window is open */
 function setFilm(src, opts) {
+  if (bossDeathSeq && src !== CLIPS.duelDeath) return;
   opts = opts || {};
   var wantLoop = !!opts.loop;
   filmLogical = src;
@@ -1995,11 +1997,13 @@ function setFilm(src, opts) {
 }
 var filmPendingCall = null;
 function playClip(src, opts) {
+  if (bossDeathSeq && src !== CLIPS.duelDeath) return Promise.resolve();
   opts = opts || {};
   if (filmPendingCall) { var prevFilmCall = filmPendingCall; filmPendingCall = null; prevFilmCall.resolveNow(); }
   return new Promise(function (res) {
     var ms = opts.ms || 2600;
     var rate = opts.rate || 1;
+    var callStart = Date.now();
     var done = false;
     var hardTimer = null;
     var capTimer = null;
@@ -2021,7 +2025,13 @@ function playClip(src, opts) {
       var dur = film.duration;
       var pr = film.playbackRate || rate;
       if (typeof dur === "number" && isFinite(dur) && dur > 0) {
-        var remaining = dur - (film.currentTime || 0);
+        var ct = film.currentTime || 0;
+        /* a film that just started cannot legitimately be past 60% — a
+           reading that high within the first 1500ms is the PREVIOUS film's
+           stale end position (its seek to 0 has not landed yet); treat it
+           as 0 or the cap resolves in ~900ms and cuts this film short */
+        if (Date.now() - callStart < 1500 && ct > dur * 0.6) ct = 0;
+        var remaining = dur - ct;
         if (remaining < 0) remaining = 0;
         capMs = (remaining / pr) * 1000 + 900;
       } else {
@@ -2044,6 +2054,7 @@ function playClip(src, opts) {
 var samEl = $("samCenter");
 var samLogical = null; /* the logical (unblurred) src last set on #samCenter */
 function setSam(src, opts) {
+  if (bossDeathSeq && src !== CLIPS.duelDeath) return;
   opts = opts || {};
   if (opts.rate) { try { samEl.playbackRate = opts.rate; } catch (e) {} }
   var wantLoop = !!opts.loop;
@@ -2056,11 +2067,13 @@ function setSam(src, opts) {
 }
 var samPendingCall = null;
 function playSam(src, opts) {
+  if (bossDeathSeq && src !== CLIPS.duelDeath) return Promise.resolve();
   opts = opts || {};
   if (samPendingCall) { var prevSamCall = samPendingCall; samPendingCall = null; prevSamCall.resolveNow(); }
   return new Promise(function (res) {
     var ms = opts.ms || 2000;
     var rate = opts.rate || 1;
+    var callStart = Date.now();
     var done = false;
     var hardTimer = null;
     var capTimer = null;
@@ -2082,7 +2095,11 @@ function playSam(src, opts) {
       var dur = samEl.duration;
       var pr = samEl.playbackRate || rate;
       if (typeof dur === "number" && isFinite(dur) && dur > 0) {
-        var remaining = dur - (samEl.currentTime || 0);
+        var ct = samEl.currentTime || 0;
+        /* same stale-end-position guard as playClip: a just-started film
+           cannot legitimately be past 60% within the first 1500ms */
+        if (Date.now() - callStart < 1500 && ct > dur * 0.6) ct = 0;
+        var remaining = dur - ct;
         if (remaining < 0) remaining = 0;
         capMs = (remaining / pr) * 1000 + 900;
       } else {
@@ -4575,6 +4592,19 @@ function defenseRoll(opts) {
     function expireWindow() {
       if (caught) return;
       winTo = null;
+      if (S.phase === "bossdead") {
+        /* the boss died (e.g. a poison tick) while this window was open:
+           close the window and stand down — the strike never lands and
+           the death film owns the layer now */
+        if (shieldGestureTarget && shieldGestureTarget.activate === activateShield) shieldGestureTarget = null;
+        btn.style.display = "none";
+        filmMotionBlur(false);
+        if (defenseInterrupt === myInterrupt) defenseInterrupt = null;
+        if (defenseCancel === myInterrupt) defenseCancel = null;
+        defenseTurnBound = false;
+        done("interrupted");
+        return;
+      }
       /* UNTOUCHED SHIELD SHATTERS: the emblem breaks apart into shards
          that scatter and fall and the shatter sound plays \u2014 and only
          then does the strike land below, exactly as it always has
@@ -4644,6 +4674,7 @@ function defenseRoll(opts) {
       var filmSettled = false;
       async function afterBlockFilm() {
         if (filmSettled) return; filmSettled = true;
+        if (S.phase === "bossdead") { done("interrupted"); return; } /* boss died mid-catch: no Counter Blade, no chain leak */
         if (opts.turnId != null && (S.turnId !== opts.turnId || S.turnConcluded)) { done("interrupted"); return; }
         centerMsg("BLOCKED +5", 1000, "#ffe98a");
         var cb = abLvl("counter") * 8;
@@ -4708,6 +4739,7 @@ function defenseRoll(opts) {
   });
 }
 async function landHit(opts) {
+  if (S.phase === "bossdead") return "interrupted"; /* the boss is already dead: his strike flow stands down before it touches the film layer */
   var clip = opts.clip || pick(HORDE_ATTACKS);
   var landTimedHit = false; /* a boss strike film with a film-synced connect (duelHit) sets this: the trailing SFX.hit below then stands down, so the landed strike is heard once, at its contact moment */
   function tokDead() { return opts.turnId != null && (S.turnId !== opts.turnId || S.turnConcluded); }
@@ -4719,6 +4751,7 @@ async function landHit(opts) {
   if (!S.boss) {
     /* layered horde stage: the attack plays on the back film, the hit lands on the center samurai */
     await playStrike(clip, { ms: 1700 });
+    if (S.phase === "bossdead") return "interrupted";
     if (tokDead()) return "interrupted";
     await playSam(CLIPS.hurt, { ms: 1100 });
     if (tokDead()) return "interrupted";
@@ -4760,6 +4793,7 @@ async function landHit(opts) {
       landTimedHit = true;
     }
     await strikePromise;
+    if (S.phase === "bossdead") return "interrupted"; /* boss died while his strike film played (e.g. poison tick): no hurt film, no damage */
     if (tokDead()) return "interrupted";
     await playStrike(CLIPS.hurt, { ms: 1100 });
     if (tokDead()) return "interrupted";
@@ -5129,6 +5163,7 @@ function showChoicesWithDelay(t) {
      Thunder Clap still adds +1.5s to the return. No timer anywhere else may
      conclude a turn or cut a film. */
   if (!S || S.hp <= 0) return;
+  if (S.phase === "bossdead" || S.phase === "steal") return;
   if (t != null && S.turnId !== t) return;
   if (S.turnConcluded) return;
   S.phase = "waiting";
@@ -5144,6 +5179,7 @@ function showChoicesWithDelay(t) {
   if (remaining <= 0) { S.turnConcluded = true; showChoices(); return; }
   pTimeout(function () {
     if (!S || S.hp <= 0 || S.turnId !== t || S.turnConcluded) return;
+    if (S.phase === "bossdead" || S.phase === "steal") return;
     if (MODAL_PHASES.indexOf(S.phase) >= 0) return;
     S.turnConcluded = true;
     showChoices();
@@ -5292,6 +5328,7 @@ async function bossAnswer(t) {
 }
 async function bossDies() {
   var b = S.boss; if (!b) return;
+  bossDeathSeq = true; /* first action, before any await: the death film owns both film layers until it has played in full (cleared right after its playClip below) */
   cancelBossCombo(); /* his pop-up chain dies with him: no window outlives the boss */
   S.phase = "bossdead";
   S.boss = null;
@@ -5325,7 +5362,8 @@ async function bossDies() {
     }
   }
   SFX.sting();
-  await playClip(CLIPS.duelDeath, { rate: 0.6, ms: 3400 });
+  await playClip(CLIPS.duelDeath, { rate: 0.6, ms: 6000 });
+  bossDeathSeq = false; /* death film played in full: the steal screen, the Boss-5 Mystic Shadow sequence and the run-complete arch film that follow play their films normally */
   centerMsg("BOSS DOWN +500", 1600, "#ffd34d");
   /* BOSS 5 DOWN: if the dimension has not struck yet this run, its slot
      was 5 — the Mystic Shadow tears the world open now and RUN COMPLETE
