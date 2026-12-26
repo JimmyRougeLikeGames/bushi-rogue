@@ -260,6 +260,14 @@
   #dimHint { position: absolute; left: 0; right: 0; z-index: 3; text-align: center; pointer-events: none;
     bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 12px);
     font-size: 12px; font-weight: 700; letter-spacing: .12em; color: rgba(240,235,255,.85); text-shadow: 0 1px 5px #000; }
+  /* stolen-special chips inside the dimension: DOM above the canvas, so a
+     tap on a chip fires the special and never starts a canvas drag */
+  #dimChips { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; margin-top: 7px; pointer-events: none; }
+  .dimChip { pointer-events: auto; font-size: 11px; font-weight: 800; letter-spacing: .03em;
+    background: rgba(10,10,14,.85); border: 1.5px solid rgba(255,255,255,.5); border-radius: 999px;
+    padding: 6px 10px; min-height: 32px; cursor: pointer; color: #f2ede4; text-shadow: 0 1px 2px #000; }
+  .dimChip.ready { border-color: #ffd34d; color: #ffd34d; }
+  .dimChip.cooling { opacity: .55; cursor: default; }
   @media (prefers-reduced-motion: reduce) {
     #bossAura { animation: none; opacity: .45; }
     #bossTint.pulsing { animation: none; }
@@ -376,7 +384,7 @@
       <path d="M82 118 C58 150 46 196 44 246" fill="none" stroke="#8a4dff" stroke-width="2" stroke-linecap="round" opacity=".6" />
       <path d="M118 118 C142 150 154 196 156 246" fill="none" stroke="#8a4dff" stroke-width="2" stroke-linecap="round" opacity=".6" />
     </svg>
-    <div id="mysticText">THE MYSTIC SHADOW TEARS THE WORLD OPEN</div>
+    <div id="mysticText">THE MYSTIC SHADOW HAS SPOKEN</div>
   </div>
   <div id="teleFlash" aria-hidden="true"></div>
 
@@ -385,9 +393,10 @@
     <div id="dimHud">
       <div id="dimTitle">LEVEL 6 — THE DIMENSION</div>
       <div id="dimClock">2:50</div>
-      <div id="dimSub">ATTEMPT <span id="dimAttempt">1</span> · SCORE <span id="dimScore">0</span></div>
+      <div id="dimSub">ATTEMPT <span id="dimAttempt">1</span> · SCORE <span id="dimScore">0</span> · KILLS <span id="dimKills">0</span></div>
       <div id="dimHpOuter"><div id="dimHpFill"></div></div>
       <div id="dimSub2" style="font-size:12px;font-weight:700;text-shadow:0 1px 5px #000;margin-top:3px;">SAMURAI <span id="dimHpText">100 / 100</span></div>
+      <div id="dimChips"></div>
     </div>
     <div id="dimMsg"></div>
     <div id="dimHint">DRAG TO MOVE — YOUR DAGGERS SLASH ON THEIR OWN</div>
@@ -616,7 +625,7 @@ function freshState(best) {
     bossBlind: 0, darkVeilRounds: 0,
     pickArmed: false, pickActive: false, pickRemainMs: 3000, pickDeadlineAt: 0,
     moveStreakId: null, moveStreakN: 0,
-    dim: null,
+    dim: null, dimSlot: 0, dimSurvived: false, dimReturn: "finale",
     startedAt: Date.now()
   };
 }
@@ -2381,11 +2390,15 @@ async function bossDies() {
   SFX.sting();
   await playClip(CLIPS.duelDeath, { rate: 0.6, ms: 3400 });
   centerMsg("BOSS DOWN +500", 1600, "#ffd34d");
-  /* BOSS 5 DOWN: no steal, no arch walk, no RUN COMPLETE yet — the Mystic
-     Shadow tears the world open and the samurai is TELEPORTED into
-     LEVEL 6, THE DIMENSION. RUN COMPLETE only shows after he survives it.
-     The Mystic Shadow himself is never fought here. */
-  if (b.number === 5) { mysticShadowSequence(); return; }
+  /* BOSS 5 DOWN: if the dimension has not struck yet this run, its slot
+     was 5 — the Mystic Shadow tears the world open now and RUN COMPLETE
+     waits until he survives it. If the dimension already struck at an
+     in-between slot and was survived, Boss 5's death clears the realm
+     outright. The Mystic Shadow himself is never fought here. */
+  if (b.number === 5) {
+    if (!S.dimSurvived) { S.dimReturn = "finale"; mysticShadowSequence(); return; }
+    runComplete(); return;
+  }
   /* steal every technique */
   var gained = [];
   b.techs.forEach(function (t) {
@@ -2418,6 +2431,11 @@ async function archWalk() {
   updateHUD();
   await playClip(CLIPS.arch, { ms: 3600 });
   $("archText").style.display = "none";
+  /* DIMENSION SLOT CHECK: S.dungeon has already advanced to the dungeon
+     being entered, so the rolled slot for this gap is S.dungeon - 1 (1–4).
+     If this gap is the run's one dimension slot, the Mystic Shadow snatches
+     him mid-transition instead of the next dungeon starting. */
+  if (!S.dimSurvived && S.dimSlot === S.dungeon - 1) { S.dimReturn = "ambush"; mysticShadowSequence(); return; }
   startCycle();
 }
 
@@ -2454,6 +2472,11 @@ function newRun(fromDeath) {
   film.style.opacity = ""; film.style.transform = ""; film.style.transition = "";
   S = freshState(best);
   window.SB = S;
+  /* the dimension strikes EXACTLY ONCE per run, at a slot rolled here:
+     1–4 = at the arch transition after Dungeon 1/2/3/4 (entering Dungeon
+     2/3/4/5); 5 = at the very end, after Boss 5. A realm is 6 levels:
+     the 5 dungeons + the dimension, once. */
+  S.dimSlot = rnd(1, 5);
   S.hasDied = !!died;
   rollWeather();
   updateHUD();
@@ -2571,18 +2594,24 @@ var DIM_SPAWNS = ["STREAM", "BURSTS", "WAVES"];
 /* temperament bands (zombie speed in canvas px/s at internal res, body
    size in canvas px, HP in slash hits, spawn-rate multiplier) */
 var DIM_TEMPERAMENTS = {
-  BALANCED: { spdMin: 26, spdMax: 40, size: 13, hp: 2, spawnMult: 1.0 },
-  SWARM:    { spdMin: 28, spdMax: 44, size: 10, hp: 1, spawnMult: 1.6 },
-  SWIFT:    { spdMin: 46, spdMax: 64, size: 13, hp: 2, spawnMult: 1.0 },
-  BRUTE:    { spdMin: 18, spdMax: 28, size: 18, hp: 4, spawnMult: 0.7 }
+  BALANCED: { spdMin: 26, spdMax: 40, size: 13, hp: 2, spawnMult: 1.8 },
+  SWARM:    { spdMin: 28, spdMax: 44, size: 10, hp: 1, spawnMult: 2.6 },
+  SWIFT:    { spdMin: 46, spdMax: 64, size: 13, hp: 2, spawnMult: 1.9 },
+  BRUTE:    { spdMin: 18, spdMax: 28, size: 18, hp: 4, spawnMult: 1.3 }
 };
 var DIM_TEMPER_NAMES = Object.keys(DIM_TEMPERAMENTS);
 function dimEscalation(timeLeft) {
-  /* steps at 2:00 / 1:00 / 0:30 REMAINING */
-  if (timeLeft <= 30) return { spawn: 3.2, speed: 1.5 };
-  if (timeLeft <= 60) return { spawn: 2.2, speed: 1.3 };
-  if (timeLeft <= 120) return { spawn: 1.5, speed: 1.15 };
-  return { spawn: 1.0, speed: 1.0 };
+  /* steps at 2:00 / 1:00 / 0:30 REMAINING — Vampire-Survivors density:
+     spawn multipliers 0.95 early, 1.55 under 2:00, 2.6 under 1:00 and
+     4.1 in the final 30s, times the temperament multiplier (BALANCED
+     STREAM feeds roughly 2.9 zombies/s early, ~4.7/s under 2:00,
+     ~7.8/s under 1:00 and ~12/s in the final 30s; SWARM hotter, BRUTE
+     cooler); speed steps stay 1.0 / 1.15 / 1.3 / 1.5 and concurrent
+     sprites cap at 120. */
+  if (timeLeft <= 30) return { spawn: 4.1, speed: 1.5 };
+  if (timeLeft <= 60) return { spawn: 2.6, speed: 1.3 };
+  if (timeLeft <= 120) return { spawn: 1.55, speed: 1.15 };
+  return { spawn: 0.95, speed: 1.0 };
 }
 function dimRoll(prev) {
   var roll = {
@@ -2614,9 +2643,11 @@ function dimSizeCanvas() {
   var H = Math.max(320, Math.min(480, Math.round(240 * h / w)));
   dimCanvas.width = W; dimCanvas.height = H;
   var d = S.dim; if (!d) return;
+  var sizeChanged = d.W !== W || d.H !== H;
   d.W = W; d.H = H; d.scale = W / w; /* CSS px -> canvas px */
   d.px = Math.min(Math.max(d.px, 14), W - 14);
   d.py = Math.min(Math.max(d.py, 14), H - 14);
+  if (sizeChanged && d.roll) dimBuildFloor(d);
 }
 function dimMsgShow(text, ms) {
   var m = $("dimMsg"); m.textContent = text; m.style.opacity = 1;
@@ -2653,28 +2684,93 @@ async function mysticShadowSequence() {
   await waitMs(500);
   enterDimension(1, null);
 }
-/* ---- dimension entry / attempt reset: EVERY entry rolls fresh ---- */
+/* ---- dimension entry / attempt reset: EVERY entry rolls fresh ----
+   NOTHING about the realm kit is reset, shifted or wiped at either
+   teleport border: S.abilities / S.stolenOwned / S.stolenLoaded /
+   S.specialReadyAt / S.fogReadyAt are shared realm state and keep
+   counting in dimension time; realm HP (S.hp) is never touched here —
+   the dimension runs on its own HP pool. Attempt resets keep all of it;
+   only the dimension's shape re-rolls. */
 function enterDimension(attempt, prevRoll) {
   if (!dimCanvas) { dimCanvas = $("dimCanvas"); dimCtx = dimCanvas.getContext("2d"); }
   var roll = dimRoll(prevRoll);
+  /* Block Surge visit counter: persists across attempts of the SAME
+     visit, resets on a new visit (attempt 1) */
+  var visitKills = (attempt > 1 && S.dim) ? (S.dim.visitKills || 0) : 0;
   dimGen++;
+  /* Second Skin: dimension max HP = 100 + 20/level */
+  var dimMaxHp = 100 + 20 * abLvl("second");
   S.dim = { gen: dimGen,
-    active: true, attempt: attempt, timeLeft: DIM_SECONDS, hp: 100, maxHp: 100,
-    roll: roll, zombies: [], parts: [],
+    active: true, attempt: attempt, timeLeft: DIM_SECONDS, hp: dimMaxHp, maxHp: dimMaxHp,
+    roll: roll, zombies: [], parts: [], shards: [], floaters: [], zones: [], fx: [],
     px: 120, py: 213, face: 1, slashT: 0, slashSide: 1, slashAnim: 0,
-    spawnT: 0, burstT: 2.2, waveT: 10, matT: 0.7, dead: false, W: 240, H: 426, scale: 0.6
+    spawnT: 0, burstT: 2.2, waveT: 10, matT: 0.7, dead: false, W: 240, H: 426, scale: 0.6,
+    visitKills: visitKills, floorCv: null,
+    decoy: null, acidUntil: 0, frostGuardUntil: 0, flameRushUntil: 0, noContactUntil: 0,
+    chipTick: 0
   };
+  /* Arch Blessing: heal 15/level at each dimension entry/retry, applied
+     after the entry HP set, capped at max (a full bar makes it a no-op) */
+  var abHeal = abLvl("archbless") * 15;
+  if (abHeal > 0) S.dim.hp = Math.min(S.dim.maxHp, S.dim.hp + abHeal);
   S.phase = "dimension";
   $("dimLayer").style.display = "block";
   dimSizeCanvas();
   var d = S.dim;
   d.px = d.W / 2; d.py = d.H / 2;
+  dimBuildFloor(d);
+  dimRenderChips();
   dimDrag.active = false;
   dimUpdateHUD();
   dimTeleportFlash(200); /* materialize burst */
   dimLastTs = 0;
   if (dimRaf) cancelAnimationFrame(dimRaf);
   dimRaf = requestAnimationFrame(dimFrame);
+}
+/* ---- tiled floor, pre-rendered once per entry (frame loop stays cheap):
+   two-tone diamond tile over the whole arena, a decorative border band,
+   scattered rubble — all in the rolled palette; the pattern roll
+   (GRID/RUBBLE/CRACKS) varies the flavor on top of the tiled base ---- */
+function dimBuildFloor(d) {
+  var pal = dimPalette();
+  var cv = document.createElement("canvas"); cv.width = d.W; cv.height = d.H;
+  var c = cv.getContext("2d");
+  var W = d.W, H = d.H, x, y, i;
+  c.fillStyle = pal.floor; c.fillRect(0, 0, W, H);
+  var cell = 20;
+  for (y = 0; y < H; y += cell) for (x = 0; x < W; x += cell) {
+    if (((x + y) / cell) % 2 === 0) { c.fillStyle = pal.floor2; c.fillRect(x, y, cell, cell); }
+    /* diamond inlay at each tile center */
+    c.fillStyle = pal.line;
+    var cx = x + cell / 2, cy = y + cell / 2;
+    c.beginPath(); c.moveTo(cx, cy - 4); c.lineTo(cx + 4, cy); c.lineTo(cx, cy + 4); c.lineTo(cx - 4, cy); c.closePath(); c.fill();
+  }
+  if (d.roll.pattern === "GRID") {
+    c.fillStyle = pal.line;
+    for (x = 0; x <= W; x += cell) c.fillRect(x, 0, 1, H);
+    for (y = 0; y <= H; y += cell) c.fillRect(0, y, W, 1);
+  } else if (d.roll.pattern === "CRACKS") {
+    c.strokeStyle = pal.line; c.lineWidth = 1; c.beginPath();
+    for (i = 0; i < 9; i++) {
+      var cx0 = (i * 53 + 20) % W, cy0 = (i * 97 + 30) % H;
+      c.moveTo(cx0, cy0); c.lineTo(cx0 + 14, cy0 + 10); c.lineTo(cx0 + 8, cy0 + 24); c.lineTo(cx0 + 22, cy0 + 36);
+    }
+    c.stroke();
+  }
+  /* scattered rubble / props (denser speckle for the RUBBLE roll) */
+  var rub = d.roll.pattern === "RUBBLE" ? 90 : 46;
+  for (i = 0; i < rub; i++) {
+    c.fillStyle = i % 2 ? pal.speck : pal.floor2;
+    c.fillRect((i * 67 + 31) % W, (i * 113 + 47) % H, 3 + (i % 3) * 2, 2 + (i % 2) * 2);
+  }
+  for (i = 0; i < 22; i++) { c.fillStyle = pal.speck; c.fillRect((i * 89 + 13) % W, (i * 57 + 71) % H, 6, 3); }
+  /* decorative border band around the edges */
+  c.strokeStyle = pal.line; c.lineWidth = 6; c.strokeRect(3, 3, W - 6, H - 6);
+  c.strokeStyle = pal.speck; c.lineWidth = 1; c.strokeRect(8, 8, W - 16, H - 16);
+  c.fillStyle = pal.speck;
+  for (x = 10; x < W - 8; x += 14) { c.fillRect(x, 4, 3, 3); c.fillRect(x, H - 7, 3, 3); }
+  for (y = 10; y < H - 8; y += 14) { c.fillRect(4, y, 3, 3); c.fillRect(W - 7, y, 3, 3); }
+  d.floorCv = cv;
 }
 function dimUpdateHUD() {
   var d = S.dim; if (!d) return;
@@ -2684,23 +2780,163 @@ function dimUpdateHUD() {
   $("dimClock").style.color = d.timeLeft <= 30 ? "#ff7a7a" : "#fff";
   $("dimAttempt").textContent = d.attempt;
   $("dimScore").textContent = S.score;
+  var dk = $("dimKills"); if (dk) dk.textContent = S.kills;
   $("dimHpText").textContent = Math.max(0, Math.ceil(d.hp)) + " / " + d.maxHp;
   $("dimHpFill").style.width = Math.max(0, d.hp / d.maxHp * 100) + "%";
+  /* chip countdowns refresh on a light throttle, not every HUD tick */
+  var nowMs = Date.now();
+  if (nowMs - (d.chipTick || 0) > 200) { d.chipTick = nowMs; dimUpdateChips(); }
 }
-function dimSpawnZombie(d) {
+/* ---- stolen specials as dimension chips ----
+   One chip per name in S.stolenLoaded — ALL loaded specials are fireable
+   here, active or passive in the realm alike. The countdown timestamps
+   (S.specialReadyAt) are shared realm state: they keep counting in
+   dimension time, and a special fired inside keeps its dimension-fired
+   countdown when he returns. */
+function dimSpecialRestartMs() {
+  var secs = Math.max(20, 120 - abLvl("quickhands") * 0.3 - abLvl("fogmaster") * 10);
+  return secs * 1000;
+}
+function dimRenderChips() {
+  var wrap = $("dimChips"); if (!wrap) return;
+  wrap.innerHTML = "";
+  (S.stolenLoaded || []).forEach(function (name) {
+    var sp = S.stolenOwned[name]; if (!sp) return;
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "dimChip cooling"; b.dataset.name = name;
+    b.style.borderColor = KINDS[sp.def.kind].color;
+    b.addEventListener("click", function (e) { e.stopPropagation(); dimFireSpecial(name); });
+    wrap.appendChild(b);
+  });
+  dimUpdateChips();
+}
+function dimUpdateChips() {
+  var wrap = $("dimChips"); if (!wrap) return;
+  var now = Date.now();
+  for (var i = 0; i < wrap.children.length; i++) {
+    var b = wrap.children[i], name = b.dataset.name;
+    var remain = Math.ceil(((S.specialReadyAt[name] || 0) - now) / 1000);
+    if (remain <= 0) { b.textContent = name + " — READY"; b.className = "dimChip ready"; }
+    else { b.textContent = name + " — " + remain + "s"; b.className = "dimChip cooling"; }
+  }
+}
+function dimAddFloater(d, x, y, txt, color) {
+  d.floaters.push({ x: x, y: y, txt: txt, color: color, life: 0.6, max: 0.6 });
+  if (d.floaters.length > 60) d.floaters.splice(0, d.floaters.length - 60);
+}
+/* central dimension damage: pops the damage number, applies Kick Cyclone
+   knockback when the hit came from a slash; kills are swept separately */
+function dimDamage(d, z, dmg, fromSlash) {
+  if (z.hp <= 0 || dmg <= 0) return;
+  z.hp -= dmg;
+  dimAddFloater(d, z.x, z.y - z.size * 0.5 - 2, String(dmg), dmg >= 10 ? "#ffd34d" : "#ffffff");
+  if (fromSlash) {
+    var kb = abLvl("kickc") * 5; /* 5 canvas px per Kick Cyclone level, 0 at Lv0 */
+    if (kb > 0) {
+      var kx = z.x - d.px, ky = z.y - d.py, kl = Math.sqrt(kx * kx + ky * ky) || 1;
+      z.x += kx / kl * kb; z.y += ky / kl * kb;
+    }
+  }
+}
+function dimSweepDead(d) {
+  for (var i = d.zombies.length - 1; i >= 0; i--) {
+    if (d.zombies[i].hp <= 0) { dimKillZombie(d, d.zombies[i]); d.zombies.splice(i, 1); }
+  }
+}
+function dimFireSpecial(name) {
+  if (!S || S.phase !== "dimension") return;
+  var d = S.dim; if (!d || !d.active || d.dead) return;
+  var sp = S.stolenOwned[name]; if (!sp) return;
+  var now = Date.now();
+  if (now < (S.specialReadyAt[name] || 0)) return;
+  var def = sp.def;
+  var dmg = Math.round(def.dmg * bossDamageMult(sp));
+  var radius = 90 * d.scale; /* ~90 CSS px, converted like the slash reach */
+  var inR = [], outR = [];
+  d.zombies.forEach(function (z) {
+    var zdx = z.x - d.px, zdy = z.y - d.py, dist = Math.sqrt(zdx * zdx + zdy * zdy);
+    z._dist = dist;
+    if (dist <= radius + z.size * 0.5) inR.push(z); else outR.push(z);
+  });
+  /* burst visual: flash in the technique's kind color */
+  d.fx.push({ x: d.px, y: d.py, r: radius, color: KINDS[def.kind].color, life: 0.3, max: 0.3 });
+  if (dmg > 0) inR.forEach(function (z) { dimDamage(d, z, dmg, false); });
+  var survivors = inR.filter(function (z) { return z.hp > 0; });
+  /* riders, keyed by the ORIGINAL boss technique (sp.tech) */
+  switch (sp.tech) {
+    case "Venom Spit": survivors.forEach(function (z) { z.dotDps = 3; z.dotUntil = now + 4000; z.dotAcc = 0; }); break;
+    case "Toxic Fog": survivors.forEach(function (z) { z.dotDps = 2; z.dotUntil = now + 3000; z.dotAcc = 0; }); break;
+    case "Acid Splash": d.acidUntil = now + 8000; break;
+    case "Storm Blink": d.fx.push({ x: d.px, y: d.py, r: radius * 0.5, color: "#ffffff", life: 0.2, max: 0.2 }); break;
+    case "Chain Lightning":
+      outR.sort(function (a, b) { return a._dist - b._dist; });
+      outR.slice(0, 3).forEach(function (z) {
+        if (dmg > 0) dimDamage(d, z, dmg, false);
+        d.fx.push({ x: z.x, y: z.y, r: 12, color: KINDS[def.kind].color, life: 0.22, max: 0.22 });
+      });
+      break;
+    case "Thunder Clap": survivors.forEach(function (z) { z.haltUntil = now + 2000; }); break;
+    case "Ember Burst": survivors.forEach(function (z) { z.dotDps = 2; z.dotUntil = now + 3000; z.dotAcc = 0; }); break;
+    case "Burning Ground": d.zones.push({ x: d.px, y: d.py, r: radius, until: now + 5000 }); break;
+    case "Flame Charge": d.flameRushUntil = now + 6000; break;
+    case "Chill Aura": d.frostGuardUntil = now + 8000; break;
+    case "Ice Armor": survivors.forEach(function (z) { z.haltUntil = now + 2000; z.frozenUntil = now + 2000; }); break;
+    case "Freeze Snap": survivors.forEach(function (z) { z.slowUntil = now + 4000; }); break;
+    case "Shadow Decoys": d.decoy = { x: d.px, y: d.py, until: now + 6000 }; break;
+    case "Blink Strike": break; /* plain heavy burst */
+    case "Dark Veil":
+      d.zombies.forEach(function (z) { if (z.hp > 0) z.haltUntil = now + 2000; });
+      d.noContactUntil = now + 3000;
+      break;
+  }
+  S.specialReadyAt[name] = now + dimSpecialRestartMs();
+  dimSweepDead(d);
+  dimUpdateChips();
+  dimUpdateHUD();
+  SFX.whoosh("slash");
+}
+function dimSpawnZombie(d, forceSide) {
   var T = DIM_TEMPERAMENTS[d.roll.temperament];
   var esc = dimEscalation(d.timeLeft);
-  var side = rnd(0, 3), x, y, m = 16;
+  var side = (typeof forceSide === "number") ? forceSide : rnd(0, 3), x, y, m = 16;
   if (side === 0) { x = Math.random() * d.W; y = -m; }
   else if (side === 1) { x = Math.random() * d.W; y = d.H + m; }
   else if (side === 2) { x = -m; y = Math.random() * d.H; }
   else { x = d.W + m; y = Math.random() * d.H; }
+  /* MID BAND: 45% of spawns land partway in — a point 35–60% of the way
+     from the rolled edge anchor toward the player, ±28 canvas-px jitter,
+     clamped inside the arena. Fairness floor: never within 58 canvas px
+     of the player — a closer roll is pushed out along the same ray to
+     58–76 px. The other 55% appear just outside the rolled edge. */
+  if (Math.random() < 0.45) {
+    var tBand = 0.35 + Math.random() * 0.25;
+    x = x + (d.px - x) * tBand + (Math.random() * 56 - 28);
+    y = y + (d.py - y) * tBand + (Math.random() * 56 - 28);
+    x = Math.min(Math.max(x, 4), d.W - 4);
+    y = Math.min(Math.max(y, 4), d.H - 4);
+    var fdx = x - d.px, fdy = y - d.py, fdist = Math.sqrt(fdx * fdx + fdy * fdy);
+    if (fdist < 58) {
+      if (fdist < 0.001) { var fang = Math.random() * 6.283; fdx = Math.cos(fang); fdy = Math.sin(fang); fdist = 1; }
+      var fpush = 58 + Math.random() * 18;
+      x = d.px + fdx / fdist * fpush;
+      y = d.py + fdy / fdist * fpush;
+      x = Math.min(Math.max(x, 4), d.W - 4);
+      y = Math.min(Math.max(y, 4), d.H - 4);
+    }
+  }
   var spd = (T.spdMin + Math.random() * (T.spdMax - T.spdMin)) * esc.speed;
   d.zombies.push({ x: x, y: y, hp: T.hp, maxHp: T.hp, size: T.size, spd: spd, cd: 0, ph: Math.random() * 6.28 });
 }
 function dimKillZombie(d, z) {
-  /* crumbles to pixels: +10 score, +1 kill — folded into the run totals */
-  S.kills += 1; addScore(10); SFX.crumble();
+  /* crumbles to pixels — folded into the run totals. Blood Score pays in
+     here too: kill score = 10 + 5/level. A blue shard drops where it died. */
+  S.kills += 1; addScore(10 + abLvl("bloodscore") * 5); SFX.crumble();
+  d.visitKills = (d.visitKills || 0) + 1;
+  /* Block Surge: every 15th dimension kill of the visit heals +2/level */
+  var bsLvl = abLvl("blocksurge");
+  if (bsLvl > 0 && d.visitKills % 15 === 0) d.hp = Math.min(d.maxHp, d.hp + 2 * bsLvl);
+  d.shards.push({ x: z.x, y: z.y, mag: false });
+  if (d.shards.length > 150) d.shards.splice(0, d.shards.length - 150);
   for (var i = 0; i < 10; i++) {
     d.parts.push({ x: z.x + rnd(-5, 5), y: z.y + rnd(-5, 5), vx: rnd(-26, 26), vy: rnd(-34, 6), life: 0.55, c: i % 3 ? "#c9b896" : "#8a7a5c" });
   }
@@ -2713,10 +2949,12 @@ function dimFrame(ts) {
   if (!dimLastTs) dimLastTs = ts;
   var dt = Math.min(0.05, (ts - dimLastTs) / 1000); dimLastTs = ts;
   if (d.dead) { dimDraw(d); return; }
+  var nowMs = Date.now();
   /* timer */
   d.timeLeft -= dt;
   if (d.timeLeft <= 0) { d.timeLeft = 0; dimUpdateHUD(); dimSurvive(); return; }
-  /* movement: drag point, else held keys */
+  /* movement: drag point, else held keys. Fast Choices: move speed
+     x (1 + 0.08/level). */
   var tx = null, ty = null;
   if (dimDrag.active) { tx = dimDrag.x; ty = dimDrag.y; }
   else {
@@ -2727,7 +2965,7 @@ function dimFrame(ts) {
   }
   if (tx != null) {
     var dx = tx - d.px, dy = ty - d.py, dist = Math.sqrt(dx * dx + dy * dy);
-    var step = DIM_PLAYER_SPEED * d.scale * dt;
+    var step = DIM_PLAYER_SPEED * (1 + 0.08 * abLvl("fastchoices")) * d.scale * dt;
     if (dist > 2) {
       var mv = Math.min(step, dist);
       d.px += dx / dist * mv; d.py += dy / dist * mv;
@@ -2737,24 +2975,29 @@ function dimFrame(ts) {
     d.py = Math.min(Math.max(d.py, 12), d.H - 12);
   }
   if (d.matT > 0) d.matT -= dt;
-  /* spawning */
+  /* spawning — STREAM trickles at 0.60/rate; BURSTS drop 12–20 at once,
+     all from ONE rolled side, every max(1.1, 8.8/rate)s; WAVES trickle
+     at 0.90/rate plus a rolled wave of 10x rate + 6 every 10s. Rates
+     already carry the escalation + temperament multipliers. */
   var T = DIM_TEMPERAMENTS[d.roll.temperament];
   var esc = dimEscalation(d.timeLeft);
   var rate = T.spawnMult * esc.spawn;
   if (d.roll.spawn === "STREAM") {
     d.spawnT -= dt;
-    if (d.spawnT <= 0) { dimSpawnZombie(d); d.spawnT = 0.85 / rate; }
+    if (d.spawnT <= 0) { dimSpawnZombie(d); d.spawnT = 0.60 / rate; }
   } else if (d.roll.spawn === "BURSTS") {
     d.burstT -= dt;
-    if (d.burstT <= 0) { var n = rnd(4, 6); for (var bi = 0; bi < n; bi++) dimSpawnZombie(d); d.burstT = Math.max(1.6, 4.2 / rate); }
+    if (d.burstT <= 0) { var bSide = rnd(0, 3); var n = rnd(12, 20); for (var bi = 0; bi < n; bi++) dimSpawnZombie(d, bSide); d.burstT = Math.max(1.1, 8.8 / rate); }
   } else { /* WAVES */
     d.spawnT -= dt;
-    if (d.spawnT <= 0) { dimSpawnZombie(d); d.spawnT = 1.5 / rate; }
+    if (d.spawnT <= 0) { dimSpawnZombie(d); d.spawnT = 0.90 / rate; }
     d.waveT -= dt;
-    if (d.waveT <= 0) { var wn = Math.round(6 * rate) + 2; for (var wi = 0; wi < wn; wi++) dimSpawnZombie(d); d.waveT = 12; }
+    if (d.waveT <= 0) { var wn = Math.round(10 * rate) + 6; for (var wi = 0; wi < wn; wi++) dimSpawnZombie(d); d.waveT = 10; }
   }
-  if (d.zombies.length > 220) d.zombies.splice(0, d.zombies.length - 220);
-  /* auto-slash every 0.45s, alternating sides */
+  if (d.zombies.length > 120) d.zombies.splice(0, d.zombies.length - 120);
+  /* auto-slash every 0.45s, alternating sides. Heavy Sleeves fattens every
+     hit; Boss Bane adds +2/level vs BRUTE-temperament zombies; Flame Rush
+     doubles slash damage while it lasts. */
   d.slashT -= dt * 1000;
   if (d.slashAnim > 0) d.slashAnim -= dt;
   if (d.slashT <= 0) {
@@ -2762,36 +3005,119 @@ function dimFrame(ts) {
     d.slashSide = -d.slashSide;
     d.slashAnim = 0.18;
     var reach = DIM_SLASH_REACH * d.scale;
-    var hitAny = false;
+    var slashDmg = DIM_SLASH_DMG + abLvl("heavy");
+    if (d.roll.temperament === "BRUTE") slashDmg += 2 * abLvl("bane");
+    if (nowMs < d.flameRushUntil) slashDmg *= 2;
+    var hitSet = [], hitAny = false;
     d.zombies.forEach(function (z) {
       var zdx = z.x - d.px, zdy = z.y - d.py;
       if (Math.sqrt(zdx * zdx + zdy * zdy) <= reach + z.size * 0.5) {
-        if ((d.slashSide > 0 && zdx >= -reach * 0.35) || (d.slashSide < 0 && zdx <= reach * 0.35)) { z.hp -= DIM_SLASH_DMG; hitAny = true; }
+        if ((d.slashSide > 0 && zdx >= -reach * 0.35) || (d.slashSide < 0 && zdx <= reach * 0.35)) { dimDamage(d, z, slashDmg, true); hitSet.push(z); hitAny = true; }
       }
     });
+    /* Twin Fangs: the slash ALSO hits the nearest N zombies inside reach
+       that the arc itself did not hit */
+    var twinLvl = abLvl("twin");
+    if (twinLvl > 0) {
+      var cands = [];
+      d.zombies.forEach(function (z) {
+        if (hitSet.indexOf(z) >= 0 || z.hp <= 0) return;
+        var zdx = z.x - d.px, zdy = z.y - d.py, dd = Math.sqrt(zdx * zdx + zdy * zdy);
+        if (dd <= reach + z.size * 0.5) { z._dist = dd; cands.push(z); }
+      });
+      cands.sort(function (a, b) { return a._dist - b._dist; });
+      cands.slice(0, twinLvl).forEach(function (z) { dimDamage(d, z, slashDmg, true); hitAny = true; });
+    }
     if (hitAny) SFX.whoosh("slash");
-    for (var zi = d.zombies.length - 1; zi >= 0; zi--) if (d.zombies[zi].hp <= 0) { dimKillZombie(d, d.zombies[zi]); d.zombies.splice(zi, 1); }
+    dimSweepDead(d);
   }
-  /* zombies shamble + contact damage */
-  var touchR = 11;
-  for (var i = 0; i < d.zombies.length; i++) {
-    var z = d.zombies[i];
-    var zx = d.px - z.x, zy = d.py - z.y, zl = Math.sqrt(zx * zx + zy * zy) || 1;
-    z.x += zx / zl * z.spd * dt; z.y += zy / zl * z.spd * dt;
-    z.ph += dt * 5;
-    if (z.cd > 0) z.cd -= dt;
-    if (zl < touchR + z.size * 0.5 && z.cd <= 0 && d.matT <= 0) {
-      z.cd = DIM_CONTACT_CD;
-      d.hp -= DIM_CONTACT_DMG;
-      SFX.hit(false); hurtFlash();
-      dimUpdateHUD();
-      if (d.hp <= 0) { d.hp = 0; dimDie(); return; }
+  /* damage-over-time ticks (Venom Edge / Fog Veil / Ember Heart) and
+     Scorched Floor burning-zone ticks */
+  for (var di2 = 0; di2 < d.zombies.length; di2++) {
+    var dz = d.zombies[di2];
+    if (dz.dotUntil && nowMs < dz.dotUntil && dz.dotDps) {
+      dz.dotAcc = (dz.dotAcc || 0) + dz.dotDps * dt;
+      var whole = Math.floor(dz.dotAcc);
+      if (whole > 0) { dz.dotAcc -= whole; dz.hp -= whole; }
+    }
+    for (var zi2 = 0; zi2 < d.zones.length; zi2++) {
+      var zn = d.zones[zi2];
+      if (nowMs < zn.until) {
+        var zdx2 = dz.x - zn.x, zdy2 = dz.y - zn.y;
+        if (Math.sqrt(zdx2 * zdx2 + zdy2 * zdy2) <= zn.r + dz.size * 0.5) {
+          dz.zoneAcc = (dz.zoneAcc || 0) + 3 * dt;
+          var zw = Math.floor(dz.zoneAcc);
+          if (zw > 0) { dz.zoneAcc -= zw; dz.hp -= zw; }
+        }
+      }
     }
   }
-  /* particles */
+  for (var zc = d.zones.length - 1; zc >= 0; zc--) if (nowMs >= d.zones[zc].until) d.zones.splice(zc, 1);
+  dimSweepDead(d);
+  /* zombies shamble + contact damage. Halt/frozen = speed 0 and no
+     contact; slow = half speed; a live decoy draws the shamble. */
+  var touchR = 11;
+  var decoyOn = d.decoy && nowMs < d.decoy.until;
+  var stoneLvl = abLvl("stone"), wideLvl = abLvl("wideguard");
+  var thornOn = abLvl("thorn") > 0, counterOn = abLvl("counter") > 0;
+  var acidOn = nowMs < d.acidUntil;
+  for (var i = 0; i < d.zombies.length; i++) {
+    var z = d.zombies[i];
+    var halted = z.haltUntil && nowMs < z.haltUntil;
+    var gx = decoyOn ? d.decoy.x : d.px, gy = decoyOn ? d.decoy.y : d.py;
+    var zx = gx - z.x, zy = gy - z.y, zl = Math.sqrt(zx * zx + zy * zy) || 1;
+    var spdF = halted ? 0 : ((z.slowUntil && nowMs < z.slowUntil) ? 0.5 : 1);
+    z.x += zx / zl * z.spd * spdF * dt; z.y += zy / zl * z.spd * spdF * dt;
+    z.ph += dt * 5;
+    if (z.cd > 0) z.cd -= dt;
+    var pdx = d.px - z.x, pdy = d.py - z.y, pdist = Math.sqrt(pdx * pdx + pdy * pdy);
+    if (!halted && pdist < touchR + z.size * 0.5 && z.cd <= 0 && d.matT <= 0) {
+      z.cd = DIM_CONTACT_CD;
+      /* contact damage: base 6, Stone Skin -2/level, Wide Guard -1/level,
+         Frost Guard halves what remains, floor 1; Veil Step = no damage */
+      var cdmg = 0;
+      if (nowMs >= d.noContactUntil) {
+        cdmg = DIM_CONTACT_DMG - stoneLvl * 2 - wideLvl * 1;
+        if (nowMs < d.frostGuardUntil) cdmg = cdmg * 0.5;
+        cdmg = Math.max(1, cdmg);
+        d.hp -= cdmg;
+        dimAddFloater(d, d.px, d.py - 14, "-" + Math.round(cdmg), "#ff6b6b");
+        SFX.hit(false); hurtFlash();
+      }
+      /* Thorn Wrap bites back 6, Counter Blade 8 more, Acid Blood +10 —
+         a retaliation kill crumbles with normal kill credit */
+      var retal = (thornOn ? 6 : 0) + (counterOn ? 8 : 0) + (acidOn ? 10 : 0);
+      if (retal > 0) dimDamage(d, z, retal, false);
+      dimUpdateHUD();
+      if (d.hp <= 0) { d.hp = 0; dimSweepDead(d); dimDie(); return; }
+    }
+  }
+  dimSweepDead(d);
+  /* shards: linger on the floor; within ~70 CSS px they magnetize and
+     fly to the player; pickup = +5 score */
+  var magR = 70 * d.scale;
+  for (var si = d.shards.length - 1; si >= 0; si--) {
+    var sh = d.shards[si];
+    var sdx = d.px - sh.x, sdy = d.py - sh.y, sdist = Math.sqrt(sdx * sdx + sdy * sdy) || 1;
+    if (!sh.mag && sdist <= magR) sh.mag = true;
+    if (sh.mag) {
+      var sstep = 300 * d.scale * dt;
+      sh.x += sdx / sdist * Math.min(sstep, sdist); sh.y += sdy / sdist * Math.min(sstep, sdist);
+      if (sdist < 10) { d.shards.splice(si, 1); addScore(5); dimAddFloater(d, d.px, d.py - 18, "+5", "#7fd8ff"); }
+    }
+  }
+  /* particles, floaters, burst flashes */
   for (var pi = d.parts.length - 1; pi >= 0; pi--) {
     var p = d.parts[pi]; p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 60 * dt;
     if (p.life <= 0) d.parts.splice(pi, 1);
+  }
+  for (var fi = d.floaters.length - 1; fi >= 0; fi--) {
+    var fl = d.floaters[fi]; fl.life -= dt; fl.y -= 26 * dt;
+    if (fl.life <= 0) d.floaters.splice(fi, 1);
+  }
+  for (var xi = d.fx.length - 1; xi >= 0; xi--) {
+    var fx = d.fx[xi]; fx.life -= dt;
+    if (fx.life <= 0) d.fx.splice(xi, 1);
   }
   dimUpdateHUD();
   dimDraw(d);
@@ -2813,6 +3139,7 @@ function dimDie() {
 }
 async function dimSurvive() {
   var d = S.dim; if (!d || d.dead) return;
+  S.dimSurvived = true; /* the run's one dimension is DONE, whichever slot it struck at */
   d.dead = true; /* freeze the sim during the shatter */
   S.phase = "dimshatter";
   dimMsgShow("THE DIMENSION SHATTERS", 1200);
@@ -2828,6 +3155,15 @@ async function dimSurvive() {
   film.style.opacity = ""; film.style.transform = ""; film.style.transition = "";
   setFilm(CLIPS.idle, { loop: true });
   await dimTeleportFlash(260);
+  /* TRANSFER BACK OUT: abilities, stolen specials and their countdowns
+     return exactly as the dimension left them; score and kills earned
+     inside stay in the run totals; realm HP resumes untouched. */
+  if (S.dimReturn === "ambush") {
+    /* snatched mid-run: the dungeon he was entering starts fresh */
+    updateHUD();
+    startCycle();
+    return;
+  }
   var h = $("completeHeading"); if (h) h.textContent = "RUN COMPLETE — THE REALM IS CLEARED";
   runComplete();
 }
@@ -2835,30 +3171,23 @@ async function dimSurvive() {
 function dimDraw(d) {
   var ctx = dimCtx; if (!ctx) return;
   var pal = dimPalette(), W = d.W, H = d.H;
+  var nowMs = Date.now();
   ctx.imageSmoothingEnabled = false;
-  ctx.fillStyle = pal.floor; ctx.fillRect(0, 0, W, H);
-  /* floor pattern variant */
-  var cell = 24, x, y, i;
-  if (d.roll.pattern === "GRID") {
-    ctx.fillStyle = pal.floor2;
-    for (x = 0; x < W; x += cell) for (y = 0; y < H; y += cell) if (((x + y) / cell) % 2 === 0) ctx.fillRect(x, y, cell, cell);
-    ctx.fillStyle = pal.line;
-    for (x = 0; x <= W; x += cell) ctx.fillRect(x, 0, 1, H);
-    for (y = 0; y <= H; y += cell) ctx.fillRect(0, y, W, 1);
-  } else if (d.roll.pattern === "RUBBLE") {
-    ctx.fillStyle = pal.speck;
-    for (i = 0; i < 60; i++) { var rx = (i * 67 + 31) % W, ry = (i * 113 + 47) % H; ctx.fillRect(rx, ry, 3 + (i % 3) * 2, 2 + (i % 2) * 2); }
-    ctx.fillStyle = pal.floor2;
-    for (i = 0; i < 26; i++) { ctx.fillRect((i * 89 + 13) % W, (i * 57 + 71) % H, 7, 4); }
-  } else { /* CRACKS */
-    ctx.strokeStyle = pal.line; ctx.lineWidth = 1; ctx.beginPath();
-    for (i = 0; i < 9; i++) {
-      var cx0 = (i * 53 + 20) % W, cy0 = (i * 97 + 30) % H;
-      ctx.moveTo(cx0, cy0); ctx.lineTo(cx0 + 14, cy0 + 10); ctx.lineTo(cx0 + 8, cy0 + 24); ctx.lineTo(cx0 + 22, cy0 + 36);
-    }
-    ctx.stroke();
-    ctx.fillStyle = pal.speck;
-    for (i = 0; i < 34; i++) ctx.fillRect((i * 41 + 7) % W, (i * 79 + 19) % H, 2, 2);
+  /* pre-rendered tiled floor (diamond tile + border band + rubble) */
+  if (d.floorCv) ctx.drawImage(d.floorCv, 0, 0);
+  else { ctx.fillStyle = pal.floor; ctx.fillRect(0, 0, W, H); }
+  var i;
+  /* Scorched Floor burning zones */
+  for (i = 0; i < d.zones.length; i++) {
+    var zn = d.zones[i];
+    ctx.fillStyle = "rgba(224,110,30,.30)"; ctx.beginPath(); ctx.arc(zn.x, zn.y, zn.r, 0, 6.29); ctx.fill();
+    ctx.fillStyle = "rgba(255,170,60,.35)"; ctx.beginPath(); ctx.arc(zn.x, zn.y, zn.r * 0.55, 0, 6.29); ctx.fill();
+  }
+  /* dropped shards: small glowing blue diamonds on the floor */
+  for (i = 0; i < d.shards.length; i++) {
+    var sh = d.shards[i], sx = Math.round(sh.x), sy = Math.round(sh.y);
+    ctx.fillStyle = "#2f7fd0"; ctx.beginPath(); ctx.moveTo(sx, sy - 4); ctx.lineTo(sx + 3, sy); ctx.lineTo(sx, sy + 4); ctx.lineTo(sx - 3, sy); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#9fe0ff"; ctx.fillRect(sx - 1, sy - 2, 2, 2);
   }
   /* THE MYSTIC SHADOW — scenery silhouette looming at the top edge.
      Pure scenery: no interaction, no HP, never drawn as a target. */
@@ -2879,7 +3208,21 @@ function dimDraw(d) {
     ctx.fillStyle = "#d6c9a8"; ctx.fillRect(zx2 + 2, zy2 + 2, s - 4, 3);
     ctx.fillStyle = "#5c5340"; ctx.fillRect(zx2 + Math.round(s * .3), zy2 + Math.round(s * .42), 2, 2); ctx.fillRect(zx2 + Math.round(s * .62), zy2 + Math.round(s * .42), 2, 2);
     ctx.fillStyle = "#a3946f"; ctx.fillRect(zx2 - 2, zy2 + Math.round(s * .4) + Math.round(wob), 3, Math.round(s * .45)); ctx.fillRect(zx2 + s - 1, zy2 + Math.round(s * .4) - Math.round(wob), 3, Math.round(s * .45));
+    if (z.frozenUntil && nowMs < z.frozenUntil) { ctx.fillStyle = "rgba(160,220,245,.55)"; ctx.fillRect(zx2 - 1, zy2 - 1, s + 2, s + 2); }
     if (z.hp < z.maxHp) { ctx.fillStyle = "#3a0d10"; ctx.fillRect(zx2, zy2 - 4, s, 2); ctx.fillStyle = "#d8232a"; ctx.fillRect(zx2, zy2 - 4, Math.round(s * z.hp / z.maxHp), 2); }
+  }
+  /* Shadow Double decoy: a violet ghost samurai holding the horde's eye */
+  if (d.decoy && nowMs < d.decoy.until) {
+    var ddx = Math.round(d.decoy.x), ddy = Math.round(d.decoy.y);
+    ctx.fillStyle = "rgba(122,79,208,.5)"; ctx.fillRect(ddx - 8, ddy - 7, 16, 15);
+    ctx.fillStyle = "rgba(201,167,255,.8)"; ctx.fillRect(ddx - 4, ddy - 5, 8, 6);
+  }
+  /* special burst flashes in the firing kind's color */
+  for (i = 0; i < d.fx.length; i++) {
+    var bx = d.fx[i], ba = Math.max(0, bx.life / bx.max);
+    ctx.globalAlpha = ba * 0.55; ctx.fillStyle = bx.color;
+    ctx.beginPath(); ctx.arc(bx.x, bx.y, bx.r * (1.15 - ba * 0.3), 0, 6.29); ctx.fill();
+    ctx.globalAlpha = 1;
   }
   /* particles */
   for (i = 0; i < d.parts.length; i++) { var p = d.parts[i]; ctx.fillStyle = p.c; ctx.fillRect(Math.round(p.x), Math.round(p.y), 3, 3); }
@@ -2897,16 +3240,35 @@ function dimDraw(d) {
   ctx.fillStyle = "#c8a06a"; ctx.fillRect(px - 4, py - 5, 8, 6);              /* head */
   ctx.fillStyle = "#0a0a0c"; ctx.fillRect(px - 2, py - 9, 4, 4);              /* topknot */
   ctx.fillStyle = "#3d3d4d"; ctx.fillRect(px - 8, py + 1, 16, 2);             /* sash line */
-  /* sleeve daggers + slash arc */
+  /* sleeve daggers + slash arc: a bold bright white arc swipe on the
+     slash side, fading over the slash anim */
   ctx.fillStyle = "#dfe6ee";
   if (d.slashAnim > 0) {
-    var dir = d.slashSide;
-    ctx.fillStyle = "rgba(220,230,255,.85)";
-    if (dir > 0) ctx.fillRect(px + 9, py - 10, 3, 20); else ctx.fillRect(px - 12, py - 10, 3, 20);
+    var dir2 = d.slashSide, arcA = Math.max(0, d.slashAnim / 0.18);
+    var arcR = DIM_SLASH_REACH * d.scale * 0.82;
+    ctx.globalAlpha = arcA;
+    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 4; ctx.lineCap = "round";
+    ctx.beginPath();
+    if (dir2 > 0) ctx.arc(px, py, arcR, -1.15, 1.15); else ctx.arc(px, py, arcR, Math.PI - 1.15, Math.PI + 1.15);
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(190,215,255,.8)"; ctx.lineWidth = 2;
+    ctx.beginPath();
+    if (dir2 > 0) ctx.arc(px, py, arcR * 0.78, -1.0, 1.0); else ctx.arc(px, py, arcR * 0.78, Math.PI - 1.0, Math.PI + 1.0);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
     ctx.fillStyle = "#dfe6ee";
   }
   ctx.fillRect(px + (d.face > 0 ? 8 : -11), py - 2, 4, 2);
   ctx.fillRect(px + (d.face > 0 ? -11 : 8), py + 3, 4, 2);
+  /* floating damage numbers: rise and fade over ~0.6s */
+  ctx.font = "bold 9px sans-serif"; ctx.textAlign = "center";
+  for (i = 0; i < d.floaters.length; i++) {
+    var fl = d.floaters[i], fa = Math.max(0, fl.life / fl.max);
+    ctx.globalAlpha = fa;
+    ctx.fillStyle = "#000000"; ctx.fillText(fl.txt, Math.round(fl.x) + 1, Math.round(fl.y) + 1);
+    ctx.fillStyle = fl.color; ctx.fillText(fl.txt, Math.round(fl.x), Math.round(fl.y));
+  }
+  ctx.globalAlpha = 1; ctx.textAlign = "left";
   /* vignette darkness at the arena edges */
   ctx.fillStyle = "rgba(0,0,0,.28)"; ctx.fillRect(0, 0, W, 5); ctx.fillRect(0, H - 5, W, 5); ctx.fillRect(0, 0, 5, H); ctx.fillRect(W - 5, 0, 5, H);
 }
@@ -2998,13 +3360,20 @@ window.SB_DEBUG = {
       hp: d ? d.hp : null,
       roll: d ? d.roll : null,
       zombies: d ? d.zombies.length : 0,
-      px: d ? d.px : null, py: d ? d.py : null
+      px: d ? d.px : null, py: d ? d.py : null,
+      dimSlot: S ? S.dimSlot : null,
+      dimSurvived: S ? S.dimSurvived : null,
+      dimReturn: S ? S.dimReturn : null,
+      shards: d ? d.shards.length : 0,
+      visitKills: d ? (d.visitKills || 0) : 0
     };
   },
+  setDimSlot: function (n) { if (S) S.dimSlot = Math.min(5, Math.max(1, Math.round(Number(n) || 1))); },
   dimActive: function () { return !!(S && S.dim && S.dim.active); },
   dimSetTime: function (sec) { if (S && S.dim && S.dim.active) { S.dim.timeLeft = Math.max(0, Number(sec) || 0); dimUpdateHUD(); } },
   dimKill: function () { if (S && S.dim && S.dim.active) { S.dim.hp = 0; dimUpdateHUD(); dimDie(); } },
-  dimEnter: function () { if (S) enterDimension(1, null); }
+  dimEnter: function () { if (S) enterDimension(1, null); },
+  dimFire: function (name) { dimFireSpecial(name); }
 };
 </script>
 </body>
