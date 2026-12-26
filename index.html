@@ -763,7 +763,7 @@ function noise(dur, freq, gain, type) {
   src.connect(f); f.connect(g); g.connect(c.destination); src.start(); src.stop(c.currentTime + dur);
 }
 /* ---- SFX trigger counters (read by the test rig via SB_DEBUG.sfx) ---- */
-var SFXC = { groan: 0, whoosh: 0, connect: 0, crumble: 0, hit: 0, clang: 0, ambientStarts: 0 };
+var SFXC = { groan: 0, whoosh: 0, connect: 0, crumble: 0, hit: 0, clang: 0, ambientStarts: 0, slashSample: 0, swordSample: 0 };
 
 function noiseSrc(c, dur) {
   var len = Math.max(1, Math.floor(c.sampleRate * dur)), buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
@@ -819,6 +819,72 @@ function playZombieSound(kind, big) {
   var src = c.createBufferSource(); src.buffer = buf;
   if (big) src.playbackRate.value = 0.82; /* boss-sized: same recorded voice, dropped lower */
   var g = c.createGain(); g.gain.value = kind === "ambient" ? 0.5 : 0.9;
+  src.connect(g); g.connect(c.destination); src.start();
+}
+/* ================= DAGGER SLASH (recorded, NOT synth) =================
+   Jimmy's pick from the Sword Slash Sound Samples page: #6 FASTEST LIGHT
+   CUT — his correction: the samurai's weapons are sleeve DAGGERS, so the
+   slash sound is short and sweet, not a long sword cut. (Sample #2 Fast
+   Sword Cut was the original pick; #6 replaced it before install.)
+   Real recording (artisticdude "RPG Sound Pack", OpenGameArt, CC0),
+   embedded as base64 MP3 and decoded once at audio init via
+   decodeAudioData — no runtime fetch, exactly like the zombie sounds.
+   It is THE slash sound for the blade moves (Spinning Cut, Wide Open
+   Cut, Quick Long Slash, Sword Flurry) in horde and boss fights,
+   replacing the synthesized whoosh for those moves; Spinning Kick keeps
+   its whoosh. Plays at move start, with a small random playback-rate
+   variation (0.97–1.06) per swing. Governed by the SOUND toggle like
+   everything else; counted under SFXC.slashSample for the test rig. */
+var SLASH_SAMPLE_B64 = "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";
+var SLASH_SAMPLE_BUFFER = null;
+var slashSampleDecoded = false;
+function decodeSlashSample() {
+  if (slashSampleDecoded || !SLASH_SAMPLE_B64) return;
+  slashSampleDecoded = true;
+  var c = ac(); if (!c) return;
+  try {
+    c.decodeAudioData(b64ToArrayBuffer(SLASH_SAMPLE_B64), function (buf) { SLASH_SAMPLE_BUFFER = buf; }, function () { /* undecodable: blade moves stay silent */ });
+  } catch (e) {}
+}
+function playSlashSample() {
+  if (!S || S.muted) return;
+  decodeSlashSample();
+  if (!SLASH_SAMPLE_BUFFER) return; /* still decoding — silent this once, never a synth fallback */
+  var c = ac(); if (!c) return;
+  var src = c.createBufferSource(); src.buffer = SLASH_SAMPLE_BUFFER;
+  src.playbackRate.value = 0.97 + Math.random() * 0.09;
+  var g = c.createGain(); g.gain.value = 0.9;
+  src.connect(g); g.connect(c.destination); src.start();
+}
+/* ================= SWORD FLURRY CUT (recorded, NOT synth) =================
+   Jimmy's final split, by weapon: SWORD FLURRY is the one move whose film
+   shows a katana in his hands, so the Flurry gets sample #2 FAST SWORD
+   CUT (StarNinjas, OpenGameArt, CC0) — a real sword cut for the sword
+   clip — while the three dagger moves keep #6 above. Embedded and
+   decoded exactly like the dagger slash (base64 MP3, decodeAudioData at
+   audio init, no runtime fetch). The Flurry fires it once at move start,
+   as the whoosh did before (no per-cut triggers exist), with a small
+   random playback-rate variation (0.95–1.05) per swing. Governed by the
+   SOUND toggle; counted under SFXC.swordSample for the test rig. */
+var SWORD_SAMPLE_B64 = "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";
+var SWORD_SAMPLE_BUFFER = null;
+var swordSampleDecoded = false;
+function decodeSwordSample() {
+  if (swordSampleDecoded || !SWORD_SAMPLE_B64) return;
+  swordSampleDecoded = true;
+  var c = ac(); if (!c) return;
+  try {
+    c.decodeAudioData(b64ToArrayBuffer(SWORD_SAMPLE_B64), function (buf) { SWORD_SAMPLE_BUFFER = buf; }, function () { /* undecodable: the Flurry stays silent */ });
+  } catch (e) {}
+}
+function playSwordSample() {
+  if (!S || S.muted) return;
+  decodeSwordSample();
+  if (!SWORD_SAMPLE_BUFFER) return; /* still decoding — silent this once, never a synth fallback */
+  var c = ac(); if (!c) return;
+  var src = c.createBufferSource(); src.buffer = SWORD_SAMPLE_BUFFER;
+  src.playbackRate.value = 0.95 + Math.random() * 0.10;
+  var g = c.createGain(); g.gain.value = 0.9;
   src.connect(g); g.connect(c.destination); src.start();
 }
 /* blade whoosh: filtered noise sweep; width/pitch vary per move, long slash sharpest */
@@ -932,6 +998,8 @@ function tingSound(big) {
 var SFX = {
   slash: function () { SFX.whoosh("slash"); },
   whoosh: function (kind) { SFXC.whoosh++; whooshSound(kind); },
+  slashSample: function () { SFXC.slashSample++; playSlashSample(); },
+  swordSample: function () { SFXC.swordSample++; playSwordSample(); },
   groan: function (big) { SFXC.groan++; playZombieSound("launch", big); },
   connect: function (kills) { SFXC.connect++; connectSound(kills); },
   hit: function (big) { SFXC.hit++; hitSound(big); },
@@ -1871,7 +1939,9 @@ async function doStolenActive(key, t) {
 }
 async function doPlayerMove(mv, isSecond, t, missed) {
   hideSam(); /* his move film takes the full stage */
-  SFX.whoosh(mv.id);
+  /* dagger moves play the recorded dagger slash, Sword Flurry the recorded
+     sword cut (its film is the katana clip); the kick keeps its whoosh */
+  if (mv.id === "kick") SFX.whoosh("kick"); else if (mv.id === "flurry") SFX.swordSample(); else SFX.slashSample();
   var flip = rollAngle(mv.id);
   /* horde turns: the film yields at ~1.15s (horde strikes run on their own
      random-gap rhythm, not inside the turn). Boss fights keep their
@@ -3676,6 +3746,8 @@ scheduleAmbient();
    the first tap anywhere unlocks audio and starts whatever track is cued */
 playMusic("title");
 decodeZombieSounds(); /* decode the embedded zombie clips up front */
+decodeSlashSample(); /* decode the embedded dagger slash up front */
+decodeSwordSample(); /* decode the embedded sword cut up front */
 document.addEventListener("pointerdown", function musicUnlock() {
   document.removeEventListener("pointerdown", musicUnlock);
   if (musicCur) playMusic(musicCur);
@@ -3683,6 +3755,8 @@ document.addEventListener("pointerdown", function musicUnlock() {
 
 window.SB_DEBUG = {
   sfx: SFXC,
+  slashSample: function () { return { decoded: !!SLASH_SAMPLE_BUFFER, duration: SLASH_SAMPLE_BUFFER ? SLASH_SAMPLE_BUFFER.duration : 0, plays: SFXC.slashSample }; },
+  swordSample: function () { return { decoded: !!SWORD_SAMPLE_BUFFER, duration: SWORD_SAMPLE_BUFFER ? SWORD_SAMPLE_BUFFER.duration : 0, plays: SFXC.swordSample }; },
   forceBoss: function () { if (!S.boss) { S.cycleTime = 170; startBoss(); } },
   addKills: function (n) { S.kills += n; addScore(n * (10 + abLvl("bloodscore") * 5)); updateHUD(); maybeDraft(); },
   forceBlock: function () { S.forceBlockNext = true; },
