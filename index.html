@@ -81,6 +81,27 @@
   #muteBtn { position: absolute; right: calc(env(safe-area-inset-right, 0px) + 8px); bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 128px);
     pointer-events: auto; background: rgba(0,0,0,.55); color: #f2ede4; border: 1px solid rgba(255,255,255,.4);
     border-radius: 8px; font-size: 11px; font-weight: 700; padding: 8px 10px; min-height: 36px; min-width: 44px; cursor: pointer; z-index: 44; }
+  /* ---------- PAUSE: gold button top-center + full-stage overlay ---------- */
+  #pauseBtn { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 8px); left: 50%; transform: translateX(-50%);
+    width: 40px; height: 40px; padding: 0; display: none; align-items: center; justify-content: center; gap: 5px;
+    background: linear-gradient(180deg, #ffe98a 0%, #f6c945 45%, #d99a16 100%);
+    border: 2px solid #8a5a00; border-radius: 10px; cursor: pointer; z-index: 48; pointer-events: auto;
+    box-shadow: 0 2px 8px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.65); }
+  #pauseBtn .pbar { display: block; width: 5px; height: 16px; background: #2a1c00; border-radius: 2px; }
+  #pauseBtn:active { filter: brightness(.92); }
+  /* while paused, every CSS animation on the stage freezes with the game */
+  #stage.paused *, #stage.paused *::before, #stage.paused *::after { animation-play-state: paused !important; }
+  #pauseOverlay { position: absolute; inset: 0; z-index: 60; display: none; flex-direction: column; align-items: center; justify-content: center;
+    background: rgba(4,4,7,.8); text-align: center;
+    padding: 24px calc(env(safe-area-inset-right, 0px) + 18px) calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 24px) calc(env(safe-area-inset-left, 0px) + 18px); }
+  #pauseMain { display: flex; flex-direction: column; align-items: center; }
+  #pauseTitle { font-size: clamp(34px, 10vw, 54px); font-weight: 900; letter-spacing: .16em; text-shadow: 0 3px 14px #000; }
+  #pauseInfo { margin-top: 10px; font-size: 16px; font-weight: 700; line-height: 1.6; letter-spacing: .06em; text-shadow: 0 1px 6px #000; }
+  #pauseCount { font-size: clamp(72px, 22vw, 120px); font-weight: 900; color: #ffd34d; line-height: 1;
+    text-shadow: 0 4px 18px #000, 0 0 34px rgba(255,190,40,.6); display: none; }
+  #pauseQuitBtn { pointer-events: auto; margin-top: 12px; background: rgba(14,14,18,.9); color: #f2ede4; border: 1.5px solid rgba(255,255,255,.55);
+    border-radius: 12px; font-size: 15px; font-weight: 800; letter-spacing: .08em; padding: 12px 26px; min-height: 48px; cursor: pointer; }
+  #pauseQuitBtn:active { background: rgba(40,40,48,.95); }
   /* boss technique shoulder icons */
   #bossIcons { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 96px); right: calc(env(safe-area-inset-right, 0px) + 10px);
     display: none; flex-direction: column; gap: 5px; align-items: flex-end; z-index: 21; }
@@ -181,40 +202,25 @@
     -webkit-filter: blur(14px) saturate(1.25); filter: blur(14px) saturate(1.25); opacity: .5;
     animation: haloHum 1.05s ease-in-out infinite alternate; will-change: transform, opacity; }
   @keyframes haloHum { from { opacity: .34; transform: scale(.94) translateX(-3px); } to { opacity: .58; transform: scale(1.08) translateX(3px); } }
-  /* THE SHIELD GLOW (Jimmy's reference: one luminous golden ring around a
-     figure — bright warm core line, soft radiant halo spreading outward,
-     soft gold sparkles drifting inside). A pure DOM glow layer inside the
-     button. CENTERING: the shield outline spans x 22–102, y 6–114 of the
-     124 box, so its visual center is (62, 60) — the glow is an ellipse
-     (116×140, the shield's own proportions plus an even ~17px margin)
-     centered exactly there (left 50%, top 48.4%), NOT on the button's
-     center. ANIMATION (light, not machinery — no rotating rings, no
-     segments): glowTrack pulses the ring in exact phase with the shield's
-     own shieldPulse (.8s, scale .88→1.13 about the shared center, so the
-     ring hugs the shield at every size); glowSwell runs a ~1.2s swell in
-     which the box-shadow spread and the opacity clearly rise and fall;
-     a soft ::after highlight shimmers across the upper ring on a slower
-     2.6s drift; the sparkles drift and twinkle inside at their own rates.
-     The film layers are never filtered. */
-  #blockBtn .shieldGlow { position: absolute; left: 50%; top: 48.4%; width: 116px; height: 140px; z-index: 0;
-    border-radius: 50%; pointer-events: none;
-    background: radial-gradient(ellipse at center, rgba(255,216,120,0) 52%, rgba(255,222,130,.10) 72%, rgba(255,238,175,.22) 86%, rgba(255,244,200,.30) 95%, rgba(255,244,200,0) 100%);
-    animation: glowTrack .8s ease-in-out infinite alternate, glowSwell 1.2s ease-in-out infinite alternate;
-    will-change: transform, box-shadow, opacity; }
-  @keyframes glowTrack { from { transform: translate(-50%, -50%) scale(.88); } to { transform: translate(-50%, -50%) scale(1.13); } }
-  @keyframes glowSwell {
-    from { opacity: .78; box-shadow: 0 0 0 2px rgba(255,246,205,.72), 0 0 0 4px rgba(255,219,105,.22),
-      0 0 14px 5px rgba(255,205,60,.30), 0 0 34px 16px rgba(255,178,32,.15), 0 0 70px 32px rgba(255,158,12,.07); }
-    to { opacity: 1; box-shadow: 0 0 0 3px rgba(255,249,218,1), 0 0 0 7px rgba(255,222,115,.45),
-      0 0 30px 14px rgba(255,208,70,.62), 0 0 72px 40px rgba(255,182,36,.36), 0 0 140px 70px rgba(255,160,16,.18); } }
-  #blockBtn .shieldGlow::after { content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
-    background: radial-gradient(ellipse 62% 46% at 36% 26%, rgba(255,255,244,.55), rgba(255,255,244,0) 70%);
-    animation: glowShimmer 2.6s ease-in-out infinite alternate; will-change: transform, opacity; }
-  @keyframes glowShimmer { from { opacity: .25; transform: translate(-2%, -1%); } to { opacity: .85; transform: translate(2%, 1.5%); } }
-  #blockBtn .glowSpark { position: absolute; border-radius: 50%; pointer-events: none;
-    background: radial-gradient(circle, rgba(255,250,220,1) 0%, rgba(255,226,130,.85) 34%, rgba(255,200,70,0) 72%);
-    animation: sparkDrift 2.2s ease-in-out infinite alternate; will-change: transform, opacity; }
-  @keyframes sparkDrift { from { transform: translate(0, 0) scale(.55); opacity: .15; } to { transform: translate(var(--dx, 6px), var(--dy, -8px)) scale(1.25); opacity: 1; } }
+  /* THE SHIELD GLOW RING is drawn INSIDE the shield's own SVG, in the
+     shield's own viewBox, as the first child of <g class="shieldPulse"> —
+     ring and shield share one geometry and one pulse, so the ring can
+     never drift off the shield at any size or on any screen. It carries
+     NO transform of its own, ever: the swell is opacity + stroke-width
+     only (~1.2s), the shimmer is opacity only (2.6s), and the sparkles
+     ride the same shieldPulse. Layered soft-opacity strokes fake the
+     glow falloff — no CSS filters, no feGaussianBlur. */
+  #blockBtn .shieldRing { animation: ringSwell 1.2s ease-in-out infinite alternate; will-change: opacity; }
+  @keyframes ringSwell { from { opacity: .8; } to { opacity: 1; } }
+  #blockBtn .shieldRingOuter { stroke-width: 30; animation: ringOuterSwell 1.2s ease-in-out infinite alternate; }
+  @keyframes ringOuterSwell { from { stroke-width: 26; } to { stroke-width: 34; } }
+  #blockBtn .shieldRingMid { stroke-width: 16; animation: ringMidSwell 1.2s ease-in-out infinite alternate; }
+  @keyframes ringMidSwell { from { stroke-width: 13; } to { stroke-width: 19; } }
+  #blockBtn .shieldRingShimmer { animation: ringShimmer 2.6s ease-in-out infinite alternate; will-change: opacity; }
+  @keyframes ringShimmer { from { opacity: .10; } to { opacity: .28; } }
+  #blockBtn .shieldSpark { transform-box: fill-box; transform-origin: center;
+    animation: sparkDriftSvg 2.2s ease-in-out infinite alternate; will-change: transform, opacity; }
+  @keyframes sparkDriftSvg { from { transform: translate(0, 0) scale(.55); opacity: .15; } to { transform: translate(var(--dx, 6px), var(--dy, -8px)) scale(1.25); opacity: 1; } }
   #blockBtn svg { position: relative; z-index: 1; display: block; width: 100%; height: 100%; overflow: visible; }
   /* INNER motion blur — blurred gold streaks swirling + sweeping inside the
      shield face, behind the crest (see the clipped group in the SVG) */
@@ -324,7 +330,7 @@
     #rain, #fogDrift { animation: none; }
     #blockBtn .shieldPulse { animation: none; }
     #blockBtn .shieldHalo, #blockBtn .innerSwirl, #blockBtn .innerSweep { animation: none; }
-    #blockBtn .shieldGlow, #blockBtn .shieldGlow::after, #blockBtn .glowSpark { animation: none; }
+    #blockBtn .shieldRing, #blockBtn .shieldRingOuter, #blockBtn .shieldRingMid, #blockBtn .shieldRingShimmer, #blockBtn .shieldSpark { animation: none; }
     #tutArrow { animation: none; }
     #blockArrow { animation: none; }
     #blockBtn .shieldHalo { opacity: .85; }
@@ -382,6 +388,7 @@
     </div>
   </div>
   <button id="muteBtn" type="button">SOUND ON</button>
+  <button id="pauseBtn" type="button" aria-label="Pause"><span class="pbar"></span><span class="pbar"></span></button>
   <div id="bossIcons"></div>
   <div id="chips"></div>
   <div id="stolenChips"></div>
@@ -468,7 +475,6 @@
   </div>
   <button id="blockBtn" type="button" aria-label="Block">
     <span class="shieldHalo" aria-hidden="true"></span>
-    <span class="shieldGlow" aria-hidden="true"><span class="glowSpark" style="left:28%; top:34%; width:10px; height:10px; --dx:9px; --dy:-11px; animation-duration:2.9s;"></span><span class="glowSpark" style="left:63%; top:26%; width:8px; height:8px; --dx:-8px; --dy:-7px; animation-duration:1.6s; animation-delay:.4s;"></span><span class="glowSpark" style="left:72%; top:55%; width:11px; height:11px; --dx:-11px; --dy:6px; animation-duration:3.6s; animation-delay:.8s;"></span><span class="glowSpark" style="left:38%; top:66%; width:7px; height:7px; --dx:7px; --dy:9px; animation-duration:2.2s; animation-delay:.2s;"></span><span class="glowSpark" style="left:54%; top:48%; width:6px; height:6px; --dx:-5px; --dy:-6px; animation-duration:1.4s; animation-delay:1.1s;"></span><span class="glowSpark" style="left:22%; top:56%; width:8px; height:8px; --dx:10px; --dy:4px; animation-duration:3.1s; animation-delay:1.6s;"></span></span>
     <svg viewBox="0 0 124 124" aria-hidden="true">
       <defs>
         <linearGradient id="rimGrad" x1="0" y1="0" x2="0" y2="1">
@@ -507,8 +513,26 @@
         <filter id="innerBlurSoft" x="-30%" y="-30%" width="160%" height="160%">
           <feGaussianBlur stdDeviation="5" />
         </filter>
+        <radialGradient id="sparkGrad" cx=".5" cy=".5" r=".5">
+          <stop offset="0" stop-color="#fffadc" />
+          <stop offset=".35" stop-color="#ffe282" stop-opacity=".85" />
+          <stop offset=".72" stop-color="#ffc846" stop-opacity="0" />
+        </radialGradient>
       </defs>
       <g class="shieldPulse">
+        <g class="shieldRing" aria-hidden="true">
+          <ellipse class="shieldRingOuter" cx="62" cy="60" rx="54" ry="68" fill="none" stroke="rgba(255,158,12,.10)" />
+          <ellipse class="shieldRingMid" cx="62" cy="60" rx="54" ry="68" fill="none" stroke="rgba(255,182,36,.20)" />
+          <ellipse cx="62" cy="60" rx="54" ry="68" fill="none" stroke="rgba(255,208,70,.45)" stroke-width="7" />
+          <ellipse cx="62" cy="60" rx="54" ry="68" fill="none" stroke="rgba(255,249,218,.95)" stroke-width="2.5" />
+          <ellipse class="shieldRingShimmer" cx="44" cy="22" rx="30" ry="15" fill="#ffffff" stroke="none" opacity=".10" />
+          <circle class="shieldSpark" cx="36" cy="38" r="5" fill="url(#sparkGrad)" style="--dx:9px; --dy:-11px; animation-duration:2.9s;" />
+          <circle class="shieldSpark" cx="77" cy="26" r="4" fill="url(#sparkGrad)" style="--dx:-8px; --dy:-7px; animation-duration:1.6s; animation-delay:.4s;" />
+          <circle class="shieldSpark" cx="88" cy="67" r="5.5" fill="url(#sparkGrad)" style="--dx:-11px; --dy:6px; animation-duration:3.6s; animation-delay:.8s;" />
+          <circle class="shieldSpark" cx="48" cy="82" r="3.5" fill="url(#sparkGrad)" style="--dx:7px; --dy:9px; animation-duration:2.2s; animation-delay:.2s;" />
+          <circle class="shieldSpark" cx="67" cy="57" r="3" fill="url(#sparkGrad)" style="--dx:-5px; --dy:-6px; animation-duration:1.4s; animation-delay:1.1s;" />
+          <circle class="shieldSpark" cx="30" cy="68" r="4" fill="url(#sparkGrad)" style="--dx:10px; --dy:4px; animation-duration:3.1s; animation-delay:1.6s;" />
+        </g>
         <path d="M62 6 L102 20 V55 C102 86 85 104 62 114 C39 104 22 86 22 55 V20 Z" transform="translate(0,3)" fill="rgba(0,0,0,.35)" />
         <path d="M62 6 L102 20 V55 C102 86 85 104 62 114 C39 104 22 86 22 55 V20 Z" fill="url(#rimGrad)" stroke="#54390a" stroke-width="2" />
         <path d="M62 11 L97 23 V55 C97 82 82 99 62 108 C42 99 27 82 27 55 V23 Z" fill="none" stroke="rgba(255,246,200,.75)" stroke-width="1.4" />
@@ -547,6 +571,15 @@
   </button>
   <div id="blockArrow" aria-hidden="true"><svg viewBox="0 0 40 44" aria-hidden="true"><path d="M14 3 H26 V23 H35 L20 41 L5 23 H14 Z" fill="#ffd34d" stroke="#1a1400" stroke-width="3" stroke-linejoin="round" /></svg></div>
   <div id="tutArrow" aria-hidden="true"><svg viewBox="0 0 40 44" aria-hidden="true"><path d="M14 3 H26 V23 H35 L20 41 L5 23 H14 Z" fill="#ffd34d" stroke="#fff3c4" stroke-width="2.5" stroke-linejoin="round" /></svg></div>
+  <div id="pauseOverlay">
+    <div id="pauseMain">
+      <div id="pauseTitle">PAUSED</div>
+      <div id="pauseInfo"><div id="pauseLoc">DUNGEON 1</div><div id="pauseScore">SCORE 0</div><div id="pauseHp">HP 100 / 100</div></div>
+      <button class="bigBtn" id="pauseResumeBtn" type="button">RESUME</button>
+      <button id="pauseQuitBtn" type="button">QUIT TO TITLE</button>
+    </div>
+    <div id="pauseCount">3</div>
+  </div>
 </div>
 
 <script>
@@ -697,7 +730,7 @@ var CONVERT = {
 function $(id) { return document.getElementById(id); }
 function rnd(a, b) { return a + Math.floor(Math.random() * (b - a + 1)); }
 function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
-function waitMs(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
+function waitMs(ms) { return new Promise(function (res) { pTimeout(res, ms); }); }
 function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
 
 var film = $("film");
@@ -706,6 +739,7 @@ var S = null; /* live state, exposed as window.SB */
 function freshState(best) {
   return {
     phase: "title",
+    paused: false, pauseStartedAt: 0,
     hp: 100, maxHp: 100,
     score: 0, best: best || 0,
     blocks: 0, kills: 0,
@@ -736,9 +770,221 @@ function freshState(best) {
   };
 }
 
+/* ================= PAUSE (gold button — honest freeze) =================
+   Jimmy's order, on the Champion Battle / Rogue Beat pattern: one gold
+   button top-center; tapping it freezes EVERYTHING — both films mid-frame,
+   every interval, every game timeout, an open shield window mid-catch,
+   the hesitation pick clock, the 120s special countdowns, the dimension
+   sim — and RESUME counts 3·2·1 (real time) before unfreezing in the
+   exact state it paused, no time gained or lost anywhere.
+   MECHANISM: every game setTimeout in this file goes through pTimeout
+   (a pause-aware registry: on pause each pending timer's remaining time
+   is banked and its native timer cleared; on resume each is re-armed
+   with exactly that remaining time). The game setIntervals early-return
+   while paused. Every Date.now() deadline is shifted forward by the
+   exact paused duration at resume (see shiftPauseDeadlines). */
+var _nativeSetTimeout = window.setTimeout.bind(window);
+var _nativeClearTimeout = window.clearTimeout.bind(window);
+var _pTimers = {};
+var _pTimerSeq = 0;
+function pTimeout(fn, ms) {
+  var id = ++_pTimerSeq;
+  var delay = Math.max(0, Number(ms) || 0);
+  var rec = { fn: fn, remaining: delay, dueAt: Date.now() + delay, nativeId: null };
+  _pTimers[id] = rec;
+  if (!(S && S.paused)) {
+    rec.nativeId = _nativeSetTimeout(function () { _pFireTimer(id); }, delay);
+  }
+  return id;
+}
+function _pFireTimer(id) {
+  var rec = _pTimers[id];
+  if (!rec) return;
+  delete _pTimers[id];
+  if (S && S.paused) { rec.remaining = 0; rec.nativeId = null; _pTimers[id] = rec; return; } /* never fire into a pause */
+  rec.fn();
+}
+function pClearTimeout(id) {
+  if (id == null) return;
+  var rec = _pTimers[id];
+  if (rec) { if (rec.nativeId != null) _nativeClearTimeout(rec.nativeId); delete _pTimers[id]; }
+}
+function _pFreezeTimers() {
+  var now = Date.now();
+  for (var id in _pTimers) {
+    var rec = _pTimers[id];
+    if (rec.nativeId != null) { _nativeClearTimeout(rec.nativeId); rec.nativeId = null; rec.remaining = Math.max(0, rec.dueAt - now); }
+  }
+}
+function _pThawTimers() {
+  var now = Date.now();
+  for (var id in _pTimers) {
+    (function (tid, rec) {
+      if (rec.nativeId == null) { rec.dueAt = now + rec.remaining; rec.nativeId = _nativeSetTimeout(function () { _pFireTimer(tid); }, rec.remaining); }
+    })(id, _pTimers[id]);
+  }
+}
+function _pClearAllTimers() {
+  for (var id in _pTimers) { var rec = _pTimers[id]; if (rec.nativeId != null) _nativeClearTimeout(rec.nativeId); }
+  _pTimers = {};
+}
+/* shift every Date.now()-based deadline forward by the paused duration,
+   so no countdown gains or loses a moment across a pause */
+function shiftPauseDeadlines(dur) {
+  if (!dur || dur <= 0 || !S) return;
+  if (S.fogReadyAt > 0) S.fogReadyAt += dur;
+  if (S.specialReadyAt) { for (var k in S.specialReadyAt) { if (S.specialReadyAt[k] > 0) S.specialReadyAt[k] += dur; } }
+  if (S.pickActive && S.pickDeadlineAt > 0) S.pickDeadlineAt += dur; /* an inactive pick clock already holds its remaining time in pickRemainMs */
+  if (S.turnDeadline > 0) S.turnDeadline += dur;
+  if (S.greyKey != null) { if (S.greyStartAt > 0) S.greyStartAt += dur; if (S.greyEndAt > 0) S.greyEndAt += dur; }
+  if (S.choiceShownAt > 0) S.choiceShownAt += dur;
+  if (S.startedAt > 0) S.startedAt += dur;
+  if (S.tutStart > 0) S.tutStart += dur;
+  if (typeof defenseHoldDeadline !== "undefined" && defenseHoldDeadline > 0) defenseHoldDeadline += dur;
+  if (typeof hordeAtkNextAt !== "undefined" && hordeAtkNextAt > 0) hordeAtkNextAt += dur;
+  var d = S.dim;
+  if (d) {
+    var df = ["acidUntil", "frostGuardUntil", "flameRushUntil", "noContactUntil"];
+    for (var i = 0; i < df.length; i++) { if (d[df[i]] > 0) d[df[i]] += dur; }
+    if (d.decoy && d.decoy.until > 0) d.decoy.until += dur;
+    if (d.zones) d.zones.forEach(function (z) { if (z.until > 0) z.until += dur; });
+    if (d.zombies) d.zombies.forEach(function (z) {
+      var zf = ["dotUntil", "haltUntil", "slowUntil", "frozenUntil"];
+      for (var j = 0; j < zf.length; j++) { if (z[zf[j]] > 0) z[zf[j]] += dur; }
+    });
+  }
+}
+var pauseCountingIn = false;
+var pauseEpoch = 0;
+var pauseFilmResume = false, pauseSamResume = false, pauseMusicResume = false, pauseACResume = false;
+function pauseEligible() {
+  if (!S || S.paused || pauseCountingIn) return false;
+  if (S.hp <= 0) return false;
+  if (S.phase === "dimension") { var d = S.dim; return !!(d && d.active && !d.draftOpen && !d.dead); }
+  return ["choosing", "film", "enemy", "defense", "waiting"].indexOf(S.phase) >= 0;
+}
+function updatePauseBtn() {
+  var b = $("pauseBtn");
+  if (!b) return;
+  b.style.display = pauseEligible() ? "flex" : "none";
+}
+function pauseGame() {
+  if (!pauseEligible()) return;
+  S.paused = true;
+  S.pauseStartedAt = Date.now();
+  _pFreezeTimers();
+  pauseFilmResume = !!(film && !film.paused && !film.ended && film.getAttribute("src"));
+  pauseSamResume = !!(samEl && !samEl.paused && !samEl.ended && samEl.getAttribute("src") && samEl.style.display !== "none");
+  try { film.pause(); } catch (e) {}
+  try { samEl.pause(); } catch (e) {}
+  pauseMusicResume = false;
+  if (typeof musicCur !== "undefined" && musicCur && typeof musicEls !== "undefined" && musicEls[musicCur]) {
+    pauseMusicResume = !musicEls[musicCur].paused;
+    try { musicEls[musicCur].pause(); } catch (e) {}
+  }
+  pauseACResume = !!(AC && AC.state === "running");
+  if (AC && pauseACResume) { try { var sp = AC.suspend(); if (sp && sp.catch) sp.catch(function () {}); } catch (e) {} }
+  $("stage").classList.add("paused");
+  var inDim = S.phase === "dimension" && S.dim && S.dim.active;
+  $("pauseLoc").textContent = inDim ? "LEVEL 6 \u2014 THE DIMENSION" : "DUNGEON " + Math.min(5, S.dungeon);
+  $("pauseScore").textContent = "SCORE " + S.score;
+  $("pauseHp").textContent = inDim ? ("HP " + Math.max(0, Math.ceil(S.dim.hp)) + " / " + S.dim.maxHp) : ("HP " + Math.max(0, Math.ceil(S.hp)) + " / " + S.maxHp);
+  $("pauseCount").style.display = "none";
+  $("pauseMain").style.display = "flex";
+  $("pauseOverlay").style.display = "flex";
+  updatePauseBtn();
+}
+function resumeGame() {
+  if (!S || !S.paused || pauseCountingIn) return;
+  pauseCountingIn = true;
+  var ep = ++pauseEpoch;
+  $("pauseMain").style.display = "none";
+  var c = $("pauseCount");
+  c.style.display = "block"; c.textContent = "3";
+  _nativeSetTimeout(function () { if (ep === pauseEpoch && pauseCountingIn) c.textContent = "2"; }, 600);
+  _nativeSetTimeout(function () { if (ep === pauseEpoch && pauseCountingIn) c.textContent = "1"; }, 1200);
+  _nativeSetTimeout(function () { if (ep === pauseEpoch) finishResume(); }, 1800);
+}
+function finishResume() {
+  pauseCountingIn = false;
+  if (!S || !S.paused) return;
+  var dur = Date.now() - (S.pauseStartedAt || Date.now());
+  shiftPauseDeadlines(dur);
+  S.paused = false;
+  S.pauseStartedAt = 0;
+  $("pauseOverlay").style.display = "none";
+  $("pauseCount").style.display = "none";
+  $("stage").classList.remove("paused");
+  _pThawTimers();
+  if (pauseFilmResume) { try { var pf = film.play(); if (pf && pf.catch) pf.catch(function () {}); } catch (e) {} }
+  if (pauseSamResume) { try { var ps = samEl.play(); if (ps && ps.catch) ps.catch(function () {}); } catch (e) {} }
+  pauseFilmResume = false; pauseSamResume = false;
+  if (AC && pauseACResume) { try { var pr = AC.resume(); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {} }
+  pauseACResume = false;
+  if (pauseMusicResume && !S.muted && musicCur && musicEls[musicCur]) { try { var pm = musicEls[musicCur].play(); if (pm && pm.catch) pm.catch(function () {}); } catch (e) {} }
+  pauseMusicResume = false;
+  dimLastTs = 0; /* the dimension clock restarts clean: no dt debt from the pause */
+  updatePauseBtn();
+}
+function quitToTitle() {
+  if (!S) return;
+  pauseEpoch++;
+  pauseCountingIn = false;
+  saveBest(); /* best score is saved exactly as a death saves it — no run-complete credit, nothing carries over */
+  var best = S.best, muted = S.muted;
+  _pClearAllTimers();
+  if (dimRaf) { cancelAnimationFrame(dimRaf); dimRaf = 0; }
+  /* fresh film elements: the interrupted run's pending clip listeners and
+     promises die with the old elements and can never fire into the title */
+  var nf = film.cloneNode(false); if (film.parentNode) film.parentNode.replaceChild(nf, film); film = nf;
+  var ns = samEl.cloneNode(false); if (samEl.parentNode) samEl.parentNode.replaceChild(ns, samEl); samEl = ns;
+  filmPendingCall = null; samPendingCall = null; filmLogical = null; samLogical = null;
+  moveFilmActive = false; blurActive = false;
+  defenseInterrupt = null; defenseCancel = null; defenseTurnBound = false; hordeWindowOverTurn = false; defenseHoldDeadline = 0;
+  hordeAtkBusy = false; hordeAtkNextAt = 0;
+  S = freshState(best);
+  S.muted = muted;
+  window.SB = S;
+  $("stage").classList.remove("paused");
+  $("pauseOverlay").style.display = "none";
+  $("dimLayer").style.display = "none";
+  $("mysticLayer").style.display = "none";
+  $("teleFlash").style.display = "none";
+  $("dimDraft").style.display = "none";
+  $("blockBtn").style.display = "none";
+  $("blockArrow").style.display = "none";
+  var ba = $("bossAura"); if (ba) ba.style.display = "none";
+  var bf = $("bossFx"); if (bf) bf.innerHTML = "";
+  $("bloodMoon").style.opacity = 0; $("fogDrift").style.opacity = 0;
+  $("bossTint").style.opacity = 0; $("bossTint").classList.remove("pulsing");
+  $("rain").style.opacity = 0; $("hurtVignette").style.opacity = 0; $("flash").style.opacity = 0; $("effectFlash").style.opacity = 0;
+  $("cards").style.display = "none";
+  $("yourMove").style.display = "none";
+  $("pickBar").style.display = "none";
+  $("draftScreen").style.display = "none";
+  $("stealScreen").style.display = "none";
+  $("overScreen").style.display = "none";
+  $("completeScreen").style.display = "none";
+  $("noticeScreen").style.display = "none";
+  $("archText").style.display = "none";
+  $("centerMsg").style.opacity = 0;
+  hideSam();
+  film.style.opacity = ""; film.style.transform = ""; film.style.transition = "";
+  updateHUD();
+  $("titleBest").textContent = "BEST " + S.best;
+  $("muteBtn").textContent = S.muted ? "SOUND OFF" : "SOUND ON";
+  $("titleScreen").style.display = "flex";
+  setFilm(CLIPS.idle, { loop: true });
+  if (AC && AC.state === "suspended") { try { var qr = AC.resume(); if (qr && qr.catch) qr.catch(function () {}); } catch (e) {} }
+  playMusic("title");
+  scheduleAmbient();
+  updatePauseBtn();
+}
+
 /* ================= AUDIO (synth SFX + streamed music) ================= */
 var AC = null;
 function ac() {
+  if (S && S.paused) return null; /* paused: no new sound is scheduled and the context stays suspended until resume */
   if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { AC = null; } }
   if (AC && AC.state === "suspended") AC.resume();
   return AC;
@@ -1044,7 +1290,7 @@ var SFX = {
   fog: function () { noise(0.9, 700, 0.20, "lowpass"); },
   crumble: function () { SFXC.crumble++; playZombieSound("death"); },
   thunder: function () { noise(1.1, 220, 0.4, "lowpass"); tone(70, 0.9, "sine", 0.25, 38); },
-  chime: function () { tone(660, 0.25, "sine", 0.14); setTimeout(function () { tone(990, 0.35, "sine", 0.14); }, 110); },
+  chime: function () { tone(660, 0.25, "sine", 0.14); pTimeout(function () { tone(990, 0.35, "sine", 0.14); }, 110); },
   sting: function () { tone(98, 0.8, "sawtooth", 0.16, 65); tone(147, 0.8, "sawtooth", 0.10, 98); noise(0.6, 900, 0.10, "bandpass"); },
   hurt: function () { tone(220, 0.2, "sawtooth", 0.10, 110); noise(0.15, 800, 0.14, "bandpass"); }
 };
@@ -1098,8 +1344,8 @@ function musicMuteSync() {
    Silent during boss fights and boss entrance/death cinematics. ---- */
 var ambientTimer = null;
 function scheduleAmbient() {
-  if (ambientTimer) clearTimeout(ambientTimer);
-  ambientTimer = setTimeout(ambientTick, 3200 + Math.random() * 4800);
+  if (ambientTimer) pClearTimeout(ambientTimer);
+  ambientTimer = pTimeout(ambientTick, 3200 + Math.random() * 4800);
 }
 function ambientTick() {
   scheduleAmbient();
@@ -1108,7 +1354,7 @@ function ambientTick() {
   SFXC.ambientStarts++;
   playZombieSound("ambient");
   if (Math.random() < 0.4) {
-    setTimeout(function () { if (S && !S.muted && !S.boss) playZombieSound("ambient"); }, 650);
+    pTimeout(function () { if (S && !S.muted && !S.boss) playZombieSound("ambient"); }, 650);
   }
 }
 
@@ -1139,8 +1385,8 @@ function playClip(src, opts) {
     var capArmed = false;
     var call = null;
     function cleanup() {
-      if (hardTimer) { clearTimeout(hardTimer); hardTimer = null; }
-      if (capTimer) { clearTimeout(capTimer); capTimer = null; }
+      if (hardTimer) { pClearTimeout(hardTimer); hardTimer = null; }
+      if (capTimer) { pClearTimeout(capTimer); capTimer = null; }
       film.removeEventListener("ended", fin);
       film.removeEventListener("playing", onPlaying);
       if (filmPendingCall === call) filmPendingCall = null;
@@ -1149,7 +1395,7 @@ function playClip(src, opts) {
     function onPlaying() {
       if (done || capArmed) return;
       capArmed = true;
-      if (hardTimer) { clearTimeout(hardTimer); hardTimer = null; }
+      if (hardTimer) { pClearTimeout(hardTimer); hardTimer = null; }
       var capMs;
       var dur = film.duration;
       var pr = film.playbackRate || rate;
@@ -1160,7 +1406,7 @@ function playClip(src, opts) {
       } else {
         capMs = (ms / rate) + 1500;
       }
-      capTimer = setTimeout(fin, capMs);
+      capTimer = pTimeout(fin, capMs);
     }
     call = { resolveNow: fin };
     filmPendingCall = call;
@@ -1169,7 +1415,7 @@ function playClip(src, opts) {
     setFilm(src, opts);
     if (!film.paused && film.readyState >= 2) onPlaying();
     if (!capArmed) {
-      hardTimer = setTimeout(fin, (ms / rate) + 4000);
+      hardTimer = pTimeout(fin, (ms / rate) + 4000);
     }
   });
 }
@@ -1200,8 +1446,8 @@ function playSam(src, opts) {
     var capArmed = false;
     var call = null;
     function cleanup() {
-      if (hardTimer) { clearTimeout(hardTimer); hardTimer = null; }
-      if (capTimer) { clearTimeout(capTimer); capTimer = null; }
+      if (hardTimer) { pClearTimeout(hardTimer); hardTimer = null; }
+      if (capTimer) { pClearTimeout(capTimer); capTimer = null; }
       samEl.removeEventListener("ended", fin);
       samEl.removeEventListener("playing", onPlaying);
       if (samPendingCall === call) samPendingCall = null;
@@ -1210,7 +1456,7 @@ function playSam(src, opts) {
     function onPlaying() {
       if (done || capArmed) return;
       capArmed = true;
-      if (hardTimer) { clearTimeout(hardTimer); hardTimer = null; }
+      if (hardTimer) { pClearTimeout(hardTimer); hardTimer = null; }
       var capMs;
       var dur = samEl.duration;
       var pr = samEl.playbackRate || rate;
@@ -1221,7 +1467,7 @@ function playSam(src, opts) {
       } else {
         capMs = (ms / rate) + 1500;
       }
-      capTimer = setTimeout(fin, capMs);
+      capTimer = pTimeout(fin, capMs);
     }
     call = { resolveNow: fin };
     samPendingCall = call;
@@ -1230,7 +1476,7 @@ function playSam(src, opts) {
     setSam(src, opts);
     if (!samEl.paused && samEl.readyState >= 2) onPlaying();
     if (!capArmed) {
-      hardTimer = setTimeout(fin, (ms / rate) + 4000);
+      hardTimer = pTimeout(fin, (ms / rate) + 4000);
     }
   });
 }
@@ -1250,7 +1496,7 @@ function deferFilmIdleUntilEnded(applyFn) {
   var srcAtDefer = film.getAttribute("src");
   var fallbackTimer = null;
   function onEnded() {
-    if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = null; }
+    if (fallbackTimer) { pClearTimeout(fallbackTimer); fallbackTimer = null; }
     film.removeEventListener("ended", onEnded);
     if (film.getAttribute("src") !== srcAtDefer) return;
     applyFn();
@@ -1266,7 +1512,7 @@ function deferFilmIdleUntilEnded(applyFn) {
   } else {
     fallbackMs = 9000;
   }
-  fallbackTimer = setTimeout(function () {
+  fallbackTimer = pTimeout(function () {
     film.removeEventListener("ended", onEnded);
     if (film.getAttribute("src") !== srcAtDefer) return;
     applyFn();
@@ -1374,6 +1620,7 @@ function updateHUD() {
   }
   updateBossCountdown();
   renderChips();
+  updatePauseBtn();
 }
 function renderChips() {
   var c = $("chips"); c.innerHTML = "";
@@ -1407,18 +1654,18 @@ function toggleLoad(key) {
 var msgTimer = null;
 function centerMsg(text, ms, color) {
   var m = $("centerMsg"); m.textContent = text; m.style.color = color || "#f2ede4"; m.style.opacity = 1;
-  clearTimeout(msgTimer);
-  msgTimer = setTimeout(function () { m.style.opacity = 0; }, ms || 1400);
+  pClearTimeout(msgTimer);
+  msgTimer = pTimeout(function () { m.style.opacity = 0; }, ms || 1400);
 }
 function banner(text, ms) {
   var b = $("banner"); b.textContent = text; b.style.opacity = 1;
-  setTimeout(function () { b.style.opacity = 0; }, ms || 2600);
+  pTimeout(function () { b.style.opacity = 0; }, ms || 2600);
 }
 function effectFlash(color, ms) {
   var e = $("effectFlash"); e.style.background = color; e.style.opacity = 0.45;
-  setTimeout(function () { e.style.opacity = 0; }, ms || 220);
+  pTimeout(function () { e.style.opacity = 0; }, ms || 220);
 }
-function hurtFlash() { var h = $("hurtVignette"); h.style.opacity = 1; setTimeout(function () { h.style.opacity = 0; }, 350); }
+function hurtFlash() { var h = $("hurtVignette"); h.style.opacity = 1; pTimeout(function () { h.style.opacity = 0; }, 350); }
 /* ================= BOSS KIND BURSTS =================
    The boss films are neutral; the kind is laid over him as game overlays.
    One unmistakable burst per KIND fires the moment a technique is announced
@@ -1436,7 +1683,7 @@ function bossKindBurst(kind, tech) {
     d.className = "bfx " + cls;
     if (styles) for (var k in styles) d.style[k] = styles[k];
     layer.appendChild(d);
-    setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, lifeMs || 1100);
+    pTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, lifeMs || 1100);
     return d;
   }
   function bx(offPx) { return "calc(50% + " + offPx + "px)"; }
@@ -1502,7 +1749,7 @@ function bossFxSpawn(cls, styles, lifeMs) {
   d.className = "bfx " + cls;
   if (styles) for (var k in styles) d.style[k] = styles[k];
   layer.appendChild(d);
-  setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, lifeMs || 1100);
+  pTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, lifeMs || 1100);
   return d;
 }
 /* a compact particle puff in a kind's own vocabulary — half the announcement
@@ -1570,7 +1817,7 @@ function bossHitReaction(kind) {
   var tint = $("bossTint");
   tint.style.transition = "none";
   tint.style.opacity = 0.5;
-  setTimeout(function () {
+  pTimeout(function () {
     tint.style.transition = "";
     if (S.boss && S.darkVeilRounds <= 0) tint.style.opacity = 0.28;
   }, 130);
@@ -1586,8 +1833,8 @@ function scratchFlash() {
   el.classList.remove("on");
   void el.offsetWidth; /* restart the tear from its first frame */
   el.classList.add("on");
-  if (scratchTimer) clearTimeout(scratchTimer);
-  scratchTimer = setTimeout(function () { el.classList.remove("on"); }, 1050);
+  if (scratchTimer) pClearTimeout(scratchTimer);
+  scratchTimer = pTimeout(function () { el.classList.remove("on"); }, 1050);
 }
 
 /* ================= CARDS / CHOICES ================= */
@@ -1662,7 +1909,7 @@ function greyFadeTick() {
   if (newGrey > curGrey) newGrey = curGrey;
   c.el.style.filter = "grayscale(" + newGrey.toFixed(3) + ")";
 }
-setInterval(function () { refreshCardStates(); greyFadeTick(); pickClockTick(); }, 100);
+setInterval(function () { updatePauseBtn(); if (S && S.paused) return; refreshCardStates(); greyFadeTick(); pickClockTick(); }, 100);
 
 /* ================= HESITATION PICK CLOCK =================
    Jimmy: "If players don't pick a move in 3 seconds he automatically get
@@ -2151,8 +2398,8 @@ function defenseRoll(opts) {
     var winTo = null;
     function done(r) {
       if (settled) return; settled = true;
-      timers.forEach(function (t) { clearTimeout(t); });
-      if (winTo) { clearTimeout(winTo); winTo = null; }
+      timers.forEach(function (t) { pClearTimeout(t); });
+      if (winTo) { pClearTimeout(winTo); winTo = null; }
       if (defenseInterrupt === myInterrupt) defenseInterrupt = null;
       if (defenseCancel === myInterrupt) defenseCancel = null; /* window resolved normally: its cancel handle is gone */
       if (openedWindow) defenseTurnBound = false;
@@ -2162,7 +2409,7 @@ function defenseRoll(opts) {
       resolve(r);
     }
     var myInterrupt = function () {
-      if (winTo) { clearTimeout(winTo); winTo = null; }
+      if (winTo) { pClearTimeout(winTo); winTo = null; }
       $("blockBtn").style.display = "none";
       filmMotionBlur(false);
       defenseTurnBound = false;
@@ -2171,7 +2418,7 @@ function defenseRoll(opts) {
     /* only turn-bound strikes (boss answers) register for deadline interruption;
        rhythm horde strikes carry no turnId and always resolve on their own */
     if (opts.turnId != null) defenseInterrupt = myInterrupt;
-    function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
+    function later(fn, ms) { timers.push(pTimeout(fn, ms)); }
     function hitDone(r) { done(r === "interrupted" ? "interrupted" : "hit"); }
     /* shrouds / decoys / blind: attack misses fully (outcome decided here) */
     if (S.veilNext) { S.veilNext = false; centerMsg("VEIL \u2014 ATTACK MISSED YOU", 1200, "#c9a7ff"); later(function () { done("missed"); }, 700); return; }
@@ -2280,7 +2527,7 @@ function defenseRoll(opts) {
       landHit(opts).then(hitDone);
     }
     function resolveCatch() {
-      if (winTo) { clearTimeout(winTo); winTo = null; }
+      if (winTo) { pClearTimeout(winTo); winTo = null; }
       btn.style.display = "none";
       filmMotionBlur(false);
       if (defenseInterrupt === myInterrupt) defenseInterrupt = null; /* outcome locked: blocked */
@@ -2325,7 +2572,7 @@ function defenseRoll(opts) {
     };
     /* the shield was placed exactly once by moveBtn() above and stays
        at that spot for the whole window — no roam interval */
-    winTo = setTimeout(expireWindow, winSec * 1000);
+    winTo = pTimeout(expireWindow, winSec * 1000);
   });
 }
 async function landHit(opts) {
@@ -2441,7 +2688,8 @@ function launchHordeAttack() {
   });
 }
 setInterval(function () {
-  if (!S || S.boss || S.hp <= 0) return;
+  if (!S || S.paused) return;
+  if (S.boss || S.hp <= 0) return;
   if (MODAL_PHASES.indexOf(S.phase) >= 0 || S.phase === "title") {
     if (hordeAtkNextAt > 0 && Date.now() >= hordeAtkNextAt) hordeAtkNextAt = -1; /* fell due during a modal: re-roll after it clears */
     return;
@@ -2491,7 +2739,7 @@ function showChoicesWithDelay(t) {
     remaining += 1500;
   }
   if (remaining <= 0) { S.turnConcluded = true; showChoices(); return; }
-  setTimeout(function () {
+  pTimeout(function () {
     if (!S || S.hp <= 0 || S.turnId !== t || S.turnConcluded) return;
     if (MODAL_PHASES.indexOf(S.phase) >= 0) return;
     S.turnConcluded = true;
@@ -2565,7 +2813,7 @@ async function startBoss() {
     centerMsg(kind + " BOSS \u00B7 " + techs.length + " TECHNIQUE" + (techs.length > 1 ? "S" : "") + (thisBoss.hybrid ? " \u00B7 HYBRID" : ""), 2200, KINDS[kind].color);
     banner(techs.join(" \u00B7 "), 2400);
   }
-  setTimeout(function () { if (S.boss && S.hp > 0) showChoices(); }, 600);
+  pTimeout(function () { if (S.boss && S.hp > 0) showChoices(); }, 600);
 }
 async function bossAnswer(t) {
   if (!S.boss || S.hp <= 0) return;
@@ -2773,7 +3021,7 @@ function newRun(fromDeath) {
   $("noticeScreen").style.display = "flex";
   hideSam();
   setFilm(CLIPS.idle, { loop: true });
-  setTimeout(function () {
+  pTimeout(function () {
     $("noticeScreen").style.display = "none";
     startCycle();
   }, 2600);
@@ -2830,6 +3078,7 @@ function updateBossCountdown() {
 /* cycle clock: only ticks during horde play */
 setInterval(function () {
   if (!S) return;
+  if (S.paused) return;
   updateBossCountdown();
   updateTutArrow();
   if (S.boss) return;
@@ -2846,13 +3095,14 @@ setInterval(function () {
 }, 250);
 /* lightning */
 setInterval(function () {
-  if (!S || !S.weather.lightning || S.phase === "title") return;
+  if (!S || S.paused) return;
+  if (!S.weather.lightning || S.phase === "title") return;
   if (["mystic", "teleport", "dimension", "dimdead", "dimshatter"].indexOf(S.phase) >= 0) return; /* realm weather never leaks into the dimension */
   if (Math.random() < 0.35) {
     var f = $("flash"); f.style.opacity = 0.42;
-    setTimeout(function () { f.style.opacity = 0; }, 90);
-    setTimeout(function () { f.style.opacity = 0.22; setTimeout(function () { f.style.opacity = 0; }, 70); }, 160);
-    setTimeout(function () { SFX.thunder(); }, 350);
+    pTimeout(function () { f.style.opacity = 0; }, 90);
+    pTimeout(function () { f.style.opacity = 0.22; pTimeout(function () { f.style.opacity = 0; }, 70); }, 160);
+    pTimeout(function () { SFX.thunder(); }, 350);
   }
 }, 7000);
 
@@ -2963,15 +3213,15 @@ function dimSizeCanvas() {
 }
 function dimMsgShow(text, ms) {
   var m = $("dimMsg"); m.textContent = text; m.style.opacity = 1;
-  if (ms) setTimeout(function () { if ($("dimMsg").textContent === text) $("dimMsg").style.opacity = 0; }, ms);
+  if (ms) pTimeout(function () { if ($("dimMsg").textContent === text) $("dimMsg").style.opacity = 0; }, ms);
 }
 function dimMsgHide() { $("dimMsg").style.opacity = 0; }
 function dimTeleportFlash(ms) {
   return new Promise(function (res) {
     var f = $("teleFlash"); f.style.display = "block"; f.style.opacity = 1;
-    setTimeout(function () {
+    pTimeout(function () {
       f.style.transition = "opacity .35s"; f.style.opacity = 0;
-      setTimeout(function () { f.style.display = "none"; f.style.transition = ""; res(); }, 360);
+      pTimeout(function () { f.style.display = "none"; f.style.transition = ""; res(); }, 360);
     }, ms || 220);
   });
 }
@@ -3342,6 +3592,7 @@ function dimFrame(ts) {
   var d = S.dim;
   if (!d || !d.active || d.gen !== dimGen) { dimRaf = 0; return; }
   dimRaf = requestAnimationFrame(dimFrame);
+  if (S.paused) { dimLastTs = ts; dimDraw(d); return; } /* paused in the dimension: the sim holds bit-frozen — no timer, spawner, movement or contact advances */
   if (!dimLastTs) dimLastTs = ts;
   var dt = Math.min(0.05, (ts - dimLastTs) / 1000); dimLastTs = ts;
   if (d.dead) { dimDraw(d); return; }
@@ -3576,7 +3827,7 @@ function dimDie() {
   S.phase = "dimdead";
   dimMsgShow("THE DIMENSION HOLDS YOU", 1600);
   SFX.sting();
-  setTimeout(function () {
+  pTimeout(function () {
     if (!S.dim || S.dim !== d) return;
     dimMsgHide();
     /* attempt resets: timer/HP/zombies reset, score & kills KEPT,
@@ -3766,6 +4017,10 @@ $("muteBtn").addEventListener("click", function () {
   $("muteBtn").textContent = S.muted ? "SOUND OFF" : "SOUND ON";
   musicMuteSync();
 });
+$("pauseBtn").addEventListener("click", function () { pauseGame(); });
+$("pauseResumeBtn").addEventListener("click", function () { resumeGame(); });
+$("pauseQuitBtn").addEventListener("click", function () { quitToTitle(); });
+document.addEventListener("visibilitychange", function () { if (document.hidden) pauseGame(); });
 $("startBtn").addEventListener("click", function () { ac(); newRun(false); });
 $("againBtn").addEventListener("click", function () { ac(); newRun(true); });
 $("completeBtn").addEventListener("click", function () { ac(); newRun(true); });
@@ -3807,6 +4062,9 @@ window.SB_DEBUG = {
   },
   killPlayer: function () { S.hp = 0; updateHUD(); checkDeath(); },
   state: function () { return S; },
+  pauseState: function () { return { paused: !!(S && S.paused), phase: S ? S.phase : null, inDimension: !!(S && S.dim && S.dim.active) }; },
+  pauseGame: function () { pauseGame(); },
+  resumeGame: function () { resumeGame(); },
   /* LEVEL 6 debug hooks: live dimension state + test-only setters.
      The setters touch live state only — DIM_SECONDS stays exactly 170. */
   dimState: function () {
