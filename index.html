@@ -132,15 +132,6 @@
   #archText { position: absolute; left: 0; right: 0; top: 12%; text-align: center; z-index: 26; pointer-events: none; display: none;
     font-size: clamp(30px, 9vw, 58px); font-weight: 900; letter-spacing: .22em; color: #ffe98a;
     text-shadow: 0 0 18px rgba(255,190,40,.95), 0 0 44px rgba(255,150,20,.7), 0 2px 6px #000; }
-  /* ---------- choices ---------- */
-  #yourMove { position: absolute; left: 0; right: 0; z-index: 22; text-align: center; pointer-events: none;
-    bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 128px + var(--acq-offset, 0px));
-    font-size: 15px; font-weight: 900; letter-spacing: .3em; text-shadow: 0 2px 8px #000, 0 0 14px rgba(0,0,0,.9); display: none; }
-  /* hesitation pick clock: thin draining line just under YOUR MOVE */
-  #pickBar { position: absolute; left: 50%; transform: translateX(-50%); width: min(46vw, 240px); height: 3px;
-    bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 115px + var(--acq-offset, 0px));
-    z-index: 22; pointer-events: none; background: rgba(255,255,255,.18); border-radius: 2px; display: none; }
-  #pickBarFill { height: 100%; width: 100%; border-radius: 2px; }
   /* ---------- boss kind overlays (game-laid over the neutral boss films) ---------- */
   #bossAura { position: absolute; left: 50%; top: 32%; transform: translate(-50%, -50%);
     width: min(86vw, 560px); height: min(54vh, 460px); z-index: 12; pointer-events: none;
@@ -269,20 +260,6 @@
   .card .nm { font-size: clamp(9px, 2.5vw, 12px); font-weight: 800; line-height: 1.15; letter-spacing: .02em; }
   .card .sb { font-size: clamp(8px, 2.1vw, 10px); color: #c9c2b2; line-height: 1.2; margin-top: 2px; }
   .card.grey { opacity: .45; filter: grayscale(.7); }
-  /* YOUR MOVE ARROWS (Jimmy): two gold arrows flank the centered YOUR
-     MOVE label — left one points right, right one points left, both
-     toward the words — and blink while the choice set is live to pick;
-     they are not shown at all at every other time. The choice cards
-     themselves never blink. Hard on/off pulse at ~3 blinks/sec (steps,
-     no fade); only the arrows blink, never the words. Driven solely by
-     syncBlinkPick() showing / hiding them — see choiceSetLive() in the
-     script. Equal size and symmetric margins keep YOUR MOVE dead center. */
-  .ymArrow { display: none; width: 23px; height: 21px; vertical-align: middle; pointer-events: none;
-    filter: drop-shadow(0 2px 3px rgba(0,0,0,.6)); animation: ymArrowBlink .333s steps(1, end) infinite; }
-  .ymArrow svg { display: block; width: 100%; height: 100%; }
-  .ymArrowL { margin-right: 10px; }
-  .ymArrowR { margin-left: 10px; transform: scaleX(-1); }
-  @keyframes ymArrowBlink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
   /* boss-fight row refit: SIX cards (5 moves + Poison Fog) must sit fully on
      screen at 390px and 430px alike — tighter gaps, padding and type, and a
      shorter card so the row never climbs onto the samurai's face. The horde
@@ -299,8 +276,8 @@
      acquired-powers row and the card row: because it lives inside
      #cardStack, the stack's measured top (the shield spawn zone's bottom
      exclusion) always spans it, and --acq-offset (see syncAcqOffset)
-     carries its height so YOUR MOVE / the pick bar / the mute button ride
-     up clear of it exactly as they do for the acquired row. HORDE: while
+     carries its height so the mute button rides
+     up clear of it exactly as it does for the acquired row. HORDE: while
      it charges it shows its bank as kills/4; at 4+ banked kills it turns
      gold and FLASHES hard, in the manner of the game's blinking event
      names. BOSS FIGHTS: the same button, same spot, same gold flash —
@@ -491,7 +468,6 @@
     .shieldFly .shieldFrame { animation: none; }
     #tutArrow { animation: none; }
     #blockArrow { animation: none; }
-    .ymArrow { animation: none; }
     #comboBtn.ready { animation: none; }
     #scratch.on { animation-duration: .3s; }
     #bossAura.blooming { animation: none; }
@@ -565,8 +541,6 @@
   <div id="banner"></div>
   <div id="centerMsg"></div>
   <div id="archText">DUNGEON 1</div>
-  <div id="yourMove"><span class="ymArrow ymArrowL" aria-hidden="true"><svg viewBox="0 0 44 40" aria-hidden="true"><path d="M3 14 V26 H23 V35 L41 20 L23 5 V14 Z" fill="#ffd34d" stroke="#1a1400" stroke-width="3" stroke-linejoin="round" /></svg></span>YOUR MOVE<span class="ymArrow ymArrowR" aria-hidden="true"><svg viewBox="0 0 44 40" aria-hidden="true"><path d="M3 14 V26 H23 V35 L41 20 L23 5 V14 Z" fill="#ffd34d" stroke="#1a1400" stroke-width="3" stroke-linejoin="round" /></svg></span></div>
-  <div id="pickBar"><div id="pickBarFill"></div></div>
   <div id="cardStack"><div id="comboRow"><button id="comboBtn" type="button"><span class="cNm">COMBO</span><span class="cSub" id="comboSub">0/4</span></button></div><div id="acquiredRow"></div><div id="cards"></div></div>
 
   <div class="screen" id="titleScreen">
@@ -1014,7 +988,6 @@ function pauseGame() {
   $("pauseMain").style.display = "flex";
   $("pauseOverlay").style.display = "flex";
   updatePauseBtn();
-  syncBlinkPick(); /* paused: phase stays "choosing" under the overlay, but nothing is pickable — arrows hide */
 }
 function resumeGame() {
   if (!S || !S.paused || pauseCountingIn) return;
@@ -1050,7 +1023,6 @@ function finishResume() {
   humSync(); /* unpaused now: if a track is cued and the hum was never built, start it */
   dimLastTs = 0; /* the dimension clock restarts clean: no dt debt from the pause */
   updatePauseBtn();
-  syncBlinkPick(); /* resume restores the arrows if the set is live again */
 }
 function quitToTitle() {
   if (!S) return;
@@ -1093,8 +1065,6 @@ function quitToTitle() {
   $("rain").style.opacity = 0; $("hurtVignette").style.opacity = 0; $("flash").style.opacity = 0; $("effectFlash").style.opacity = 0;
   $("cardStack").style.display = "none";
   syncAcqOffset();
-  $("yourMove").style.display = "none";
-  $("pickBar").style.display = "none";
   $("draftScreen").style.display = "none";
   $("stealScreen").style.display = "none";
   $("pickScreen").style.display = "none";
@@ -2591,9 +2561,9 @@ function renderAcquired() {
   row.style.display = "flex";
   syncAcqOffset();
 }
-/* the floating furniture above the stack (YOUR MOVE, the pick bar, the
-   loadout chips, the tutorial arrow, the mute button) clears the WHOLE
-   stack: --acq-offset carries the acquired row's live measured height
+/* the floating furniture above the stack (the loadout chips, the
+   tutorial arrow, the mute button) clears the WHOLE stack:
+   --acq-offset carries the acquired row's live measured height
    (row + the stack gap) while it is present, and 0 while it is gone, so
    every one of those bottom offsets rides up and back down with it */
 function syncAcqOffset() {
@@ -2624,33 +2594,6 @@ function refreshCardStates() {
     }
   });
 }
-/* ================= LIVE-CHOICE ARROWS =================
-   Jimmy: the choice cards never blink; instead the two gold arrows
-   flanking YOUR MOVE blink while it's time to choose, and are gone the
-   moment a move is picked. The arrows are driven by the game's REAL
-   pickability gate: choiceSetLive() mirrors the onMove/onSpecial guards
-   exactly (combo montages, the defense-phase branch, the trailing
-   defenseTurnBound check), plus the two states the handlers are never
-   reached in — paused (phase stays "choosing" under the pause overlay)
-   and dead. A turn-free horde shield window over a live "choosing" set
-   (phase "defense", neither turn flag set) leaves taps live, so the
-   arrows keep blinking there; a turn-bound boss window or a window over
-   a waiting/enemy turn means the arrows are off. */
-function choiceSetLive() {
-  if (!S) return false;
-  if (S.paused) return false;
-  if (S.hp <= 0) return false;
-  if (comboMontageActive || bossComboMontageActive) return false;
-  if (S.phase === "defense") { if (defenseTurnBound || hordeWindowOverTurn) return false; }
-  else if (S.phase !== "choosing") return false;
-  if (defenseTurnBound) return false;
-  return true;
-}
-function syncBlinkPick() {
-  var live = choiceSetLive();
-  var arrows = document.querySelectorAll(".ymArrow");
-  for (var i = 0; i < arrows.length; i++) arrows[i].style.display = live ? "inline-block" : "none";
-}
 function greyFadeTick() {
   if (!S || S.greyKey == null) return;
   if (S.phase === "choosing") { S.greyKey = null; return; }
@@ -2673,7 +2616,7 @@ function greyFadeTick() {
   if (newGrey > curGrey) newGrey = curGrey;
   c.el.style.filter = "grayscale(" + newGrey.toFixed(3) + ")";
 }
-setInterval(function () { updatePauseBtn(); syncBlinkPick(); if (S && S.paused) return; refreshCardStates(); updateComboBtn(); greyFadeTick(); pickClockTick(); }, 100);
+setInterval(function () { updatePauseBtn(); if (S && S.paused) return; refreshCardStates(); updateComboBtn(); greyFadeTick(); pickClockTick(); }, 100);
 
 /* ================= HESITATION PICK CLOCK =================
    Jimmy: "If players don't pick a move in 3 seconds he automatically get
@@ -2689,22 +2632,16 @@ function armPickClock() {
   S.pickRemainMs = 3000; S.pickDeadlineAt = Date.now() + 3000;
 }
 function pickClockTick() {
-  var bar = $("pickBar"), fill = $("pickBarFill");
-  if (!bar || !fill) return;
   var now = Date.now();
   var active = !!S && !!S.pickArmed && S.hp > 0 &&
     (S.phase === "choosing" || (S.phase === "defense" && !defenseTurnBound && !hordeWindowOverTurn));
   if (!active) {
     if (S && S.pickArmed && S.pickActive) { S.pickRemainMs = Math.max(0, S.pickDeadlineAt - now); S.pickActive = false; }
-    bar.style.display = "none";
     return;
   }
   if (!S.pickActive) { S.pickDeadlineAt = now + S.pickRemainMs; S.pickActive = true; }
   var remain = S.pickDeadlineAt - now;
   if (remain <= 0) { fireHesitationHit(); return; }
-  bar.style.display = "block";
-  fill.style.width = (remain / 3000 * 100) + "%";
-  fill.style.background = "hsl(" + Math.round(45 * remain / 3000) + ",100%,55%)";
 }
 function fireHesitationHit() {
   if (!S) return;
@@ -2742,10 +2679,8 @@ function showChoices() {
   renderCards();
   $("cardStack").style.display = "flex";
   syncAcqOffset(); /* the row can only be measured once the stack is on screen */
-  $("yourMove").style.display = "block";
   updateHUD();
   armPickClock();
-  syncBlinkPick(); /* the set just opened: arrows blink while it's pickable */
 }
 function hideChoices() {
   /* THE CHOICE ROW NEVER LEAVES MID-TURN: it may only be hidden by a modal
@@ -2760,8 +2695,6 @@ function hideChoices() {
   syncAcqOffset();
   $("cards").style.pointerEvents = "";
   $("cardStack").style.pointerEvents = "";
-  $("yourMove").style.display = "none";
-  syncBlinkPick(); /* a modal replaced the view: the set is not pickable */
 }
 /* after a choice is used, the set STAYS VISIBLE through the whole turn:
    only the card that was picked wears the grey (marking what was used); the
@@ -2779,12 +2712,6 @@ function greyOutPickedCard(key) {
   $("cards").style.pointerEvents = "none";
   $("cardStack").style.pointerEvents = "none"; /* the acquired row's taps freeze mid-turn with the main row's */
   S.greyKey = key; S.greyStartAt = Date.now(); S.greyEndAt = S.turnDeadline;
-  /* a pick closes the set: the YOUR MOVE arrows vanish immediately.
-     The handlers flip phase to "film" right after this returns and the
-     100ms reconciler keeps them off from there; syncBlinkPick() here
-     hides them in this same call, so they are not up for a single
-     frame mid-turn. */
-  syncBlinkPick();
 }
 function rollAngle(moveId) {
   var a = Math.random() < 0.5;
@@ -4259,7 +4186,7 @@ function defenseRoll(opts) {
       function relTop(el) { return el.getBoundingClientRect().top - stageRect.top; }
       function relBottom(el) { return el.getBoundingClientRect().bottom - stageRect.top; }
       /* Zone bottom: the smallest rendered top edge (relative to #stage)
-         among #yourMove, #cardStack, #stolenChips and #comboRow; if none is rendered, use
+         among #cardStack, #stolenChips and #comboRow; if none is rendered, use
          stage height minus 150px. #cardStack's top is the WHOLE stack's
          live top — it spans the acquired-powers row whenever that row is
          present, so the shield clears both rows by measuring the stack
@@ -4267,7 +4194,7 @@ function defenseRoll(opts) {
          18px above that (covers the drop-shadow glow + pulse overshoot). */
       var zoneBottom = h - 150;
       var foundBottom = false;
-      var bottomIds = ["yourMove", "cardStack", "stolenChips", "comboRow"];
+      var bottomIds = ["cardStack", "stolenChips", "comboRow"];
       for (var i = 0; i < bottomIds.length; i++) {
         var bel = $(bottomIds[i]);
         if (rendered(bel)) {
