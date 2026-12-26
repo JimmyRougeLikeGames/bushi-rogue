@@ -94,7 +94,7 @@
   #bossBarFill { height: 100%; transition: width .25s; }
   #muteBtn { position: absolute; right: calc(env(safe-area-inset-right, 0px) + 8px); bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 128px);
     pointer-events: auto; background: rgba(0,0,0,.55); color: #f2ede4; border: 1px solid rgba(255,255,255,.4);
-    border-radius: 8px; font-size: 11px; font-weight: 700; padding: 8px 10px; min-height: 36px; min-width: 44px; cursor: pointer; z-index: 30; }
+    border-radius: 8px; font-size: 11px; font-weight: 700; padding: 8px 10px; min-height: 36px; min-width: 44px; cursor: pointer; z-index: 44; }
   /* boss technique shoulder icons */
   #bossIcons { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 96px); right: calc(env(safe-area-inset-right, 0px) + 10px);
     display: none; flex-direction: column; gap: 5px; align-items: flex-end; z-index: 21; }
@@ -229,6 +229,37 @@
   .draftCard .ds { font-size: 12px; color: #c9c2b2; margin-top: 5px; line-height: 1.35; }
   .draftCard .lv { font-size: 11px; color: #ffd34d; font-weight: 800; margin-top: 5px; }
   #stealList { font-size: 16px; line-height: 1.7; font-weight: 700; }
+  /* ---------- LEVEL 6: THE DIMENSION ---------- */
+  #mysticLayer { position: absolute; inset: 0; z-index: 42; display: none; pointer-events: none;
+    background: radial-gradient(ellipse at center, rgba(24,4,48,.55) 0%, rgba(8,0,20,.92) 78%); }
+  #mysticLayer .mysticFigure { position: absolute; left: 50%; top: 44%; transform: translate(-50%,-50%);
+    width: min(62vw, 300px); height: min(62vh, 480px); opacity: .95;
+    filter: drop-shadow(0 0 34px rgba(140,70,255,.75)); }
+  #mysticText { position: absolute; left: 0; right: 0; top: 16%; text-align: center; padding: 0 18px;
+    font-size: clamp(19px, 5.6vw, 32px); font-weight: 900; letter-spacing: .1em; color: #e6d5ff;
+    text-shadow: 0 2px 12px #000, 0 0 26px rgba(150,80,255,.9); }
+  #teleFlash { position: absolute; inset: 0; z-index: 43; display: none; pointer-events: none;
+    background: radial-gradient(ellipse at center, rgba(230,210,255,.98) 0%, rgba(150,80,255,.85) 42%, rgba(60,10,130,.55) 78%); }
+  #dimLayer { position: absolute; inset: 0; z-index: 40; display: none; background: #07030f; touch-action: none; }
+  #dimCanvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block;
+    image-rendering: pixelated; image-rendering: crisp-edges; touch-action: none; }
+  #dimHud { position: absolute; left: 0; right: 0; top: 0; z-index: 3; pointer-events: none; text-align: center;
+    padding: calc(env(safe-area-inset-top, 0px) + 8px) 12px 10px;
+    background: linear-gradient(180deg, rgba(0,0,0,.78), rgba(0,0,0,0)); }
+  #dimTitle { font-size: clamp(15px, 4.4vw, 22px); font-weight: 900; letter-spacing: .14em; color: #e6d5ff; text-shadow: 0 2px 8px #000; }
+  #dimClock { font-size: clamp(34px, 11vw, 54px); font-weight: 900; letter-spacing: .06em; color: #fff; line-height: 1.05;
+    text-shadow: 0 2px 10px #000, 0 0 22px rgba(150,80,255,.8); font-variant-numeric: tabular-nums; }
+  #dimClock.low { color: #ff7a7a; }
+  #dimSub { font-size: 13px; font-weight: 800; letter-spacing: .06em; text-shadow: 0 1px 5px #000; margin-top: 2px; }
+  #dimHpOuter { width: min(320px, 72vw); height: 13px; margin: 6px auto 0; background: rgba(0,0,0,.7);
+    border: 1px solid rgba(255,255,255,.6); border-radius: 6px; overflow: hidden; }
+  #dimHpFill { height: 100%; background: #d8232a; transition: width .15s; width: 100%; }
+  #dimMsg { position: absolute; left: 0; right: 0; top: 36%; z-index: 4; text-align: center; pointer-events: none;
+    font-size: clamp(22px, 6.4vw, 36px); font-weight: 900; letter-spacing: .1em; color: #fff; padding: 0 16px;
+    text-shadow: 0 2px 12px #000, 0 0 26px rgba(150,80,255,.95); opacity: 0; transition: opacity .2s; }
+  #dimHint { position: absolute; left: 0; right: 0; z-index: 3; text-align: center; pointer-events: none;
+    bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 12px);
+    font-size: 12px; font-weight: 700; letter-spacing: .12em; color: rgba(240,235,255,.85); text-shadow: 0 1px 5px #000; }
   @media (prefers-reduced-motion: reduce) {
     #bossAura { animation: none; opacity: .45; }
     #bossTint.pulsing { animation: none; }
@@ -334,8 +365,36 @@
     <button class="bigBtn" id="againBtn" type="button">NEW RUN</button>
   </div>
 
+  <div id="mysticLayer" aria-hidden="true">
+    <svg class="mysticFigure" viewBox="0 0 200 320" aria-hidden="true">
+      <ellipse cx="100" cy="306" rx="72" ry="12" fill="rgba(90,30,180,.5)" />
+      <path d="M100 8 C84 8 74 24 74 42 C74 56 80 66 88 72 L82 118 C76 168 72 232 76 300 L92 300 C94 262 97 226 100 200 C103 226 106 262 108 300 L124 300 C128 232 124 168 118 118 L112 72 C120 66 126 56 126 42 C126 24 116 8 100 8 Z" fill="#0a0218" stroke="#8a4dff" stroke-width="2.5" />
+      <circle cx="88" cy="42" r="4.5" fill="#c9a7ff" />
+      <circle cx="112" cy="42" r="4.5" fill="#c9a7ff" />
+      <path d="M82 118 C58 150 46 196 44 246" fill="none" stroke="#0a0218" stroke-width="17" stroke-linecap="round" />
+      <path d="M118 118 C142 150 154 196 156 246" fill="none" stroke="#0a0218" stroke-width="17" stroke-linecap="round" />
+      <path d="M82 118 C58 150 46 196 44 246" fill="none" stroke="#8a4dff" stroke-width="2" stroke-linecap="round" opacity=".6" />
+      <path d="M118 118 C142 150 154 196 156 246" fill="none" stroke="#8a4dff" stroke-width="2" stroke-linecap="round" opacity=".6" />
+    </svg>
+    <div id="mysticText">THE MYSTIC SHADOW TEARS THE WORLD OPEN</div>
+  </div>
+  <div id="teleFlash" aria-hidden="true"></div>
+
+  <div id="dimLayer">
+    <canvas id="dimCanvas" width="240" height="426"></canvas>
+    <div id="dimHud">
+      <div id="dimTitle">LEVEL 6 — THE DIMENSION</div>
+      <div id="dimClock">2:50</div>
+      <div id="dimSub">ATTEMPT <span id="dimAttempt">1</span> · SCORE <span id="dimScore">0</span></div>
+      <div id="dimHpOuter"><div id="dimHpFill"></div></div>
+      <div id="dimSub2" style="font-size:12px;font-weight:700;text-shadow:0 1px 5px #000;margin-top:3px;">SAMURAI <span id="dimHpText">100 / 100</span></div>
+    </div>
+    <div id="dimMsg"></div>
+    <div id="dimHint">DRAG TO MOVE — YOUR DAGGERS SLASH ON THEIR OWN</div>
+  </div>
+
   <div class="screen" id="completeScreen">
-    <h2>RUN COMPLETE — ALL 5 DUNGEONS CLEARED</h2>
+    <h2 id="completeHeading">RUN COMPLETE — THE REALM IS CLEARED</h2>
     <p id="completeScore">SCORE 0</p>
     <p id="completeStats">KILLS 0 · BLOCKS 0</p>
     <p id="completeBest">BEST 0</p>
@@ -557,6 +616,7 @@ function freshState(best) {
     bossBlind: 0, darkVeilRounds: 0,
     pickArmed: false, pickActive: false, pickRemainMs: 3000, pickDeadlineAt: 0,
     moveStreakId: null, moveStreakN: 0,
+    dim: null,
     startedAt: Date.now()
   };
 }
@@ -1494,7 +1554,7 @@ var defenseCancel = null; /* cancel handle of THE one open shield window — EVE
 var defenseTurnBound = false; /* true while the open shield window belongs to a live turn (a defenseRoll with a turnId — boss answers): card taps stay inert until it resolves. Turn-free horde windows leave it false, so they never swallow choice taps. */
 var hordeWindowOverTurn = false; /* true while a turn-free horde shield window is open over a live turn's waiting/enemy phase: card taps stay inert until it resolves (the turn underneath is still playing out) */
 var defenseHoldDeadline = 0; /* while a turn-bound (boss) block window is open, this holds the moment that window closes; the turn's conclusion waits for the window to resolve instead of cutting it short — the player always gets the full blockWindowSeconds(), and the answer flow concludes the turn itself the moment the defense settles */
-var MODAL_PHASES = ["draft", "steal", "bossIn", "bossdead", "arch", "dead"];
+var MODAL_PHASES = ["draft", "steal", "bossIn", "bossdead", "arch", "dead", "mystic", "teleport", "dimension", "dimdead", "dimshatter", "complete"];
 function turnAlive(t) { return !!S && t != null && S.turnId === t && !S.turnConcluded; }
 function beginTurn() {
   var t = ++turnSeq;
@@ -2321,10 +2381,11 @@ async function bossDies() {
   SFX.sting();
   await playClip(CLIPS.duelDeath, { rate: 0.6, ms: 3400 });
   centerMsg("BOSS DOWN +500", 1600, "#ffd34d");
-  /* BOSS 5 DOWN: the run ENDS IN VICTORY — no steal (his techniques are
-     not collected), no arch walk, no Dungeon 6. Save the best exactly as
-     the death path does and show the RUN COMPLETE screen. */
-  if (b.number === 5) { runComplete(); return; }
+  /* BOSS 5 DOWN: no steal, no arch walk, no RUN COMPLETE yet — the Mystic
+     Shadow tears the world open and the samurai is TELEPORTED into
+     LEVEL 6, THE DIMENSION. RUN COMPLETE only shows after he survives it.
+     The Mystic Shadow himself is never fought here. */
+  if (b.number === 5) { mysticShadowSequence(); return; }
   /* steal every technique */
   var gained = [];
   b.techs.forEach(function (t) {
@@ -2385,6 +2446,12 @@ function rollWeather() {
 function newRun(fromDeath) {
   var best = S ? S.best : loadBest();
   var died = fromDeath || (S && S.hasDied);
+  /* tear down any dimension state so a new run always starts in the realm */
+  if (dimRaf) { cancelAnimationFrame(dimRaf); dimRaf = 0; }
+  $("dimLayer").style.display = "none";
+  $("mysticLayer").style.display = "none";
+  $("teleFlash").style.display = "none";
+  film.style.opacity = ""; film.style.transform = ""; film.style.transition = "";
   S = freshState(best);
   window.SB = S;
   S.hasDied = !!died;
@@ -2470,6 +2537,7 @@ setInterval(function () {
 /* lightning */
 setInterval(function () {
   if (!S || !S.weather.lightning || S.phase === "title") return;
+  if (["mystic", "teleport", "dimension", "dimdead", "dimshatter"].indexOf(S.phase) >= 0) return; /* realm weather never leaks into the dimension */
   if (Math.random() < 0.35) {
     var f = $("flash"); f.style.opacity = 0.42;
     setTimeout(function () { f.style.opacity = 0; }, 90);
@@ -2477,6 +2545,404 @@ setInterval(function () {
     setTimeout(function () { SFX.thunder(); }, 350);
   }
 }, 7000);
+
+/* ================= LEVEL 6 — THE MYSTIC SHADOW'S DIMENSION =================
+   8-bit overhead survival, 100% code-drawn on a low-res canvas scaled up
+   pixelated. The Mystic Shadow is scenery only: a silhouette at the top
+   edge of the arena — he never attacks, never moves at the player, and
+   has no HP / hit handling of any kind.
+   CONSTANTS THAT NEVER ROLL: DIM_SECONDS (exactly 170), the 0.45s
+   auto-slash, 66px slash reach, 1 slash damage, 6 HP contact damage,
+   0.9s per-zombie contact cooldown, ~170 CSS px/s top drag speed. */
+var DIM_SECONDS = 170;
+var DIM_SLASH_MS = 450;
+var DIM_SLASH_REACH = 66;      /* in CSS/stage px, converted to canvas units */
+var DIM_SLASH_DMG = 1;
+var DIM_CONTACT_DMG = 6;
+var DIM_CONTACT_CD = 0.9;      /* seconds, per zombie */
+var DIM_PLAYER_SPEED = 170;    /* CSS px/s toward the drag point */
+var DIM_PALETTES = [
+  { name: "VOID VIOLET", floor: "#17102e", floor2: "#1f1540", line: "#3a2a6e", speck: "#4b3690" },
+  { name: "BLOOD DUSK",  floor: "#2b0f16", floor2: "#38141d", line: "#6e2434", speck: "#8f3247" },
+  { name: "ABYSS TEAL",  floor: "#06222b", floor2: "#0a2e38", line: "#145263", speck: "#1d7086" }
+];
+var DIM_PATTERNS = ["GRID", "RUBBLE", "CRACKS"];
+var DIM_SPAWNS = ["STREAM", "BURSTS", "WAVES"];
+/* temperament bands (zombie speed in canvas px/s at internal res, body
+   size in canvas px, HP in slash hits, spawn-rate multiplier) */
+var DIM_TEMPERAMENTS = {
+  BALANCED: { spdMin: 26, spdMax: 40, size: 13, hp: 2, spawnMult: 1.0 },
+  SWARM:    { spdMin: 28, spdMax: 44, size: 10, hp: 1, spawnMult: 1.6 },
+  SWIFT:    { spdMin: 46, spdMax: 64, size: 13, hp: 2, spawnMult: 1.0 },
+  BRUTE:    { spdMin: 18, spdMax: 28, size: 18, hp: 4, spawnMult: 0.7 }
+};
+var DIM_TEMPER_NAMES = Object.keys(DIM_TEMPERAMENTS);
+function dimEscalation(timeLeft) {
+  /* steps at 2:00 / 1:00 / 0:30 REMAINING */
+  if (timeLeft <= 30) return { spawn: 3.2, speed: 1.5 };
+  if (timeLeft <= 60) return { spawn: 2.2, speed: 1.3 };
+  if (timeLeft <= 120) return { spawn: 1.5, speed: 1.15 };
+  return { spawn: 1.0, speed: 1.0 };
+}
+function dimRoll(prev) {
+  var roll = {
+    palette: pick(DIM_PALETTES).name,
+    pattern: pick(DIM_PATTERNS),
+    spawn: pick(DIM_SPAWNS),
+    temperament: pick(DIM_TEMPER_NAMES)
+  };
+  /* a fresh entry is never the identical dimension twice in a row */
+  if (prev && roll.palette === prev.palette && roll.pattern === prev.pattern &&
+      roll.spawn === prev.spawn && roll.temperament === prev.temperament) {
+    var others = DIM_PALETTES.filter(function (p) { return p.name !== roll.palette; });
+    roll.palette = pick(others).name;
+  }
+  return roll;
+}
+function dimPalette() {
+  var d = S && S.dim; if (!d) return DIM_PALETTES[0];
+  for (var i = 0; i < DIM_PALETTES.length; i++) if (DIM_PALETTES[i].name === d.roll.palette) return DIM_PALETTES[i];
+  return DIM_PALETTES[0];
+}
+var dimCanvas = null, dimCtx = null, dimRaf = 0, dimLastTs = 0, dimGen = 0;
+var dimKeys = {};
+var dimDrag = { active: false, x: 0, y: 0 };
+function dimSizeCanvas() {
+  var stage = $("stage");
+  var w = stage.clientWidth || 390, h = stage.clientHeight || 700;
+  var W = 240;
+  var H = Math.max(320, Math.min(480, Math.round(240 * h / w)));
+  dimCanvas.width = W; dimCanvas.height = H;
+  var d = S.dim; if (!d) return;
+  d.W = W; d.H = H; d.scale = W / w; /* CSS px -> canvas px */
+  d.px = Math.min(Math.max(d.px, 14), W - 14);
+  d.py = Math.min(Math.max(d.py, 14), H - 14);
+}
+function dimMsgShow(text, ms) {
+  var m = $("dimMsg"); m.textContent = text; m.style.opacity = 1;
+  if (ms) setTimeout(function () { if ($("dimMsg").textContent === text) $("dimMsg").style.opacity = 0; }, ms);
+}
+function dimMsgHide() { $("dimMsg").style.opacity = 0; }
+function dimTeleportFlash(ms) {
+  return new Promise(function (res) {
+    var f = $("teleFlash"); f.style.display = "block"; f.style.opacity = 1;
+    setTimeout(function () {
+      f.style.transition = "opacity .35s"; f.style.opacity = 0;
+      setTimeout(function () { f.style.display = "none"; f.style.transition = ""; res(); }, 360);
+    }, ms || 220);
+  });
+}
+/* ---- the Mystic Shadow moment + teleport out (realm side) ---- */
+async function mysticShadowSequence() {
+  S.phase = "mystic";
+  hideChoices();
+  hideSam();
+  $("blockBtn").style.display = "none";
+  if (defenseCancel) { var cw = defenseCancel; defenseCancel = null; cw(); }
+  S.pickArmed = false;
+  $("mysticLayer").style.display = "block";
+  SFX.sting();
+  await waitMs(3500);
+  $("mysticLayer").style.display = "none";
+  /* TELEPORT OUT: violet flash + the film dissolves away, then a short
+     beat of the empty battlefield, then a hard cut into the dimension */
+  S.phase = "teleport";
+  film.style.transition = "opacity .45s, transform .45s";
+  film.style.opacity = "0"; film.style.transform = "scale(.92)";
+  await dimTeleportFlash(300);
+  await waitMs(500);
+  enterDimension(1, null);
+}
+/* ---- dimension entry / attempt reset: EVERY entry rolls fresh ---- */
+function enterDimension(attempt, prevRoll) {
+  if (!dimCanvas) { dimCanvas = $("dimCanvas"); dimCtx = dimCanvas.getContext("2d"); }
+  var roll = dimRoll(prevRoll);
+  dimGen++;
+  S.dim = { gen: dimGen,
+    active: true, attempt: attempt, timeLeft: DIM_SECONDS, hp: 100, maxHp: 100,
+    roll: roll, zombies: [], parts: [],
+    px: 120, py: 213, face: 1, slashT: 0, slashSide: 1, slashAnim: 0,
+    spawnT: 0, burstT: 2.2, waveT: 10, matT: 0.7, dead: false, W: 240, H: 426, scale: 0.6
+  };
+  S.phase = "dimension";
+  $("dimLayer").style.display = "block";
+  dimSizeCanvas();
+  var d = S.dim;
+  d.px = d.W / 2; d.py = d.H / 2;
+  dimDrag.active = false;
+  dimUpdateHUD();
+  dimTeleportFlash(200); /* materialize burst */
+  dimLastTs = 0;
+  if (dimRaf) cancelAnimationFrame(dimRaf);
+  dimRaf = requestAnimationFrame(dimFrame);
+}
+function dimUpdateHUD() {
+  var d = S.dim; if (!d) return;
+  var t = Math.max(0, Math.ceil(d.timeLeft));
+  var m = Math.floor(t / 60), s = t % 60;
+  $("dimClock").textContent = m + ":" + (s < 10 ? "0" : "") + s;
+  $("dimClock").style.color = d.timeLeft <= 30 ? "#ff7a7a" : "#fff";
+  $("dimAttempt").textContent = d.attempt;
+  $("dimScore").textContent = S.score;
+  $("dimHpText").textContent = Math.max(0, Math.ceil(d.hp)) + " / " + d.maxHp;
+  $("dimHpFill").style.width = Math.max(0, d.hp / d.maxHp * 100) + "%";
+}
+function dimSpawnZombie(d) {
+  var T = DIM_TEMPERAMENTS[d.roll.temperament];
+  var esc = dimEscalation(d.timeLeft);
+  var side = rnd(0, 3), x, y, m = 16;
+  if (side === 0) { x = Math.random() * d.W; y = -m; }
+  else if (side === 1) { x = Math.random() * d.W; y = d.H + m; }
+  else if (side === 2) { x = -m; y = Math.random() * d.H; }
+  else { x = d.W + m; y = Math.random() * d.H; }
+  var spd = (T.spdMin + Math.random() * (T.spdMax - T.spdMin)) * esc.speed;
+  d.zombies.push({ x: x, y: y, hp: T.hp, maxHp: T.hp, size: T.size, spd: spd, cd: 0, ph: Math.random() * 6.28 });
+}
+function dimKillZombie(d, z) {
+  /* crumbles to pixels: +10 score, +1 kill — folded into the run totals */
+  S.kills += 1; addScore(10); SFX.crumble();
+  for (var i = 0; i < 10; i++) {
+    d.parts.push({ x: z.x + rnd(-5, 5), y: z.y + rnd(-5, 5), vx: rnd(-26, 26), vy: rnd(-34, 6), life: 0.55, c: i % 3 ? "#c9b896" : "#8a7a5c" });
+  }
+  dimUpdateHUD();
+}
+function dimFrame(ts) {
+  var d = S.dim;
+  if (!d || !d.active || d.gen !== dimGen) { dimRaf = 0; return; }
+  dimRaf = requestAnimationFrame(dimFrame);
+  if (!dimLastTs) dimLastTs = ts;
+  var dt = Math.min(0.05, (ts - dimLastTs) / 1000); dimLastTs = ts;
+  if (d.dead) { dimDraw(d); return; }
+  /* timer */
+  d.timeLeft -= dt;
+  if (d.timeLeft <= 0) { d.timeLeft = 0; dimUpdateHUD(); dimSurvive(); return; }
+  /* movement: drag point, else held keys */
+  var tx = null, ty = null;
+  if (dimDrag.active) { tx = dimDrag.x; ty = dimDrag.y; }
+  else {
+    var kx = 0, ky = 0;
+    if (dimKeys.left) kx -= 1; if (dimKeys.right) kx += 1;
+    if (dimKeys.up) ky -= 1; if (dimKeys.down) ky += 1;
+    if (kx || ky) { var kl = Math.sqrt(kx * kx + ky * ky); tx = d.px + kx / kl * 999; ty = d.py + ky / kl * 999; }
+  }
+  if (tx != null) {
+    var dx = tx - d.px, dy = ty - d.py, dist = Math.sqrt(dx * dx + dy * dy);
+    var step = DIM_PLAYER_SPEED * d.scale * dt;
+    if (dist > 2) {
+      var mv = Math.min(step, dist);
+      d.px += dx / dist * mv; d.py += dy / dist * mv;
+      if (Math.abs(dx) > 2) d.face = dx > 0 ? 1 : -1;
+    }
+    d.px = Math.min(Math.max(d.px, 12), d.W - 12);
+    d.py = Math.min(Math.max(d.py, 12), d.H - 12);
+  }
+  if (d.matT > 0) d.matT -= dt;
+  /* spawning */
+  var T = DIM_TEMPERAMENTS[d.roll.temperament];
+  var esc = dimEscalation(d.timeLeft);
+  var rate = T.spawnMult * esc.spawn;
+  if (d.roll.spawn === "STREAM") {
+    d.spawnT -= dt;
+    if (d.spawnT <= 0) { dimSpawnZombie(d); d.spawnT = 0.85 / rate; }
+  } else if (d.roll.spawn === "BURSTS") {
+    d.burstT -= dt;
+    if (d.burstT <= 0) { var n = rnd(4, 6); for (var bi = 0; bi < n; bi++) dimSpawnZombie(d); d.burstT = Math.max(1.6, 4.2 / rate); }
+  } else { /* WAVES */
+    d.spawnT -= dt;
+    if (d.spawnT <= 0) { dimSpawnZombie(d); d.spawnT = 1.5 / rate; }
+    d.waveT -= dt;
+    if (d.waveT <= 0) { var wn = Math.round(6 * rate) + 2; for (var wi = 0; wi < wn; wi++) dimSpawnZombie(d); d.waveT = 12; }
+  }
+  if (d.zombies.length > 220) d.zombies.splice(0, d.zombies.length - 220);
+  /* auto-slash every 0.45s, alternating sides */
+  d.slashT -= dt * 1000;
+  if (d.slashAnim > 0) d.slashAnim -= dt;
+  if (d.slashT <= 0) {
+    d.slashT = DIM_SLASH_MS;
+    d.slashSide = -d.slashSide;
+    d.slashAnim = 0.18;
+    var reach = DIM_SLASH_REACH * d.scale;
+    var hitAny = false;
+    d.zombies.forEach(function (z) {
+      var zdx = z.x - d.px, zdy = z.y - d.py;
+      if (Math.sqrt(zdx * zdx + zdy * zdy) <= reach + z.size * 0.5) {
+        if ((d.slashSide > 0 && zdx >= -reach * 0.35) || (d.slashSide < 0 && zdx <= reach * 0.35)) { z.hp -= DIM_SLASH_DMG; hitAny = true; }
+      }
+    });
+    if (hitAny) SFX.whoosh("slash");
+    for (var zi = d.zombies.length - 1; zi >= 0; zi--) if (d.zombies[zi].hp <= 0) { dimKillZombie(d, d.zombies[zi]); d.zombies.splice(zi, 1); }
+  }
+  /* zombies shamble + contact damage */
+  var touchR = 11;
+  for (var i = 0; i < d.zombies.length; i++) {
+    var z = d.zombies[i];
+    var zx = d.px - z.x, zy = d.py - z.y, zl = Math.sqrt(zx * zx + zy * zy) || 1;
+    z.x += zx / zl * z.spd * dt; z.y += zy / zl * z.spd * dt;
+    z.ph += dt * 5;
+    if (z.cd > 0) z.cd -= dt;
+    if (zl < touchR + z.size * 0.5 && z.cd <= 0 && d.matT <= 0) {
+      z.cd = DIM_CONTACT_CD;
+      d.hp -= DIM_CONTACT_DMG;
+      SFX.hit(false); hurtFlash();
+      dimUpdateHUD();
+      if (d.hp <= 0) { d.hp = 0; dimDie(); return; }
+    }
+  }
+  /* particles */
+  for (var pi = d.parts.length - 1; pi >= 0; pi--) {
+    var p = d.parts[pi]; p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 60 * dt;
+    if (p.life <= 0) d.parts.splice(pi, 1);
+  }
+  dimUpdateHUD();
+  dimDraw(d);
+}
+function dimDie() {
+  var d = S.dim; if (!d || d.dead) return;
+  d.dead = true;
+  S.phase = "dimdead";
+  dimMsgShow("THE DIMENSION HOLDS YOU", 1600);
+  SFX.sting();
+  setTimeout(function () {
+    if (!S.dim || S.dim !== d) return;
+    dimMsgHide();
+    /* attempt resets: timer/HP/zombies reset, score & kills KEPT,
+       the dimension RE-ROLLS, he re-materializes at center */
+    $("dimLayer").style.display = "none";
+    enterDimension(d.attempt + 1, d.roll);
+  }, 1600);
+}
+async function dimSurvive() {
+  var d = S.dim; if (!d || d.dead) return;
+  d.dead = true; /* freeze the sim during the shatter */
+  S.phase = "dimshatter";
+  dimMsgShow("THE DIMENSION SHATTERS", 1200);
+  effectFlash("#c9a7ff", 500);
+  SFX.chime();
+  await waitMs(900);
+  /* teleport back to the real world */
+  await dimTeleportFlash(300);
+  d.active = false;
+  if (dimRaf) { cancelAnimationFrame(dimRaf); dimRaf = 0; }
+  $("dimLayer").style.display = "none";
+  dimMsgHide();
+  film.style.opacity = ""; film.style.transform = ""; film.style.transition = "";
+  setFilm(CLIPS.idle, { loop: true });
+  await dimTeleportFlash(260);
+  var h = $("completeHeading"); if (h) h.textContent = "RUN COMPLETE — THE REALM IS CLEARED";
+  runComplete();
+}
+/* ---- dimension drawing: chunky code-drawn pixel sprites ---- */
+function dimDraw(d) {
+  var ctx = dimCtx; if (!ctx) return;
+  var pal = dimPalette(), W = d.W, H = d.H;
+  ctx.imageSmoothingEnabled = false;
+  ctx.fillStyle = pal.floor; ctx.fillRect(0, 0, W, H);
+  /* floor pattern variant */
+  var cell = 24, x, y, i;
+  if (d.roll.pattern === "GRID") {
+    ctx.fillStyle = pal.floor2;
+    for (x = 0; x < W; x += cell) for (y = 0; y < H; y += cell) if (((x + y) / cell) % 2 === 0) ctx.fillRect(x, y, cell, cell);
+    ctx.fillStyle = pal.line;
+    for (x = 0; x <= W; x += cell) ctx.fillRect(x, 0, 1, H);
+    for (y = 0; y <= H; y += cell) ctx.fillRect(0, y, W, 1);
+  } else if (d.roll.pattern === "RUBBLE") {
+    ctx.fillStyle = pal.speck;
+    for (i = 0; i < 60; i++) { var rx = (i * 67 + 31) % W, ry = (i * 113 + 47) % H; ctx.fillRect(rx, ry, 3 + (i % 3) * 2, 2 + (i % 2) * 2); }
+    ctx.fillStyle = pal.floor2;
+    for (i = 0; i < 26; i++) { ctx.fillRect((i * 89 + 13) % W, (i * 57 + 71) % H, 7, 4); }
+  } else { /* CRACKS */
+    ctx.strokeStyle = pal.line; ctx.lineWidth = 1; ctx.beginPath();
+    for (i = 0; i < 9; i++) {
+      var cx0 = (i * 53 + 20) % W, cy0 = (i * 97 + 30) % H;
+      ctx.moveTo(cx0, cy0); ctx.lineTo(cx0 + 14, cy0 + 10); ctx.lineTo(cx0 + 8, cy0 + 24); ctx.lineTo(cx0 + 22, cy0 + 36);
+    }
+    ctx.stroke();
+    ctx.fillStyle = pal.speck;
+    for (i = 0; i < 34; i++) ctx.fillRect((i * 41 + 7) % W, (i * 79 + 19) % H, 2, 2);
+  }
+  /* THE MYSTIC SHADOW — scenery silhouette looming at the top edge.
+     Pure scenery: no interaction, no HP, never drawn as a target. */
+  ctx.fillStyle = "rgba(5,0,14,.92)";
+  ctx.fillRect(W / 2 - 13, -6, 26, 40);
+  ctx.fillRect(W / 2 - 8, -12, 16, 12);
+  ctx.fillStyle = "#8a4dff";
+  ctx.fillRect(W / 2 - 5, -6, 3, 3); ctx.fillRect(W / 2 + 3, -6, 3, 3);
+  ctx.fillStyle = "rgba(90,30,180,.35)";
+  ctx.fillRect(W / 2 - 19, 30, 38, 4);
+  /* zombies (top-down mummies: tan/grey bandage bodies) */
+  for (i = 0; i < d.zombies.length; i++) {
+    var z = d.zombies[i], s = z.size, wob = Math.sin(z.ph) * 1.5;
+    var zx2 = Math.round(z.x - s / 2), zy2 = Math.round(z.y - s / 2);
+    ctx.fillStyle = "rgba(0,0,0,.4)"; ctx.fillRect(zx2 + 1, zy2 + s - 1, s, 3);
+    ctx.fillStyle = "#b3a284"; ctx.fillRect(zx2, zy2, s, s);
+    ctx.fillStyle = "#8f8168"; ctx.fillRect(zx2, zy2 + Math.round(s * .34), s, 2); ctx.fillRect(zx2, zy2 + Math.round(s * .68), s, 2);
+    ctx.fillStyle = "#d6c9a8"; ctx.fillRect(zx2 + 2, zy2 + 2, s - 4, 3);
+    ctx.fillStyle = "#5c5340"; ctx.fillRect(zx2 + Math.round(s * .3), zy2 + Math.round(s * .42), 2, 2); ctx.fillRect(zx2 + Math.round(s * .62), zy2 + Math.round(s * .42), 2, 2);
+    ctx.fillStyle = "#a3946f"; ctx.fillRect(zx2 - 2, zy2 + Math.round(s * .4) + Math.round(wob), 3, Math.round(s * .45)); ctx.fillRect(zx2 + s - 1, zy2 + Math.round(s * .4) - Math.round(wob), 3, Math.round(s * .45));
+    if (z.hp < z.maxHp) { ctx.fillStyle = "#3a0d10"; ctx.fillRect(zx2, zy2 - 4, s, 2); ctx.fillStyle = "#d8232a"; ctx.fillRect(zx2, zy2 - 4, Math.round(s * z.hp / z.maxHp), 2); }
+  }
+  /* particles */
+  for (i = 0; i < d.parts.length; i++) { var p = d.parts[i]; ctx.fillStyle = p.c; ctx.fillRect(Math.round(p.x), Math.round(p.y), 3, 3); }
+  /* the samurai from above: black robes, topknot, sleeve daggers */
+  var px = Math.round(d.px), py = Math.round(d.py);
+  var matScale = d.matT > 0 ? (1.25 - d.matT * 0.35) : 1;
+  if (d.matT > 0) { /* teleport-in violet burst ring */
+    ctx.strokeStyle = "rgba(190,140,255,.9)"; ctx.lineWidth = 2;
+    ctx.strokeRect(px - 16 * matScale, py - 16 * matScale, 32 * matScale, 32 * matScale);
+    ctx.fillStyle = "rgba(150,80,255,.5)"; ctx.fillRect(px - 2, py - 20, 4, 40); ctx.fillRect(px - 20, py - 2, 40, 4);
+  }
+  ctx.fillStyle = "rgba(0,0,0,.45)"; ctx.fillRect(px - 8, py + 7, 16, 4);
+  ctx.fillStyle = "#101014"; ctx.fillRect(px - 8, py - 7, 16, 15);           /* robes */
+  ctx.fillStyle = "#1d1d26"; ctx.fillRect(px - 8, py - 7, 16, 4);
+  ctx.fillStyle = "#c8a06a"; ctx.fillRect(px - 4, py - 5, 8, 6);              /* head */
+  ctx.fillStyle = "#0a0a0c"; ctx.fillRect(px - 2, py - 9, 4, 4);              /* topknot */
+  ctx.fillStyle = "#3d3d4d"; ctx.fillRect(px - 8, py + 1, 16, 2);             /* sash line */
+  /* sleeve daggers + slash arc */
+  ctx.fillStyle = "#dfe6ee";
+  if (d.slashAnim > 0) {
+    var dir = d.slashSide;
+    ctx.fillStyle = "rgba(220,230,255,.85)";
+    if (dir > 0) ctx.fillRect(px + 9, py - 10, 3, 20); else ctx.fillRect(px - 12, py - 10, 3, 20);
+    ctx.fillStyle = "#dfe6ee";
+  }
+  ctx.fillRect(px + (d.face > 0 ? 8 : -11), py - 2, 4, 2);
+  ctx.fillRect(px + (d.face > 0 ? -11 : 8), py + 3, 4, 2);
+  /* vignette darkness at the arena edges */
+  ctx.fillStyle = "rgba(0,0,0,.28)"; ctx.fillRect(0, 0, W, 5); ctx.fillRect(0, H - 5, W, 5); ctx.fillRect(0, 0, 5, H); ctx.fillRect(W - 5, 0, 5, H);
+}
+/* dimension input: drag to move (canvas must never scroll the page) */
+document.addEventListener("DOMContentLoaded", function () {});
+(function () {
+  function bindDim() {
+    var cv = $("dimCanvas"); if (!cv || cv._dimBound) return; cv._dimBound = true;
+    function toLocal(e) {
+      var r = cv.getBoundingClientRect(), d = S && S.dim; if (!d) return;
+      dimDrag.x = (e.clientX - r.left) / r.width * d.W;
+      dimDrag.y = (e.clientY - r.top) / r.height * d.H;
+    }
+    cv.addEventListener("pointerdown", function (e) { e.preventDefault(); dimDrag.active = true; try { cv.setPointerCapture(e.pointerId); } catch (err) {} toLocal(e); });
+    cv.addEventListener("pointermove", function (e) { if (dimDrag.active) { e.preventDefault(); toLocal(e); } });
+    cv.addEventListener("pointerup", function () { dimDrag.active = false; });
+    cv.addEventListener("pointercancel", function () { dimDrag.active = false; });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bindDim); else bindDim();
+  window.addEventListener("resize", function () { if (S && S.dim && S.dim.active) dimSizeCanvas(); });
+  document.addEventListener("keydown", function (e) {
+    if (!S || !S.dim || !S.dim.active) return;
+    var k = e.key.toLowerCase();
+    if (k === "a" || k === "arrowleft") dimKeys.left = true;
+    if (k === "d" || k === "arrowright") dimKeys.right = true;
+    if (k === "w" || k === "arrowup") dimKeys.up = true;
+    if (k === "s" || k === "arrowdown") dimKeys.down = true;
+  });
+  document.addEventListener("keyup", function (e) {
+    var k = e.key.toLowerCase();
+    if (k === "a" || k === "arrowleft") dimKeys.left = false;
+    if (k === "d" || k === "arrowright") dimKeys.right = false;
+    if (k === "w" || k === "arrowup") dimKeys.up = false;
+    if (k === "s" || k === "arrowdown") dimKeys.down = false;
+  });
+})();
 
 /* ================= WIRING ================= */
 $("muteBtn").addEventListener("click", function () {
@@ -2518,7 +2984,27 @@ window.SB_DEBUG = {
     else { S.cycleTime = 170; startBoss().then(function () { if (S.boss) { S.boss.hp = 0; bossDies(); } }); }
   },
   killPlayer: function () { S.hp = 0; updateHUD(); checkDeath(); },
-  state: function () { return S; }
+  state: function () { return S; },
+  /* LEVEL 6 debug hooks: live dimension state + test-only setters.
+     The setters touch live state only — DIM_SECONDS stays exactly 170. */
+  dimState: function () {
+    var d = S && S.dim;
+    return {
+      active: !!(d && d.active),
+      phase: S ? S.phase : null,
+      attempt: d ? d.attempt : 0,
+      timeLeft: d ? d.timeLeft : null,
+      dimSeconds: DIM_SECONDS,
+      hp: d ? d.hp : null,
+      roll: d ? d.roll : null,
+      zombies: d ? d.zombies.length : 0,
+      px: d ? d.px : null, py: d ? d.py : null
+    };
+  },
+  dimActive: function () { return !!(S && S.dim && S.dim.active); },
+  dimSetTime: function (sec) { if (S && S.dim && S.dim.active) { S.dim.timeLeft = Math.max(0, Number(sec) || 0); dimUpdateHUD(); } },
+  dimKill: function () { if (S && S.dim && S.dim.active) { S.dim.hp = 0; dimUpdateHUD(); dimDie(); } },
+  dimEnter: function () { if (S) enterDimension(1, null); }
 };
 </script>
 </body>
