@@ -207,6 +207,11 @@
     font-size: 13px; font-weight: 900; letter-spacing: .22em; color: #fff3c4; text-shadow: 0 1px 4px #000, 0 0 8px rgba(0,0,0,.85); }
   #blockBtn .shieldPulse { transform-origin: 62px 56px; animation: shieldPulse .8s ease-in-out infinite alternate; }
   @keyframes shieldPulse { from { transform: scale(0.88); } to { transform: scale(1.13); } }
+  /* bouncing gold arrow pointing at the BLOCK shield while a window is open */
+  #blockArrow { position: absolute; z-index: 46; width: 40px; height: 44px; display: none; pointer-events: none;
+    filter: drop-shadow(0 2px 4px rgba(0,0,0,.6)); animation: blockArrowBounce .45s ease-in-out infinite alternate; }
+  #blockArrow svg { display: block; width: 100%; height: 100%; }
+  @keyframes blockArrowBounce { from { transform: translateY(0); } to { transform: translateY(12px); } }
   /* ---------- full screens ---------- */
   .screen { position: absolute; inset: 0; z-index: 50; display: none; flex-direction: column; align-items: center; justify-content: center;
     background: rgba(5,5,8,.72); text-align: center; padding: 24px calc(env(safe-area-inset-right, 0px) + 18px) calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 24px) calc(env(safe-area-inset-left, 0px) + 18px); }
@@ -231,6 +236,7 @@
     #rain, #fogDrift { animation: none; }
     #blockBtn .shieldPulse { animation: none; }
     #blockBtn .shieldHalo, #blockBtn .innerSwirl, #blockBtn .innerSweep { animation: none; }
+    #blockArrow { animation: none; }
     #blockBtn .shieldHalo { opacity: .85; }
     #scratch.on { animation-duration: .3s; }
   }
@@ -414,6 +420,7 @@
     </svg>
     <span class="blockLbl">BLOCK</span>
   </button>
+  <div id="blockArrow" aria-hidden="true"><svg viewBox="0 0 40 44" aria-hidden="true"><path d="M14 3 H26 V23 H35 L20 41 L5 23 H14 Z" fill="#ffd34d" stroke="#1a1400" stroke-width="3" stroke-linejoin="round" /></svg></div>
 </div>
 
 <script>
@@ -1799,6 +1806,22 @@ function filmMotionBlur(on) {
      cancel, boss entrance, death. */
   var frost = document.getElementById("filmFrost");
   if (frost) frost.classList.toggle("on", !!on);
+  var arrow = document.getElementById("blockArrow");
+  if (arrow) {
+    if (on) {
+      var btn = document.getElementById("blockBtn");
+      if (btn) {
+        var arrowLeft = btn.offsetLeft + 124 / 2 - 20;
+        var arrowTop = btn.offsetTop - 44 - 16;
+        if (arrowTop < 2) arrowTop = 2;
+        arrow.style.left = arrowLeft + "px";
+        arrow.style.top = arrowTop + "px";
+      }
+      arrow.style.display = "block";
+    } else {
+      arrow.style.display = "none";
+    }
+  }
 }
 function blockWindowSeconds() {
   var w = 3.0 + abLvl("wideguard") * 0.25;
