@@ -3978,6 +3978,24 @@ async function bossDies() {
 }
 $("stealBtn").addEventListener("click", function () {
   $("stealScreen").style.display = "none";
+  /* DEATH TAKES EVERYTHING — CONTINUE included (Jimmy's law, confirmed
+     2026-12-26: "Make CONTINUE wipe everything too"). This button's only
+     living job is the boss-steal screen, where the run is alive and the
+     stolen powers lawfully carry on through it. But the handler used to
+     fire unconditionally, so a CONTINUE pressed after death — the death
+     screen sits over this same button in the DOM — resumed the run
+     intact: score, dungeon and stolen powers all kept. Now, if the run
+     is dead (death phase, no HP left, or the RUN OVER screen is
+     up), CONTINUE wipes exactly like NEW RUN does: fresh
+     state, base kit only, score/powers/abilities gone, only the saved
+     best score survives. A CONTINUE pressed in any other non-steal
+     phase does nothing at all — it can never resurrect a run. */
+  if (!S || S.phase === "dead" || S.hp <= 0 ||
+      $("overScreen").style.display === "flex") {
+    if (S) { ac(); newRun(true); }
+    return;
+  }
+  if (S.phase !== "steal") return;
   archWalk();
 });
 async function archWalk() {
@@ -4120,6 +4138,10 @@ async function doDeath() {
   hideChoices();
   hideSam();
   $("blockBtn").style.display = "none";
+  /* death closes every other screen: no CONTINUE (steal) or draft card
+     is left standing under the RUN OVER screen for a stray press to hit */
+  $("stealScreen").style.display = "none";
+  $("draftScreen").style.display = "none";
   filmMotionBlur(false);
   saveBest();
   await playClip(CLIPS.death, { rate: 0.6, ms: 3400 });
