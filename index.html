@@ -64,6 +64,12 @@
     45% { opacity: .9; }
     100% { opacity: 0; transform: translate(0, 0) scale(1); }
   }
+  /* blur transition between choice moves: a canvas snapshot of the ended
+     film's own frame, downscaled then upscaled (mosaic blur baked from the
+     film's pixels — NO CSS filter, which iOS drops over video). Sits above
+     the films/FX, below the HUD; pointer-events none so it can never block
+     a tap, a shield window, or a timer. */
+  #blurTrans { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 16; pointer-events: none; opacity: 0; display: none; }
   #effectFlash { transition: opacity .15s; }
   /* ---------- HUD ---------- */
   #hud { position: absolute; inset: 0; pointer-events: none; z-index: 20;
@@ -312,6 +318,22 @@
   .bigBtn { pointer-events: auto; margin-top: 18px; background: #e8a812; color: #1c1400; border: 2px solid #ffe98a; border-radius: 12px;
     font-size: 18px; font-weight: 900; letter-spacing: .08em; padding: 14px 30px; min-height: 52px; cursor: pointer; }
   .bigBtn:active { background: #c98f06; }
+  .bigBtn:disabled { opacity: .45; cursor: default; }
+  .bigBtn:disabled:active { background: #e8a812; }
+  .acqChip.benched { opacity: .55; }
+  /* keep-2 pick screen */
+  #pickScreen { overflow-y: auto; justify-content: flex-start; padding-top: calc(env(safe-area-inset-top, 0px) + 28px); }
+  #pickCards { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 14px; max-width: 560px; width: 100%; }
+  .pickCard { width: calc(50% - 10px); min-width: 140px; background: rgba(16,16,22,.92); border: 2px solid rgba(255,255,255,.55); border-radius: 14px; padding: 14px 10px; cursor: pointer; color: #f2ede4; min-height: 148px; text-align: center; font-family: inherit; position: relative; }
+  .pickCard .ic { width: 30px; height: 30px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.7); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800; margin: 0 auto 6px; background: rgba(255,255,255,.08); }
+  .pickCard .nm { font-size: 15px; font-weight: 800; line-height: 1.2; }
+  .pickCard .ds { font-size: 12px; color: #c9c2b2; margin-top: 5px; line-height: 1.35; }
+  .pickCard .dmg { font-size: 12px; color: #ffd34d; font-weight: 800; margin-top: 6px; }
+  .pickCard .from { font-size: 11px; color: #c9c2b2; font-weight: 700; margin-top: 5px; line-height: 1.35; }
+  .pickCard .tag { display: inline-block; font-size: 10px; font-weight: 800; letter-spacing: .06em; margin-top: 7px; padding: 3px 7px; border-radius: 999px; border: 1px solid rgba(255,255,255,.45); color: #cfc9bd; }
+  .pickCard.selected { background: rgba(42,32,4,.95); }
+  .pickCard .pickCheck { position: absolute; top: 8px; right: 8px; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.55); display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 900; color: #1c1400; background: transparent; }
+  .pickCard.selected .pickCheck { background: #ffd34d; border-color: #ffd34d; }
   /* draft */
   #draftCards { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 14px; max-width: 560px; }
   .draftCard { width: calc(50% - 10px); min-width: 140px; background: rgba(16,16,22,.92); border: 1.5px solid rgba(255,255,255,.55); border-radius: 14px;
@@ -433,13 +455,14 @@
       </g>
     </svg>
   </div>
+  <canvas id="blurTrans" aria-hidden="true"></canvas>
 
   <div id="hud">
     <div id="hudTL">
       <div class="hudName" id="hpText">SAMURAI 100 / 100</div>
       <div class="barOuter"><div class="barFill" id="hpFill" style="width:100%"></div></div>
       <div class="hudSub" id="dungeonText">DUNGEON 1</div>
-      <div class="hudSub gold" id="bossCountdown" style="display:none">BOSS IN 2:50</div>
+      <div class="hudSub gold" id="bossCountdown" style="display:none">BOSS IN 2:15</div>
     </div>
     <div id="hudTR">
       <div class="hudName">SCORE<span class="gold">*</span> <span id="scoreText">0</span></div>
@@ -488,6 +511,13 @@
     <button class="bigBtn" id="stealBtn" type="button">CONTINUE</button>
   </div>
 
+  <div class="screen" id="pickScreen">
+    <h2>WHICH SPECIALS DO YOU WANT TO KEEP?</h2>
+    <p>PICK 2</p>
+    <div id="pickCards"></div>
+    <button class="bigBtn" id="pickConfirmBtn" type="button">CONFIRM (2/2)</button>
+  </div>
+
   <div class="screen" id="overScreen">
     <h2>RUN OVER</h2>
     <p id="finalScore">SCORE 0</p>
@@ -506,7 +536,7 @@
     <canvas id="dimCanvas" width="240" height="426"></canvas>
     <div id="dimHud">
       <div id="dimTitle">LEVEL 6 — THE DIMENSION</div>
-      <div id="dimClock">2:50</div>
+      <div id="dimClock">2:15</div>
       <div id="dimSub">ATTEMPT <span id="dimAttempt">1</span> · SCORE <span id="dimScore">0</span> · KILLS <span id="dimKills">0</span></div>
       <div id="dimHpOuter"><div id="dimHpFill"></div></div>
       <div id="dimSub2" style="font-size:12px;font-weight:700;text-shadow:0 1px 5px #000;margin-top:3px;">SAMURAI <span id="dimHpText">100 / 100</span></div>
@@ -748,6 +778,7 @@ function freshState(best) {
     weather: { rain: false, lightning: false },
     abilities: {}, draftsGiven: 0,
     stolenOwned: {}, stolenLoaded: [],
+    pendingPick: false, pendingPickNew: [],
     fogReadyAt: 0, specialReadyAt: {},
     forceBlockNext: false,
     pushbackNext: false,
@@ -958,6 +989,7 @@ function quitToTitle() {
   $("blockBtn").style.display = "none";
   $("blockArrow").style.display = "none";
   clearShieldFx(); shieldGestureTarget = null; /* no flying shield or shards survive a quit to title */
+  hideBlurTransition(); /* no blur transition survives a quit to title */
   var ba = $("bossAura"); if (ba) ba.style.display = "none";
   var bf = $("bossFx"); if (bf) bf.innerHTML = "";
   $("bloodMoon").style.opacity = 0; $("fogDrift").style.opacity = 0;
@@ -969,6 +1001,7 @@ function quitToTitle() {
   $("pickBar").style.display = "none";
   $("draftScreen").style.display = "none";
   $("stealScreen").style.display = "none";
+  $("pickScreen").style.display = "none";
   $("overScreen").style.display = "none";
   $("completeScreen").style.display = "none";
   $("noticeScreen").style.display = "none";
@@ -2156,6 +2189,15 @@ function renderAcquired() {
   });
   owned.forEach(function (key) {
     var sp = S.stolenOwned[key];
+    if (!sp || sp.def.type !== "active") return;
+    if (S.stolenLoaded.indexOf(key) >= 0) return;
+    var bc = document.createElement("span"); bc.className = "acqChip benched";
+    bc.style.borderColor = KINDS[sp.def.kind].color;
+    bc.textContent = sp.def.name + " \u00B7 BENCHED";
+    row.appendChild(bc);
+  });
+  owned.forEach(function (key) {
+    var sp = S.stolenOwned[key];
     if (!sp || sp.def.type !== "passive") return;
     var c = document.createElement("span"); c.className = "acqChip";
     c.style.borderColor = KINDS[sp.def.kind].color;
@@ -2276,7 +2318,7 @@ function fireHesitationHit() {
 
 function showChoices() {
   if (!S || S.hp <= 0) return;
-  if (!S.boss && S.cycleTime >= 170) { startBoss(); return; }
+  if (!S.boss && S.cycleTime >= CYCLE_SECONDS) { startBoss(); return; }
   S.greyKey = null;
   S.phase = "choosing";
   S.choiceShownAt = Date.now();
@@ -2344,7 +2386,7 @@ var defenseCancel = null; /* cancel handle of THE one open shield window — EVE
 var defenseTurnBound = false; /* true while the open shield window belongs to a live turn (a defenseRoll with a turnId — boss answers): card taps stay inert until it resolves. Turn-free horde windows leave it false, so they never swallow choice taps. */
 var hordeWindowOverTurn = false; /* true while a turn-free horde shield window is open over a live turn's waiting/enemy phase: card taps stay inert until it resolves (the turn underneath is still playing out) */
 var defenseHoldDeadline = 0; /* while a turn-bound (boss) block window is open, this holds the moment that window closes; the turn's conclusion waits for the window to resolve instead of cutting it short — the player always gets the full blockWindowSeconds(), and the answer flow concludes the turn itself the moment the defense settles */
-var MODAL_PHASES = ["draft", "steal", "bossIn", "bossdead", "arch", "dead", "mystic", "teleport", "dimension", "dimdead", "dimshatter", "complete"];
+var MODAL_PHASES = ["draft", "steal", "pick", "bossIn", "bossdead", "arch", "dead", "mystic", "teleport", "dimension", "dimdead", "dimshatter", "complete"];
 function turnAlive(t) { return !!S && t != null && S.turnId === t && !S.turnConcluded; }
 function beginTurn() {
   var t = ++turnSeq;
@@ -2490,15 +2532,29 @@ function startComboCut(mv, startSec) {
   var useSrc = (blurActive && BLUR_TWINS[src]) ? BLUR_TWINS[src] : src;
   film.loop = false;
   film.playbackRate = 1;
-  if (film.getAttribute("src") !== useSrc) film.src = useSrc;
+  var changed = film.getAttribute("src") !== useSrc;
+  if (changed) film.src = useSrc;
   function seekPlay() {
-    film.removeEventListener("loadedmetadata", seekPlay);
+    film.removeEventListener("canplay", seekPlay);
     if (!comboMontageActive) return;
     try { film.currentTime = startSec; } catch (e) {}
     var p = film.play(); if (p && p.catch) p.catch(function () {});
   }
-  if (film.readyState >= 1) seekPlay();
-  else film.addEventListener("loadedmetadata", seekPlay);
+  /* THE SEEK MUST WAIT UNTIL THE NEW FILM CAN ACTUALLY PLAY AT THE
+     TARGET (sound-coverage round, rig-proven twice): seeking in the
+     same tick as the src change read the OUTGOING film's readyState and
+     the seek was dropped; seeking at loadedmetadata assigned the time
+     but a not-yet-buffered target was clamped back to 0 by the media
+     stack — either way every cut played from 0:00, which also pushed
+     every cut's film-clock swipe (offsets 1.2–2.5s) past the 1.1s cut
+     length, so the next cut's schedule replaced the token and the
+     montage's swings never sounded. When the src is unchanged the film
+     is already in hand and the seek applies immediately; when it
+     changed, the seek waits for canplay, when the target is reachable.
+     On the shipped single file (films inline) canplay follows metadata
+     at once, so the cuts start on their marks there too. */
+  if (!changed || film.readyState >= 3) seekPlay();
+  else film.addEventListener("canplay", seekPlay);
 }
 function runComboMontage(shares) {
   comboMontageActive = true;
@@ -2524,6 +2580,7 @@ function runComboMontage(shares) {
   }
   function endMontage() {
     if (swipeTok) { swipeTok.cancel(); swipeTok = null; }
+    fireMoveBlurTransition(filmLogical); /* the montage as a whole blurs into what follows — once, here at its end, never between cuts */
     comboMontageActive = false;
     moveFilmActive = false;
     S.comboLastKilled = killed;
@@ -2552,7 +2609,7 @@ function runComboMontage(shares) {
     /* the cut's swing sound rides the film clock exactly like a pressed
        move's: scheduleSwipe polls currentTime, and the seeked film
        crosses the move's horde swing offset ~300ms into the cut */
-    swipeTok = scheduleSwipe(mv, false);
+    swipeTok = scheduleSwipe(mv, false, cut.start);
     var share = shares[idx - 1] || 0;
     if (share > 0) {
       pTimeout(function () {
@@ -2716,6 +2773,7 @@ function runBossComboMontage() {
   }
   function endMontage() {
     if (swipeTok) { swipeTok.cancel(); swipeTok = null; }
+    fireMoveBlurTransition(filmLogical); /* the montage as a whole blurs into what follows — once, here at its end, never between cuts */
     bossComboMontageActive = false;
     moveFilmActive = false;
     S.bossComboLastTotal = total;
@@ -2748,7 +2806,7 @@ function runBossComboMontage() {
     /* the cut's swing sound rides the film clock exactly like a pressed
        move's: scheduleSwipe polls currentTime with the DUEL offsets,
        and the seeked film crosses its swing ~300ms into the cut */
-    swipeTok = scheduleSwipe(mv, true);
+    swipeTok = scheduleSwipe(mv, true, cut.start);
     var dmg = mv.bossDmg;
     pTimeout(function () {
       if (!bossComboMontageActive) return;
@@ -2883,7 +2941,10 @@ async function doFog(t) {
   /* angle reversal is a BAKED mirrored encode (fogR), never a CSS flip —
      iOS ignores transforms/filters on the video layer, so the mirror has
      to live in the file itself */
-  await playClip(rollAngle("fog") ? CLIPS.fogR : CLIPS.fog, { rate: 0.6, ms: 3200 });
+  var fogSrc = rollAngle("fog") ? CLIPS.fogR : CLIPS.fog;
+  armBlurSnap(fogSrc);
+  await playClip(fogSrc, { rate: 0.6, ms: 3200 });
+  fireMoveBlurTransition(fogSrc);
   moveFilmActive = false;
   S.turnPendingEffect = false;
   if (S.boss) {
@@ -2975,9 +3036,11 @@ async function doStolenActive(key, t) {
   moveFilmActive = true;
   if (!S.boss) hordeSpecialFx(key, t); /* horde only: the special's own kind effects ride its own film */
   if (ownFilm) {
+    armBlurSnap(ownFilm);
     var specPromise = playClip(ownFilm, { ms: 6000 }); /* playClip resolves on the film's own 'ended' — the turn waits for the full clip */
-    scheduleFilmSfx(film, SPEC_FILM_SFX[key], key); /* shout/swing/connect ride the film's own clock */
+    scheduleFilmSfx(film, SPEC_FILM_SFX[key], key); /* shout/swing/connect ride the film's own clock (film path + wall-clock path, deduped) */
     await specPromise;
+    fireMoveBlurTransition(ownFilm);
   }
   moveFilmActive = false;
   S.turnPendingEffect = false;
@@ -3128,11 +3191,19 @@ function spawnSliceStreak(kind, flip) {
    the synthesized connect; the kick has no blade — synth connect
    exactly as before and NO streak. Fired from doPlayerMove only; the
    MISS path never reaches here (no connect sound, no streak). */
-function bladeConnect(mv, n, flip) {
-  if (mv && (mv.id === "spin" || mv.id === "wide")) { SFX.sliceFlesh(); spawnSliceStreak("dagger", flip); }
-  else if (mv && mv.id === "slash") { SFX.sliceHeavy(); spawnSliceStreak("long", flip); }
-  else if (mv && mv.id === "flurry") { SFX.sliceHeavy(); spawnSliceStreak("fan", flip); }
-  else SFX.connect(n);
+function bladeConnect(mv, n, flip, claim) {
+  /* optional claim (horde moves only): a wall-clock timer armed in
+     doPlayerMove may already have played this strike's connect sound —
+     if so the SFX call is skipped (the slice streak still spawns exactly
+     as always) so the strike is heard exactly once; if not, this call
+     plays the sound and takes the claim. Boss calls pass no claim and
+     behave exactly as before. */
+  var playSnd = true;
+  if (claim) { if (claim.taken) playSnd = false; else claim.taken = true; }
+  if (mv && (mv.id === "spin" || mv.id === "wide")) { if (playSnd) SFX.sliceFlesh(); spawnSliceStreak("dagger", flip); }
+  else if (mv && mv.id === "slash") { if (playSnd) SFX.sliceHeavy(); spawnSliceStreak("long", flip); }
+  else if (mv && mv.id === "flurry") { if (playSnd) SFX.sliceHeavy(); spawnSliceStreak("fan", flip); }
+  else if (playSnd) SFX.connect(n);
 }
 /* ================= SWIPE SYNC (film-clock) =================
    Jimmy: "in the film please put the sword and dagger swipes." The swing
@@ -3160,36 +3231,60 @@ var SWIPE_OFFSETS = {
 var swipeSeq = 0;
 var activeSwipeToken = null;
 var lastSwipeInfo = null;
+/* the most recent WALL-CLOCK fire across both film schedulers (scheduleSwipe
+   and scheduleFilmSfx): on Jimmy's iPhone the viewer's video pipeline does
+   not feed the in-page film clock the way Chromium does, so every scheduled
+   sound also arms a pause-aware wall timer (pTimeout) and whichever path
+   reaches an offset first claims it — the other stays silent. Read by the
+   test rig via SB_DEBUG.lastWallSfx(). */
+var lastWallSfxInfo = null;
 function fireSwipeSound(mv) {
   if (mv.id === "kick") SFX.whoosh("kick");
   else if (mv.id === "flurry") SFX.swordSample();
   else SFX.slashSample();
 }
-function scheduleSwipe(mv, duel) {
+function scheduleSwipe(mv, duel, startAtSec) {
   var entry = SWIPE_OFFSETS[mv.id]; if (!entry) return null;
   var offs = duel ? entry.duel : entry.horde;
   if (offs == null) return null;
   if (!Array.isArray(offs)) offs = [offs];
+  var startMs = (Number(startAtSec) || 0) * 1000; /* combo cuts seek into the film: their wall timers account for the seek */
   var el = film;
   var token = { id: ++swipeSeq, dead: false, cancel: null };
   activeSwipeToken = token;
   var fired = [];
+  var wallTimers = [];
+  function clearWallTimers() {
+    for (var w = 0; w < wallTimers.length; w++) { if (wallTimers[w] != null) pClearTimeout(wallTimers[w]); wallTimers[w] = null; }
+  }
+  function claimFire(i, via) {
+    if (fired[i]) return;
+    if (token.dead || activeSwipeToken !== token || el !== film) return;
+    fired[i] = true;
+    lastSwipeInfo = { move: mv.id, duel: !!duel, offset: offs[i], filmTime: el.currentTime, via: via };
+    if (via === "wall") lastWallSfxInfo = { kind: "swipe", name: mv.id, tag: null, offset: offs[i], atMs: Date.now() };
+    fireSwipeSound(mv);
+    var doneAll = true;
+    for (var j = 0; j < offs.length; j++) if (!fired[j]) doneAll = false;
+    if (doneAll) { token.dead = true; clearInterval(iv); clearWallTimers(); if (activeSwipeToken === token) activeSwipeToken = null; }
+  }
   var iv = setInterval(function () {
     if (token.dead || activeSwipeToken !== token || el !== film) { clearInterval(iv); return; }
     var ms = (el.currentTime || 0) * 1000;
     for (var i = 0; i < offs.length; i++) {
       if (fired[i]) continue;
-      if (ms >= offs[i]) {
-        fired[i] = true;
-        lastSwipeInfo = { move: mv.id, duel: !!duel, offset: offs[i], filmTime: el.currentTime };
-        fireSwipeSound(mv);
-      }
+      if (ms >= offs[i]) claimFire(i, "film");
     }
-    var doneAll = true;
-    for (var j = 0; j < offs.length; j++) if (!fired[j]) doneAll = false;
-    if (doneAll) { token.dead = true; clearInterval(iv); if (activeSwipeToken === token) activeSwipeToken = null; }
   }, 30);
-  token.cancel = function () { token.dead = true; clearInterval(iv); if (activeSwipeToken === token) activeSwipeToken = null; };
+  /* WALL-CLOCK second path: one pause-aware timer per offset, armed now.
+     It shares the fired[] claim array and the same validity guards as the
+     film-clock interval above — first fire wins, the loser stays silent. */
+  for (var wi = 0; wi < offs.length; wi++) {
+    (function (i) {
+      wallTimers[i] = pTimeout(function () { wallTimers[i] = null; claimFire(i, "wall"); }, Math.max(0, offs[i] - startMs));
+    })(wi);
+  }
+  token.cancel = function () { token.dead = true; clearInterval(iv); clearWallTimers(); if (activeSwipeToken === token) activeSwipeToken = null; };
   return token;
 }
 /* ================= FILM-SYNCED SFX (generic film clock) =================
@@ -3220,24 +3315,144 @@ function scheduleFilmSfx(el, events, tag) {
   var srcAtStart = el.getAttribute("src");
   var fired = [];
   var token = { dead: false, cancel: null };
+  var wallTimers = [];
+  function clearWallTimers() {
+    for (var w = 0; w < wallTimers.length; w++) { if (wallTimers[w] != null) pClearTimeout(wallTimers[w]); wallTimers[w] = null; }
+  }
+  function claimFire(i, via) {
+    if (fired[i]) return;
+    if (token.dead) return;
+    if (el.getAttribute("src") !== srcAtStart) return; /* a swapped film can never inherit a dead film's sounds */
+    fired[i] = true;
+    lastFilmSfx = { tag: tag, snd: events[i].snd, at: events[i].at, filmTime: el.currentTime, via: via };
+    if (via === "wall") lastWallSfxInfo = { kind: "film", name: events[i].snd, tag: tag, offset: events[i].at, atMs: Date.now() };
+    fireFilmSnd(events[i].snd);
+    var doneAll = true;
+    for (var j = 0; j < events.length; j++) if (!fired[j]) doneAll = false;
+    if (doneAll) { token.dead = true; clearInterval(iv); clearWallTimers(); }
+  }
   var iv = setInterval(function () {
     if (token.dead) { clearInterval(iv); return; }
-    if (el.getAttribute("src") !== srcAtStart) { token.dead = true; clearInterval(iv); return; }
+    if (el.getAttribute("src") !== srcAtStart) { token.dead = true; clearInterval(iv); clearWallTimers(); return; }
     var ms = (el.currentTime || 0) * 1000;
     for (var i = 0; i < events.length; i++) {
       if (fired[i]) continue;
-      if (ms >= events[i].at) {
-        fired[i] = true;
-        lastFilmSfx = { tag: tag, snd: events[i].snd, at: events[i].at, filmTime: el.currentTime };
-        fireFilmSnd(events[i].snd);
-      }
+      if (ms >= events[i].at) claimFire(i, "film");
     }
-    var doneAll = true;
-    for (var j = 0; j < events.length; j++) if (!fired[j]) doneAll = false;
-    if (doneAll || el.ended) { token.dead = true; clearInterval(iv); }
+    if (el.ended) { token.dead = true; clearInterval(iv); clearWallTimers(); }
   }, 30);
-  token.cancel = function () { token.dead = true; clearInterval(iv); };
+  /* WALL-CLOCK second path (same dual-path law as scheduleSwipe): one
+     pause-aware timer per event, sharing the fired[] claim array and the
+     src guard — first fire wins, the loser stays silent. On Jimmy's phone
+     this path carries the sounds the film clock never delivers. */
+  for (var wi = 0; wi < events.length; wi++) {
+    (function (i) {
+      wallTimers[i] = pTimeout(function () { wallTimers[i] = null; claimFire(i, "wall"); }, Math.max(0, events[i].at));
+    })(wi);
+  }
+  token.cancel = function () { token.dead = true; clearInterval(iv); clearWallTimers(); };
   return token;
+}
+/* ================= BLUR TRANSITION (between choice moves) =================
+   Jimmy: "every time a choice move is finish transition to a blur effect
+   into the next move." When a choice move's film ends, its last frame
+   blurs and melts into what follows over ~0.4s. iOS LAW: no CSS filters
+   or backdrop-filters over video (they silently fail in his viewer), so
+   the blur is BAKED from the film's own pixels: the current frame is
+   drawn cover-cropped into a ~1/10-scale offscreen canvas, then drawn
+   back upscaled with smoothing on — a downscale-then-upscale mosaic
+   blur. No ctx.filter anywhere. The overlay (#blurTrans, z-index 16,
+   pointer-events none) is fire-and-forget: nothing awaits it and it
+   never delays the next choice, the shield, or any timer. If the live
+   frame cannot be captured, a mid-film SNAPSHOT armed at film start
+   (armBlurSnap, ~1.5s in) stands in; if neither exists, nothing shows. */
+var blurTransInfo = { fires: 0, route: "none", active: false };
+var blurSnapSlot = { src: null, canvas: null };
+var blurFadeGen = 0;
+var blurFadeRaf = 0;
+function blurStageSize() {
+  var st = $("stage");
+  return { w: (st && st.clientWidth) || window.innerWidth || 1, h: (st && st.clientHeight) || window.innerHeight || 1 };
+}
+function makeBlurSmallCanvas() {
+  var sz = blurStageSize();
+  var c = document.createElement("canvas");
+  c.width = Math.max(2, Math.round(sz.w / 10));
+  c.height = Math.max(2, Math.round(sz.h / 10));
+  return c;
+}
+/* draw the #film element's current frame into `small`, cropped exactly
+   as object-fit: cover crops it to the stage's aspect */
+function captureCoverFrame(small) {
+  try {
+    if (!film || film.readyState < 2 || !film.videoWidth) return false;
+    var vw = film.videoWidth, vh = film.videoHeight;
+    var tw = small.width, th = small.height;
+    var va = vw / vh, ta = tw / th;
+    var sw, sh, sx, sy;
+    if (va > ta) { sh = vh; sw = vh * ta; sx = (vw - sw) / 2; sy = 0; }
+    else { sw = vw; sh = vw / ta; sx = 0; sy = (vh - sh) / 2; }
+    small.getContext("2d").drawImage(film, sx, sy, sw, sh, 0, 0, tw, th);
+    return true;
+  } catch (e) { return false; }
+}
+function armBlurSnap(src) {
+  if (!src) return;
+  pTimeout(function () {
+    if (filmLogical !== src) return;
+    if (!film || film.readyState < 2 || !film.videoWidth) return;
+    var small = makeBlurSmallCanvas();
+    if (captureCoverFrame(small)) blurSnapSlot = { src: src, canvas: small };
+  }, 1500);
+}
+function fireMoveBlurTransition(expectedSrc) {
+  blurTransInfo.fires++;
+  var cv = $("blurTrans");
+  if (!cv) { blurTransInfo.route = "none"; blurTransInfo.active = false; return; }
+  var small = null, route = "none";
+  if (expectedSrc && filmLogical === expectedSrc && film && film.readyState >= 2 && film.videoWidth > 0) {
+    var liveSmall = makeBlurSmallCanvas();
+    if (captureCoverFrame(liveSmall)) { small = liveSmall; route = "live"; }
+  }
+  if (!small && expectedSrc && blurSnapSlot.src === expectedSrc && blurSnapSlot.canvas) { small = blurSnapSlot.canvas; route = "snapshot"; }
+  blurTransInfo.route = route;
+  if (!small) { blurTransInfo.active = false; return; }
+  var sz = blurStageSize();
+  try {
+    cv.width = sz.w; cv.height = sz.h;
+    var cx = cv.getContext("2d");
+    cx.imageSmoothingEnabled = true;
+    cx.clearRect(0, 0, sz.w, sz.h);
+    cx.drawImage(small, 0, 0, sz.w, sz.h);
+  } catch (e) { blurTransInfo.route = "none"; blurTransInfo.active = false; return; }
+  blurFadeGen++;
+  var gen = blurFadeGen;
+  if (blurFadeRaf) { cancelAnimationFrame(blurFadeRaf); blurFadeRaf = 0; }
+  cv.style.display = "block";
+  cv.style.opacity = "1";
+  blurTransInfo.active = true;
+  var elapsed = 0, lastTs = 0;
+  function step(ts) {
+    if (gen !== blurFadeGen) return;
+    if (!lastTs) lastTs = ts;
+    var dt = ts - lastTs; lastTs = ts;
+    if (!(S && S.paused)) elapsed += dt; /* the fade clock holds while paused, like every other game system */
+    var k = elapsed / 400;
+    if (k >= 1) {
+      cv.style.opacity = "0"; cv.style.display = "none";
+      blurTransInfo.active = false; blurFadeRaf = 0; return;
+    }
+    cv.style.opacity = String(1 - k);
+    blurFadeRaf = requestAnimationFrame(step);
+  }
+  blurFadeRaf = requestAnimationFrame(step);
+}
+function hideBlurTransition() {
+  blurFadeGen++;
+  if (blurFadeRaf) { cancelAnimationFrame(blurFadeRaf); blurFadeRaf = 0; }
+  var cv = $("blurTrans");
+  if (cv) { cv.style.opacity = "0"; cv.style.display = "none"; }
+  blurTransInfo.active = false;
 }
 async function doPlayerMove(mv, isSecond, t, missed) {
   hideSam(); /* his move film takes the full stage */
@@ -3248,6 +3463,35 @@ async function doPlayerMove(mv, isSecond, t, missed) {
   SFX.shoutSample(); /* the samurai's attack shout, layered with the weapon sound */
   var flip = rollAngle(mv.id);
   var swipeTok = scheduleSwipe(mv, !!S.boss);
+  /* HORDE CONNECT, wall-clock path (horde fights only, never the MISS
+     path, never boss fights — the boss's block/decoy is rolled at
+     resolution, so a wall-timed connect would lie on blocked hits):
+     the post-film bladeConnect below fires only after the film ends,
+     which on Jimmy's phone can leave the strike silent; this pause-aware
+     timer plays ONLY the connect sound at the move's horde swipe offset
+     + 200ms (the landing lag measured on the special films). A shared
+     per-move claim dedupes the two paths — whichever fires first makes
+     the sound, the strike is heard exactly once, and the slice streak
+     still spawns from bladeConnect exactly as always. */
+  var connectClaim = null;
+  if (!S.boss && !missed) {
+    connectClaim = { taken: false };
+    var cEntry = SWIPE_OFFSETS[mv.id];
+    var cOff = cEntry ? cEntry.horde : null;
+    if (Array.isArray(cOff)) cOff = cOff[0];
+    if (cOff != null) {
+      (function (claim, mvRef) {
+        pTimeout(function () {
+          if (!turnAlive(t)) return;
+          if (claim.taken) return;
+          claim.taken = true;
+          if (mvRef.id === "spin" || mvRef.id === "wide") SFX.sliceFlesh();
+          else if (mvRef.id === "slash") SFX.sliceHeavy();
+          else SFX.connect(1);
+        }, cOff + 200);
+      })(connectClaim, mv);
+    }
+  }
   /* horde turns: the film yields at ~1.15s (horde strikes run on their own
      random-gap rhythm, not inside the turn). Boss fights keep their
      full-length film. */
@@ -3257,7 +3501,10 @@ async function doPlayerMove(mv, isSecond, t, missed) {
      MISS paths alike). A "reversed" roll plays the move's BAKED mirrored
      encode (clipR / bossClipR) — no CSS flip anywhere: iOS bypasses
      transforms on the video layer, so the mirror lives in the file. */
-  await playClip(S.boss ? (flip ? mv.bossClipR : mv.bossClip) : (flip ? mv.clipR : mv.clip), { ms: S.boss ? 2400 : 1150 });
+  var moveSrc = S.boss ? (flip ? mv.bossClipR : mv.bossClip) : (flip ? mv.clipR : mv.clip);
+  armBlurSnap(moveSrc);
+  await playClip(moveSrc, { ms: S.boss ? 2400 : 1150 });
+  fireMoveBlurTransition(moveSrc); /* the ended film blurs into what follows — before any resolution branch swaps the film */
   moveFilmActive = false;
   if (swipeTok) swipeTok.cancel(); /* the film ended or was replaced: no late swipe over another film */
   if (!turnAlive(t)) return;
@@ -3299,7 +3546,7 @@ async function doPlayerMove(mv, isSecond, t, missed) {
     if (mv.id === "spin" || mv.id === "wide") kills += abLvl("twin");
     if (mv.id === "kick") kills += abLvl("kickc");
     killZombies(kills);
-    bladeConnect(mv, kills, flip);
+    bladeConnect(mv, kills, flip, connectClaim);
     if (mv.push) S.pushbackNext = true;
     S.crumbleAlt = !S.crumbleAlt;
     centerMsg(kills + " KILLED", 900);
@@ -3827,7 +4074,7 @@ function currentAttackers() {
 async function hordeAnswer(t) {
   if (S.hp <= 0) return;
   if (t != null && !turnAlive(t)) return;
-  if (S.cycleTime >= 170 && !S.boss) { startBoss(); return; }
+  if (S.cycleTime >= CYCLE_SECONDS && !S.boss) { startBoss(); return; }
   /* the horde no longer strikes inside the turn flow: zombie attacks run on
      their own random-gap rhythm (the scheduler below), independent of the
      player's turns. The turn flow only ticks the round-based effects and
@@ -3836,7 +4083,7 @@ async function hordeAnswer(t) {
   S.phase = "enemy";
   tickDots();
   if (checkDeath()) return;
-  if (S.cycleTime >= 170 && !S.boss) { startBoss(); return; }
+  if (S.cycleTime >= CYCLE_SECONDS && !S.boss) { startBoss(); return; }
   showChoicesWithDelay(t);
 }
 
@@ -3988,7 +4235,7 @@ function rollKind() {
 async function startBoss() {
   if (S.boss || S.hp <= 0) return;
   /* ONLY ONE SHIELD, EVER: a horde-rhythm shield window can still be open at
-     the moment the entrance fires (the cycle clock crosses 170s during the
+     the moment the entrance fires (the cycle clock crosses 135s during the
      defense phase). Close that window FIRST — its timers cleared, the button
      hidden, its defense roll resolved as interrupted/pre-empted (no hit
      lands, no block credit) — and only then does the entrance play, so the
@@ -4128,22 +4375,106 @@ async function bossDies() {
   }
   /* steal every technique */
   var gained = [];
+  var ownedBeforeSteal = {};
+  Object.keys(S.stolenOwned).forEach(function (k) { ownedBeforeSteal[k] = true; });
+  var newActivesThisSteal = [];
   b.techs.forEach(function (t) {
     var conv = CONVERT[t]; if (!conv) return;
     var existing = S.stolenOwned[conv.name];
+    var isNewDistinct = !ownedBeforeSteal[conv.name];
     if (!existing || b.number > existing.stolenFromBoss) {
       S.stolenOwned[conv.name] = { def: conv, stolenFromBoss: b.number, tech: t };
     }
     if (S.specialReadyAt[conv.name] == null) S.specialReadyAt[conv.name] = Date.now() + specialCountdownMs(conv.name);
     if (S.stolenLoaded.indexOf(conv.name) < 0 && S.stolenLoaded.length < 2) S.stolenLoaded.push(conv.name);
+    if (conv.type === "active" && isNewDistinct && newActivesThisSteal.indexOf(conv.name) < 0) newActivesThisSteal.push(conv.name);
     gained.push(conv.name + " \u2014 " + conv.note);
   });
+  if (newActivesThisSteal.length) {
+    var ownedActiveCount = Object.keys(S.stolenOwned).filter(function (k) { var o = S.stolenOwned[k]; return o && o.def && o.def.type === "active"; }).length;
+    if (ownedActiveCount > 2) { S.pendingPick = true; S.pendingPickNew = newActivesThisSteal.slice(); }
+  }
   updateHUD();
   S.phase = "steal";
   $("stealList").innerHTML = gained.map(function (g) { return "<div>" + g + "</div>"; }).join("");
   $("stealScreen").style.display = "flex";
   SFX.chime();
 }
+var pickCandidates = [];
+var pickSelection = [];
+function buildPickCandidates() {
+  var out = [];
+  function addName(n) { if (n && out.indexOf(n) < 0) { var o = S.stolenOwned[n]; if (o && o.def && o.def.type === "active") out.push(n); } }
+  (S.stolenLoaded || []).forEach(addName);
+  (S.pendingPickNew || []).forEach(addName);
+  Object.keys(S.stolenOwned || {}).forEach(addName);
+  return out;
+}
+function updatePickConfirmBtn() {
+  var btn = $("pickConfirmBtn"); if (!btn) return;
+  btn.textContent = "CONFIRM (" + pickSelection.length + "/2)";
+  btn.disabled = pickSelection.length !== 2;
+}
+function renderPickCards() {
+  var wrap = $("pickCards"); if (!wrap) return;
+  wrap.innerHTML = "";
+  pickCandidates.forEach(function (name) {
+    var sp = S.stolenOwned[name]; if (!sp) return;
+    var def = sp.def;
+    var kind = KINDS[def.kind] || { color: "#ffffff", rgb: "255,255,255" };
+    var selected = pickSelection.indexOf(name) >= 0;
+    var isLoaded = S.stolenLoaded.indexOf(name) >= 0;
+    var icon = def.name.split(" ").map(function (w) { return w[0]; }).join("").slice(0, 2).toUpperCase();
+    var dmgHtml = "";
+    if (def.dmg) {
+      var scaled = Math.round(def.dmg * bossDamageMult(sp));
+      var dmgLabel = (def.name === "Venom Edge") ? ("DAMAGE " + scaled + "/S") : ("DAMAGE " + scaled);
+      dmgHtml = '<div class="dmg">' + dmgLabel + '</div>';
+    }
+    var fromText = "STOLEN FROM BOSS " + (sp.stolenFromBoss || 1);
+    if ((sp.stolenFromBoss || 1) > 1) fromText += " \u00B7 +25% \u00D7" + ((sp.stolenFromBoss || 1) - 1);
+    var d = document.createElement("button"); d.type = "button";
+    d.className = "pickCard" + (selected ? " selected" : "");
+    if (selected) { d.style.borderColor = "#ffd34d"; d.style.boxShadow = "0 0 18px rgba(255,190,40,.65), 0 0 0 1px #ffd34d"; }
+    else { d.style.borderColor = kind.color; d.style.boxShadow = "0 0 10px rgba(" + kind.rgb + ",.45)"; }
+    d.innerHTML = '<div class="pickCheck">' + (selected ? "\u2713" : "") + '</div>' +
+      '<div class="ic" style="border-color:' + kind.color + '">' + icon + '</div>' +
+      '<div class="nm">' + def.name + '</div>' +
+      '<div class="ds">' + def.note + '</div>' +
+      dmgHtml +
+      '<div class="from">' + fromText + '</div>' +
+      '<div><span class="tag">' + (isLoaded ? "LOADED" : "BENCHED") + '</span></div>';
+    (function (nm) {
+      d.addEventListener("click", function () {
+        var i = pickSelection.indexOf(nm);
+        if (i >= 0) pickSelection.splice(i, 1); else pickSelection.push(nm);
+        renderPickCards();
+      });
+    })(name);
+    wrap.appendChild(d);
+  });
+  updatePickConfirmBtn();
+}
+function openPickScreen() {
+  pickCandidates = buildPickCandidates();
+  pickSelection = (S.stolenLoaded || []).filter(function (n) { return pickCandidates.indexOf(n) >= 0; }).slice(0, 2);
+  S.phase = "pick";
+  renderPickCards();
+  $("pickScreen").style.display = "flex";
+}
+$("pickConfirmBtn").addEventListener("click", function () {
+  if (!S || S.phase !== "pick") return;
+  if (S.hp <= 0) return;
+  if (pickSelection.length !== 2) return;
+  var survivors = (S.stolenLoaded || []).filter(function (n) { return pickSelection.indexOf(n) >= 0; });
+  var appended = pickCandidates.filter(function (n) { return pickSelection.indexOf(n) >= 0 && survivors.indexOf(n) < 0; });
+  S.stolenLoaded = survivors.concat(appended);
+  S.pendingPick = false;
+  S.pendingPickNew = [];
+  pickCandidates = []; pickSelection = [];
+  $("pickScreen").style.display = "none";
+  archWalk();
+});
 $("stealBtn").addEventListener("click", function () {
   $("stealScreen").style.display = "none";
   /* DEATH TAKES EVERYTHING — CONTINUE included (Jimmy's law, confirmed
@@ -4164,6 +4495,7 @@ $("stealBtn").addEventListener("click", function () {
     return;
   }
   if (S.phase !== "steal") return;
+  if (S.pendingPick) { openPickScreen(); return; }
   archWalk();
 });
 async function archWalk() {
@@ -4185,6 +4517,9 @@ async function archWalk() {
 }
 
 /* ================= CYCLE / RUN ================= */
+/* every level run lasts 2:15 — the boss arrives when the cycle clock
+   reaches CYCLE_SECONDS, and the HUD countdown reads off the same clock */
+var CYCLE_SECONDS = 135;
 function startCycle() {
   S.cycleTime = 0;
   hordeAtkBusy = false;
@@ -4218,7 +4553,7 @@ function rollWeather() {
    with the cards up. */
 function hideTutArrow() { var a = $("tutArrow"); if (a) a.style.display = "none"; }
 function tutModalOpen() {
-  var ids = ["draftScreen", "stealScreen", "overScreen", "completeScreen"];
+  var ids = ["draftScreen", "stealScreen", "pickScreen", "overScreen", "completeScreen"];
   for (var i = 0; i < ids.length; i++) { var el = $(ids[i]); if (el && el.style.display === "flex") return true; }
   var dl = $("dimLayer"); if (dl && dl.style.display === "block") return true;
   var dd = $("dimDraft"); if (dd && dd.style.display === "flex") return true;
@@ -4232,7 +4567,7 @@ function updateTutArrow() {
   /* an interruption inside the window — draft, steal, boss, dimension,
      death, run complete, or leaving Dungeon 1 — kills it for the run */
   if (S.boss || S.dungeon !== 1 || tutModalOpen() ||
-      ["draft", "steal", "bossIn", "bossdead", "arch", "mystic", "teleport", "dimension", "dimdead", "dimshatter", "dead", "complete"].indexOf(S.phase) >= 0) {
+      ["draft", "steal", "pick", "bossIn", "bossdead", "arch", "mystic", "teleport", "dimension", "dimdead", "dimshatter", "dead", "complete"].indexOf(S.phase) >= 0) {
     S.tutOff = true; a.style.display = "none"; return;
   }
   var cards = $("cardStack");
@@ -4260,6 +4595,7 @@ function newRun(fromDeath) {
   hideTutArrow();
   blurActive = false; /* a fresh run never inherits an open window's blur state — the next setFilm/setSam deal originals */
   clearShieldFx(); shieldGestureTarget = null; /* a fresh run never inherits a flying shield or shards */
+  hideBlurTransition(); /* a fresh run never inherits a blur transition */
   /* the dimension strikes EXACTLY ONCE per run, at a slot rolled here:
      1–4 = at the arch transition after Dungeon 1/2/3/4 (entering Dungeon
      2/3/4/5); 5 = at the very end, after Boss 5. A realm is 6 levels:
@@ -4271,6 +4607,9 @@ function newRun(fromDeath) {
   $("titleScreen").style.display = "none";
   $("overScreen").style.display = "none";
   $("completeScreen").style.display = "none";
+  $("stealScreen").style.display = "none";
+  $("pickScreen").style.display = "none";
+  $("draftScreen").style.display = "none";
   $("noticeText").textContent = died ? "ALL ROGUE ABILITIES ARE GONE \u2014 NEW RUN, BASE KIT ONLY" : "SURVIVE THE HORDE";
   $("noticeScreen").style.display = "flex";
   hideSam();
@@ -4309,8 +4648,10 @@ async function doDeath() {
   /* death closes every other screen: no CONTINUE (steal) or draft card
      is left standing under the RUN OVER screen for a stray press to hit */
   $("stealScreen").style.display = "none";
+  $("pickScreen").style.display = "none";
   $("draftScreen").style.display = "none";
   filmMotionBlur(false);
+  hideBlurTransition();
   saveBest();
   SFX.sting(); /* the death film no longer plays out in silence: the same sting that marks the boss's entrance and death marks his */
   await playClip(CLIPS.death, { rate: 0.6, ms: 3400 });
@@ -4321,7 +4662,7 @@ async function doDeath() {
 }
 
 /* countdown to the boss: driven by the same cycle clock that fires the boss
-   entrance at 170s — shown through the horde stretch, hidden in the boss fight */
+   entrance at 135s — shown through the horde stretch, hidden in the boss fight */
 function fmtClock(sec) {
   sec = Math.max(0, Math.ceil(sec));
   var m = Math.floor(sec / 60), s = sec % 60;
@@ -4332,7 +4673,7 @@ function updateBossCountdown() {
   if (!el || !S) return;
   var show = !S.boss && ["choosing", "film", "enemy", "defense", "waiting", "draft"].indexOf(S.phase) >= 0;
   el.style.display = show ? "block" : "none";
-  if (show) el.textContent = "BOSS IN " + fmtClock(170 - S.cycleTime);
+  if (show) el.textContent = "BOSS IN " + fmtClock(CYCLE_SECONDS - S.cycleTime);
 }
 
 /* cycle clock: only ticks during horde play */
@@ -4345,12 +4686,12 @@ setInterval(function () {
   if (["choosing", "film", "enemy", "defense", "waiting"].indexOf(S.phase) >= 0) {
     S.cycleTime += 0.25;
     /* boss trigger lives here too, not only in the turn flow: if the clock
-       crosses 170s while the player sits at the choice cards (phase
+       crosses 135s while the player sits at the choice cards (phase
        "choosing" waits indefinitely), the boss entrance begins on this tick
        instead of waiting for another turn. startBoss guards on S.boss/hp
        and sets phase "bossIn" + S.boss synchronously, so the turn flow's
        own checks cannot double-fire it. */
-    if (S.cycleTime >= 170 && !S.boss && S.phase !== "film") { startBoss(); } /* startBoss closes any open shield window, then hides the choice row itself as the entrance (a modal) begins. While a player's move film is playing the entrance WAITS: the turn flow (hordeAnswer / showChoices) fires it the moment the move completes, so the entrance film never plays over a move film */
+    if (S.cycleTime >= CYCLE_SECONDS && !S.boss && S.phase !== "film") { startBoss(); } /* startBoss closes any open shield window, then hides the choice row itself as the entrance (a modal) begins. While a player's move film is playing the entrance WAITS: the turn flow (hordeAnswer / showChoices) fires it the moment the move completes, so the entrance film never plays over a move film */
   }
 }, 250);
 /* ================= HP REGENERATION =================
@@ -4403,10 +4744,10 @@ setInterval(function () {
    pixelated. The Mystic Shadow is scenery only: a silhouette at the top
    edge of the arena — he never attacks, never moves at the player, and
    has no HP / hit handling of any kind.
-   CONSTANTS THAT NEVER ROLL: DIM_SECONDS (exactly 170), the 0.45s
+   CONSTANTS THAT NEVER ROLL: DIM_SECONDS (exactly 135), the 0.45s
    auto-slash, 66px slash reach, 1 slash damage, 6 HP contact damage,
    0.9s per-zombie contact cooldown, ~170 CSS px/s top drag speed. */
-var DIM_SECONDS = 170;
+var DIM_SECONDS = 135;
 var DIM_SLASH_MS = 450;
 var DIM_SLASH_REACH = 66;      /* in CSS/stage px, converted to canvas units */
 var DIM_SLASH_DMG = 1;
@@ -4455,16 +4796,16 @@ function dimAbLvl(id) { var d = S && S.dim; return (d && d.abilities && d.abilit
 /* effective slash reach in canvas px: base reach x Long Blades */
 function dimSlashReach(d) { return DIM_SLASH_REACH * d.scale * (1 + 0.25 * dimAbLvl("longblade")); }
 function dimEscalation(timeLeft) {
-  /* steps at 2:00 / 1:00 / 0:30 REMAINING — Vampire-Survivors density:
-     spawn multipliers 0.95 early, 1.55 under 2:00, 2.6 under 1:00 and
-     4.1 in the final 30s, times the temperament multiplier (BALANCED
-     STREAM feeds roughly 2.9 zombies/s early, ~4.7/s under 2:00,
-     ~7.8/s under 1:00 and ~12/s in the final 30s; SWARM hotter, BRUTE
+  /* steps at 1:39 / 0:50 / 0:24 REMAINING — Vampire-Survivors density:
+     spawn multipliers 0.95 early, 1.55 under 1:39, 2.6 under 0:50 and
+     4.1 in the final 24s, times the temperament multiplier (BALANCED
+     STREAM feeds roughly 2.9 zombies/s early, ~4.7/s under 1:39,
+     ~7.8/s under 0:50 and ~12/s in the final 24s; SWARM hotter, BRUTE
      cooler); speed steps stay 1.0 / 1.15 / 1.3 / 1.5 and concurrent
      sprites cap at 120. */
-  if (timeLeft <= 30) return { spawn: 4.1, speed: 1.5 };
-  if (timeLeft <= 60) return { spawn: 2.6, speed: 1.3 };
-  if (timeLeft <= 120) return { spawn: 1.55, speed: 1.15 };
+  if (timeLeft <= 24) return { spawn: 4.1, speed: 1.5 };
+  if (timeLeft <= 50) return { spawn: 2.6, speed: 1.3 };
+  if (timeLeft <= 99) return { spawn: 1.55, speed: 1.15 };
   return { spawn: 0.95, speed: 1.0 };
 }
 function dimRoll(prev) {
@@ -4577,6 +4918,7 @@ function enterDimension(attempt, prevRoll) {
   var abHeal = abLvl("archbless") * 15;
   if (abHeal > 0) S.dim.hp = Math.min(S.dim.maxHp, S.dim.hp + abHeal);
   S.phase = "dimension";
+  hideBlurTransition(); /* the dimension takes the stage: no blur transition rides in */
   $("dimLayer").style.display = "block";
   dimSizeCanvas();
   var d = S.dim;
@@ -4643,7 +4985,7 @@ function dimUpdateHUD() {
   var t = Math.max(0, Math.ceil(d.timeLeft));
   var m = Math.floor(t / 60), s = t % 60;
   $("dimClock").textContent = m + ":" + (s < 10 ? "0" : "") + s;
-  $("dimClock").style.color = d.timeLeft <= 30 ? "#ff7a7a" : "#fff";
+  $("dimClock").style.color = d.timeLeft <= 24 ? "#ff7a7a" : "#fff";
   $("dimAttempt").textContent = d.attempt;
   $("dimScore").textContent = S.score;
   var dk = $("dimKills"); if (dk) dk.textContent = S.kills;
@@ -5472,11 +5814,13 @@ window.SB_DEBUG = {
   mysticVoice: function () { return { decoded: !!MYSTIC_VOICE_BUFFER, duration: MYSTIC_VOICE_BUFFER ? MYSTIC_VOICE_BUFFER.duration : 0, plays: SFXC.mysticVoice }; },
   shieldFx: function () { return { flying: shieldFxFlying(), shards: shieldFxShardCount(), lastActivate: shieldFxState.lastActivate, lastVx: shieldFxState.lastVx, lastVy: shieldFxState.lastVy, shatters: SFXC.shatter }; },
   swipeOffsets: function () { return JSON.parse(JSON.stringify(SWIPE_OFFSETS)); },
-  lastSwipe: function () { return lastSwipeInfo ? { move: lastSwipeInfo.move, duel: lastSwipeInfo.duel, offset: lastSwipeInfo.offset, filmTime: lastSwipeInfo.filmTime } : null; },
-  lastFilmSfx: function () { return lastFilmSfx ? { tag: lastFilmSfx.tag, snd: lastFilmSfx.snd, at: lastFilmSfx.at, filmTime: lastFilmSfx.filmTime } : null; },
+  lastSwipe: function () { return lastSwipeInfo ? { move: lastSwipeInfo.move, duel: lastSwipeInfo.duel, offset: lastSwipeInfo.offset, filmTime: lastSwipeInfo.filmTime, via: lastSwipeInfo.via } : null; },
+  lastFilmSfx: function () { return lastFilmSfx ? { tag: lastFilmSfx.tag, snd: lastFilmSfx.snd, at: lastFilmSfx.at, filmTime: lastFilmSfx.filmTime, via: lastFilmSfx.via } : null; },
+  lastWallSfx: function () { return lastWallSfxInfo ? { kind: lastWallSfxInfo.kind, name: lastWallSfxInfo.name, tag: lastWallSfxInfo.tag, offset: lastWallSfxInfo.offset, atMs: lastWallSfxInfo.atMs } : null; },
+  blurTrans: function () { return { fires: blurTransInfo.fires, route: blurTransInfo.route, active: blurTransInfo.active }; },
   spit: function () { return { plays: SFXC.spit }; },
   hum: function () { return { running: !!hum, gain: hum ? hum.master.gain.value : 0, freqs: [55, 55.5] }; },
-  forceBoss: function () { if (!S.boss) { S.cycleTime = 170; startBoss(); } },
+  forceBoss: function () { if (!S.boss) { S.cycleTime = CYCLE_SECONDS; startBoss(); } },
   combo: function () { return { bank: S ? (S.comboBank || 0) : 0, ready: !!S && (S.comboBank || 0) >= 4, pressable: comboPressable(), montage: comboMontageActive, shown: comboContextLive(), fires: S ? (S.comboFires || 0) : 0, lastRoll: S ? (S.comboLastRoll || 0) : 0, lastKilled: S ? (S.comboLastKilled || 0) : 0, bossUp: bossComboUp, bossPressable: bossComboPressable(), bossMontage: bossComboMontageActive, bossShown: bossComboContextLive(), bossFires: S ? (S.bossComboFires || 0) : 0, bossLastTotal: S ? (S.bossComboLastTotal || 0) : 0 }; },
   comboCharge: function (n) { if (S) chargeCombo(Math.max(0, Math.round(Number(n) || 0))); },
   comboFire: function () { fireCombo(); },
@@ -5485,7 +5829,7 @@ window.SB_DEBUG = {
   forceBlock: function () { S.forceBlockNext = true; },
   killBoss: function () {
     if (S.boss) { S.boss.hp = 0; bossDies(); }
-    else { S.cycleTime = 170; startBoss().then(function () { if (S.boss) { S.boss.hp = 0; bossDies(); } }); }
+    else { S.cycleTime = CYCLE_SECONDS; startBoss().then(function () { if (S.boss) { S.boss.hp = 0; bossDies(); } }); }
   },
   killPlayer: function () { S.hp = 0; updateHUD(); checkDeath(); },
   state: function () { return S; },
@@ -5493,7 +5837,7 @@ window.SB_DEBUG = {
   pauseGame: function () { pauseGame(); },
   resumeGame: function () { resumeGame(); },
   /* LEVEL 6 debug hooks: live dimension state + test-only setters.
-     The setters touch live state only — DIM_SECONDS stays exactly 170. */
+     The setters touch live state only — DIM_SECONDS stays exactly 135. */
   dimState: function () {
     var d = S && S.dim;
     return {
