@@ -269,17 +269,20 @@
   .card .nm { font-size: clamp(9px, 2.5vw, 12px); font-weight: 800; line-height: 1.15; letter-spacing: .02em; }
   .card .sb { font-size: clamp(8px, 2.1vw, 10px); color: #c9c2b2; line-height: 1.2; margin-top: 2px; }
   .card.grey { opacity: .45; filter: grayscale(.7); }
-  /* LIVE-CHOICE BLINK (Jimmy): main-row choice cards blink while the set
-     is pickable and sit still at every other time. Hard on/off pulse at
-     ~3 blinks/sec (steps, no fade): gold border + gold glow + brighter
-     gold-tinted background in the ON half, the card's normal border /
-     background in the OFF half. Driven solely by syncBlinkPick() adding
-     / removing this class — see choiceSetLive() in the script. */
-  .card.blinkPick { animation: blinkPickPulse .333s steps(1, end) infinite; }
-  @keyframes blinkPickPulse {
-    0%, 49% { border-color: #ffd34d; box-shadow: 0 0 16px rgba(255,211,77,.95), 0 0 6px rgba(255,211,77,.75); background: rgba(74,56,10,.9); }
-    50%, 100% { border-color: rgba(255,255,255,.5); box-shadow: none; background: rgba(12,12,16,.78); }
-  }
+  /* YOUR MOVE ARROWS (Jimmy): two gold arrows flank the centered YOUR
+     MOVE label — left one points right, right one points left, both
+     toward the words — and blink while the choice set is live to pick;
+     they are not shown at all at every other time. The choice cards
+     themselves never blink. Hard on/off pulse at ~3 blinks/sec (steps,
+     no fade); only the arrows blink, never the words. Driven solely by
+     syncBlinkPick() showing / hiding them — see choiceSetLive() in the
+     script. Equal size and symmetric margins keep YOUR MOVE dead center. */
+  .ymArrow { display: none; width: 23px; height: 21px; vertical-align: middle; pointer-events: none;
+    filter: drop-shadow(0 2px 3px rgba(0,0,0,.6)); animation: ymArrowBlink .333s steps(1, end) infinite; }
+  .ymArrow svg { display: block; width: 100%; height: 100%; }
+  .ymArrowL { margin-right: 10px; }
+  .ymArrowR { margin-left: 10px; transform: scaleX(-1); }
+  @keyframes ymArrowBlink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
   /* boss-fight row refit: SIX cards (5 moves + Poison Fog) must sit fully on
      screen at 390px and 430px alike — tighter gaps, padding and type, and a
      shorter card so the row never climbs onto the samurai's face. The horde
@@ -488,6 +491,7 @@
     .shieldFly .shieldFrame { animation: none; }
     #tutArrow { animation: none; }
     #blockArrow { animation: none; }
+    .ymArrow { animation: none; }
     #comboBtn.ready { animation: none; }
     #scratch.on { animation-duration: .3s; }
     #bossAura.blooming { animation: none; }
@@ -561,7 +565,7 @@
   <div id="banner"></div>
   <div id="centerMsg"></div>
   <div id="archText">DUNGEON 1</div>
-  <div id="yourMove">YOUR MOVE</div>
+  <div id="yourMove"><span class="ymArrow ymArrowL" aria-hidden="true"><svg viewBox="0 0 44 40" aria-hidden="true"><path d="M3 14 V26 H23 V35 L41 20 L23 5 V14 Z" fill="#ffd34d" stroke="#1a1400" stroke-width="3" stroke-linejoin="round" /></svg></span>YOUR MOVE<span class="ymArrow ymArrowR" aria-hidden="true"><svg viewBox="0 0 44 40" aria-hidden="true"><path d="M3 14 V26 H23 V35 L41 20 L23 5 V14 Z" fill="#ffd34d" stroke="#1a1400" stroke-width="3" stroke-linejoin="round" /></svg></span></div>
   <div id="pickBar"><div id="pickBarFill"></div></div>
   <div id="cardStack"><div id="comboRow"><button id="comboBtn" type="button"><span class="cNm">COMBO</span><span class="cSub" id="comboSub">0/4</span></button></div><div id="acquiredRow"></div><div id="cards"></div></div>
 
@@ -1005,7 +1009,7 @@ function pauseGame() {
   $("pauseMain").style.display = "flex";
   $("pauseOverlay").style.display = "flex";
   updatePauseBtn();
-  syncBlinkPick(); /* paused: phase stays "choosing" under the overlay, but nothing is pickable — blink freezes off */
+  syncBlinkPick(); /* paused: phase stays "choosing" under the overlay, but nothing is pickable — arrows hide */
 }
 function resumeGame() {
   if (!S || !S.paused || pauseCountingIn) return;
@@ -1039,7 +1043,7 @@ function finishResume() {
   humSync(); /* unpaused now: if a track is cued and the hum was never built, start it */
   dimLastTs = 0; /* the dimension clock restarts clean: no dt debt from the pause */
   updatePauseBtn();
-  syncBlinkPick(); /* resume restores the blink if the set is live again */
+  syncBlinkPick(); /* resume restores the arrows if the set is live again */
 }
 function quitToTitle() {
   if (!S) return;
@@ -2528,17 +2532,18 @@ function refreshCardStates() {
     }
   });
 }
-/* ================= LIVE-CHOICE BLINK =================
-   Jimmy: "Any time it's time to press choice move make the move button
-   blink if not time for choice move it stays still." The blink is driven
-   by the game's REAL pickability gate: choiceSetLive() mirrors the
-   onMove/onSpecial guards exactly (combo montages, the defense-phase
-   branch, the trailing defenseTurnBound check), plus the two states the
-   handlers are never reached in — paused (phase stays "choosing" under
-   the pause overlay) and dead. A turn-free horde shield window over a
-   live "choosing" set (phase "defense", neither turn flag set) leaves
-   taps live, so the blink stays ON there; a turn-bound boss window or
-   a window over a waiting/enemy turn means still. */
+/* ================= LIVE-CHOICE ARROWS =================
+   Jimmy: the choice cards never blink; instead the two gold arrows
+   flanking YOUR MOVE blink while it's time to choose, and are gone the
+   moment a move is picked. The arrows are driven by the game's REAL
+   pickability gate: choiceSetLive() mirrors the onMove/onSpecial guards
+   exactly (combo montages, the defense-phase branch, the trailing
+   defenseTurnBound check), plus the two states the handlers are never
+   reached in — paused (phase stays "choosing" under the pause overlay)
+   and dead. A turn-free horde shield window over a live "choosing" set
+   (phase "defense", neither turn flag set) leaves taps live, so the
+   arrows keep blinking there; a turn-bound boss window or a window over
+   a waiting/enemy turn means the arrows are off. */
 function choiceSetLive() {
   if (!S) return false;
   if (S.paused) return false;
@@ -2550,19 +2555,9 @@ function choiceSetLive() {
   return true;
 }
 function syncBlinkPick() {
-  var wrap = $("cards");
-  if (!wrap) return;
   var live = choiceSetLive();
-  var fogReady = live && Date.now() >= liveReadyAt("fog");
-  cardEls.forEach(function (c) {
-    if (!c.el) return;
-    /* main row ONLY: acquired-row special cards share cardEls but live
-       in #acquiredRow — they never blink */
-    if (!wrap.contains(c.el)) { c.el.classList.remove("blinkPick"); return; }
-    var on = false;
-    if (live) on = (c.key === "fog") ? fogReady : !c.isSpecial;
-    c.el.classList.toggle("blinkPick", !!on);
-  });
+  var arrows = document.querySelectorAll(".ymArrow");
+  for (var i = 0; i < arrows.length; i++) arrows[i].style.display = live ? "inline-block" : "none";
 }
 function greyFadeTick() {
   if (!S || S.greyKey == null) return;
@@ -2658,7 +2653,7 @@ function showChoices() {
   $("yourMove").style.display = "block";
   updateHUD();
   armPickClock();
-  syncBlinkPick(); /* the set just opened: blink while it's pickable */
+  syncBlinkPick(); /* the set just opened: arrows blink while it's pickable */
 }
 function hideChoices() {
   /* THE CHOICE ROW NEVER LEAVES MID-TURN: it may only be hidden by a modal
@@ -2692,12 +2687,12 @@ function greyOutPickedCard(key) {
   $("cards").style.pointerEvents = "none";
   $("cardStack").style.pointerEvents = "none"; /* the acquired row's taps freeze mid-turn with the main row's */
   S.greyKey = key; S.greyStartAt = Date.now(); S.greyEndAt = S.turnDeadline;
-  /* a pick closes the set: the blink stops immediately for the WHOLE set.
+  /* a pick closes the set: the YOUR MOVE arrows vanish immediately.
      The handlers flip phase to "film" right after this returns and the
-     100ms reconciler keeps it off from there; strip the class here too
-     so no card blinks for a single frame mid-turn. */
+     100ms reconciler keeps them off from there; syncBlinkPick() here
+     hides them in this same call, so they are not up for a single
+     frame mid-turn. */
   syncBlinkPick();
-  cardEls.forEach(function (c) { c.el.classList.remove("blinkPick"); });
 }
 function rollAngle(moveId) {
   var a = Math.random() < 0.5;
