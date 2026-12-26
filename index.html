@@ -268,6 +268,26 @@
     padding: 6px 10px; min-height: 32px; cursor: pointer; color: #f2ede4; text-shadow: 0 1px 2px #000; }
   .dimChip.ready { border-color: #ffd34d; color: #ffd34d; }
   .dimChip.cooling { opacity: .55; cursor: default; }
+  /* DIMENSION rogue ability chips: this visit's own draft picks, shown
+     under the stolen-special chips — display only, never interactive */
+  #dimAbChips { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; margin-top: 5px; }
+  .dimAbChip { font-size: 10px; font-weight: 800; letter-spacing: .04em; color: #e6d5ff;
+    background: rgba(24,8,48,.85); border: 1.5px solid rgba(170,120,255,.85); border-radius: 999px;
+    padding: 3px 8px; text-shadow: 0 1px 2px #000; }
+  /* DIMENSION DRAFT overlay: freezes the whole dimension while it is up */
+  #dimDraft { position: absolute; inset: 0; z-index: 6; display: none; flex-direction: column;
+    align-items: center; justify-content: center; background: rgba(4,0,12,.74); padding: 16px 10px; }
+  #dimDraftTitle { font-size: clamp(16px, 5vw, 24px); font-weight: 900; letter-spacing: .1em;
+    color: #e6d5ff; text-shadow: 0 2px 10px #000, 0 0 22px rgba(150,80,255,.8); text-align: center; }
+  #dimDraftSub { font-size: 12px; font-weight: 700; color: #c9b8ef; text-shadow: 0 1px 5px #000;
+    margin-top: 5px; text-align: center; }
+  #dimDraftCards { display: flex; gap: 8px; justify-content: center; margin-top: 16px; width: 100%; max-width: 560px; }
+  .dimDraftCard { flex: 1 1 0; min-width: 0; background: rgba(18,10,34,.95); border: 1.5px solid rgba(170,120,255,.8);
+    border-radius: 14px; color: #f2ede4; padding: 12px 8px 10px; cursor: pointer; text-align: center;
+    font-family: inherit; box-shadow: 0 4px 18px rgba(0,0,0,.6); }
+  .dimDraftCard .nm { font-size: 14px; font-weight: 900; letter-spacing: .03em; color: #e6d5ff; }
+  .dimDraftCard .ds { font-size: 11px; color: #c9c2b2; margin-top: 5px; line-height: 1.35; }
+  .dimDraftCard .lv { font-size: 11px; color: #ffd34d; font-weight: 800; margin-top: 6px; }
   @media (prefers-reduced-motion: reduce) {
     #bossAura { animation: none; opacity: .45; }
     #bossTint.pulsing { animation: none; }
@@ -397,8 +417,14 @@
       <div id="dimHpOuter"><div id="dimHpFill"></div></div>
       <div id="dimSub2" style="font-size:12px;font-weight:700;text-shadow:0 1px 5px #000;margin-top:3px;">SAMURAI <span id="dimHpText">100 / 100</span></div>
       <div id="dimChips"></div>
+      <div id="dimAbChips"></div>
     </div>
     <div id="dimMsg"></div>
+    <div id="dimDraft">
+      <div id="dimDraftTitle">THE DIMENSION OFFERS A ROGUE ABILITY</div>
+      <div id="dimDraftSub">Dimension abilities stay in the dimension.</div>
+      <div id="dimDraftCards"></div>
+    </div>
     <div id="dimHint">DRAG TO MOVE — YOUR DAGGERS SLASH ON THEIR OWN</div>
   </div>
 
@@ -2600,6 +2626,31 @@ var DIM_TEMPERAMENTS = {
   BRUTE:    { spdMin: 18, spdMax: 28, size: 18, hp: 4, spawnMult: 1.3 }
 };
 var DIM_TEMPER_NAMES = Object.keys(DIM_TEMPERAMENTS);
+/* ================= DIMENSION ROGUE ABILITIES =================
+   The dimension's OWN draft pool — fully separate from the realm's 15.
+   These exist ONLY inside the dimension: they never transfer back to
+   the realm, never touch realm state, persist across attempts of the
+   same visit, and wipe the moment the player survives out. Every 15
+   dimension kills (visit total) the dimension FREEZES — field, spawner
+   and the survival timer — and offers 3 cards; pick 1. Stacks to Lv3;
+   maxed abilities leave the pool. */
+var DIM_ABILITIES = [
+  { id: "widearc",   name: "WIDE ARC",      desc: "Slash hits +1 more zombie in reach" },
+  { id: "twindag",   name: "TWIN DAGGERS",  desc: "Slash every 0.36 / 0.30 / 0.25s" },
+  { id: "longblade", name: "LONG BLADES",   desc: "Slash reach +25%" },
+  { id: "magnet",    name: "SHARD MAGNET",  desc: "Shard pull radius \u00D71.6" },
+  { id: "swift",     name: "SWIFT FEET",    desc: "Move speed +12%" },
+  { id: "wraps",     name: "THICK WRAPS",   desc: "Touch damage \u22121 (min 1)" },
+  { id: "bloodpix",  name: "BLOOD PIXELS",  desc: "Every 20th kill heals +2 HP" },
+  { id: "nova",      name: "SHOCK NOVA",    desc: "Every 12s: nova burst 3 dmg (+2/Lv)" },
+  { id: "frosttrail", name: "FROST TRAIL",  desc: "Slashed zombies slowed 30% (+10%/Lv), 2s" },
+  { id: "emberdag",  name: "EMBER DAGGERS", desc: "Slashed zombies burn +1 dmg/Lv over 2s" },
+  { id: "wind",      name: "SECOND WIND",   desc: "Death restores 25 HP instead, once per attempt" },
+  { id: "greed",     name: "GREED SHARDS",  desc: "Shards worth +5 score" }
+];
+function dimAbLvl(id) { var d = S && S.dim; return (d && d.abilities && d.abilities[id]) || 0; }
+/* effective slash reach in canvas px: base reach x Long Blades */
+function dimSlashReach(d) { return DIM_SLASH_REACH * d.scale * (1 + 0.25 * dimAbLvl("longblade")); }
 function dimEscalation(timeLeft) {
   /* steps at 2:00 / 1:00 / 0:30 REMAINING — Vampire-Survivors density:
      spawn multipliers 0.95 early, 1.55 under 2:00, 2.6 under 1:00 and
@@ -2697,6 +2748,11 @@ function enterDimension(attempt, prevRoll) {
   /* Block Surge visit counter: persists across attempts of the SAME
      visit, resets on a new visit (attempt 1) */
   var visitKills = (attempt > 1 && S.dim) ? (S.dim.visitKills || 0) : 0;
+  /* DIMENSION ABILITIES carry the same way: a visit keeps its draft
+     picks and its draft counter across attempt resets; a new visit
+     (attempt 1) starts with an empty dimension pool again. */
+  var carryDimAb = (attempt > 1 && S.dim && S.dim.abilities) ? S.dim.abilities : null;
+  var carryDimDrafts = (attempt > 1 && S.dim) ? (S.dim.draftsGiven || 0) : 0;
   dimGen++;
   /* Second Skin: dimension max HP = 100 + 20/level */
   var dimMaxHp = 100 + 20 * abLvl("second");
@@ -2707,7 +2763,10 @@ function enterDimension(attempt, prevRoll) {
     spawnT: 0, burstT: 2.2, waveT: 10, matT: 0.7, dead: false, W: 240, H: 426, scale: 0.6,
     visitKills: visitKills, floorCv: null,
     decoy: null, acidUntil: 0, frostGuardUntil: 0, flameRushUntil: 0, noContactUntil: 0,
-    chipTick: 0
+    chipTick: 0,
+    /* dimension rogue abilities (this visit only) + draft state */
+    abilities: carryDimAb || {}, draftsGiven: carryDimDrafts, draftOpen: false,
+    novaT: 12, windUsed: 0, windLeft: 0, slashCount: 0
   };
   /* Arch Blessing: heal 15/level at each dimension entry/retry, applied
      after the entry HP set, capped at max (a full bar makes it a no-op) */
@@ -2720,6 +2779,9 @@ function enterDimension(attempt, prevRoll) {
   d.px = d.W / 2; d.py = d.H / 2;
   dimBuildFloor(d);
   dimRenderChips();
+  /* SECOND WIND charges refill to the ability level every attempt */
+  d.windLeft = dimAbLvl("wind");
+  dimRenderAbChips();
   dimDrag.active = false;
   dimUpdateHUD();
   dimTeleportFlash(200); /* materialize burst */
@@ -2820,6 +2882,62 @@ function dimUpdateChips() {
     else { b.textContent = name + " — " + remain + "s"; b.className = "dimChip cooling"; }
   }
 }
+/* ---- dimension ability chips: this visit's picks, name + Lv (SECOND
+   WIND also shows its remaining charges this attempt) ---- */
+function dimRenderAbChips() {
+  var wrap = $("dimAbChips"); if (!wrap) return;
+  var d = S && S.dim; wrap.innerHTML = "";
+  if (!d || !d.abilities) return;
+  DIM_ABILITIES.forEach(function (a) {
+    var lv = d.abilities[a.id] || 0; if (!lv) return;
+    var chip = document.createElement("span"); chip.className = "dimAbChip";
+    var txt = a.name + " Lv" + lv;
+    if (a.id === "wind") txt += " \u00B7 " + (d.windLeft || 0) + " LEFT";
+    chip.textContent = txt;
+    wrap.appendChild(chip);
+  });
+}
+/* ---- the dimension draft: every 15 visit kills, the dimension freezes
+   (dimFrame early-returns while d.draftOpen, so the field, the spawner
+   AND the survival timer all hold) and 3 unmaxed cards are offered ---- */
+function dimPoolOpen(d) {
+  return DIM_ABILITIES.filter(function (a) { return ((d.abilities && d.abilities[a.id]) || 0) < 3; });
+}
+function dimMaybeDraft(d) {
+  if (!d || d.draftOpen || d.dead || S.phase !== "dimension") return;
+  var earned = Math.floor((d.visitKills || 0) / 15);
+  if (earned <= (d.draftsGiven || 0)) return;
+  var pool = dimPoolOpen(d);
+  if (!pool.length) { d.draftsGiven = earned; return; } /* all maxed: consume the draft silently */
+  d.draftsGiven = (d.draftsGiven || 0) + 1;
+  openDimDraft(d, pool);
+}
+function openDimDraft(d, pool) {
+  d.draftOpen = true;
+  dimDrag.active = false;
+  var offer = shuffle(pool.slice()).slice(0, Math.min(3, pool.length));
+  var wrap = $("dimDraftCards"); wrap.innerHTML = "";
+  offer.forEach(function (a) {
+    var lv = (d.abilities && d.abilities[a.id]) || 0;
+    var b = document.createElement("button"); b.type = "button"; b.className = "dimDraftCard"; b.dataset.ab = a.id;
+    b.innerHTML = '<div class="nm">' + a.name + '</div><div class="ds">' + a.desc + '</div><div class="lv">' + (lv > 0 ? "NOW Lv" + lv + " \u2192 Lv" + (lv + 1) : "NEW") + '</div>';
+    b.addEventListener("click", function () { pickDimAbility(a.id); });
+    wrap.appendChild(b);
+  });
+  $("dimDraft").style.display = "flex";
+  SFX.chime();
+}
+function pickDimAbility(id) {
+  var d = S.dim; if (!d || !d.draftOpen) return;
+  d.abilities[id] = ((d.abilities && d.abilities[id]) || 0) + 1;
+  /* a fresh SECOND WIND level adds its charge to this attempt too */
+  if (id === "wind") d.windLeft = dimAbLvl("wind") - (d.windUsed || 0);
+  d.draftOpen = false;
+  $("dimDraft").style.display = "none";
+  SFX.chime();
+  dimRenderAbChips();
+  dimMaybeDraft(d); /* a second threshold crossed in the same sweep opens at once */
+}
 function dimAddFloater(d, x, y, txt, color) {
   d.floaters.push({ x: x, y: y, txt: txt, color: color, life: 0.6, max: 0.6 });
   if (d.floaters.length > 60) d.floaters.splice(0, d.floaters.length - 60);
@@ -2835,6 +2953,17 @@ function dimDamage(d, z, dmg, fromSlash) {
     if (kb > 0) {
       var kx = z.x - d.px, ky = z.y - d.py, kl = Math.sqrt(kx * kx + ky * ky) || 1;
       z.x += kx / kl * kb; z.y += ky / kl * kb;
+    }
+    if (z.hp > 0) {
+      var nowD = Date.now();
+      /* FROST TRAIL (dimension): a slashed zombie is slowed 30%
+         (+10% per extra level) for 2s */
+      var ftLvl = dimAbLvl("frosttrail");
+      if (ftLvl > 0) { z.slowUntil = nowD + 2000; z.slowF = 1 - (0.3 + 0.1 * (ftLvl - 1)); }
+      /* EMBER DAGGERS (dimension): a slashed zombie burns for +1 damage
+         per level spread over 2s (rides the shared DoT fields) */
+      var emLvl = dimAbLvl("emberdag");
+      if (emLvl > 0) { z.dotDps = emLvl * 0.5; z.dotUntil = nowD + 2000; z.dotAcc = 0; }
     }
   }
 }
@@ -2935,12 +3064,18 @@ function dimKillZombie(d, z) {
   /* Block Surge: every 15th dimension kill of the visit heals +2/level */
   var bsLvl = abLvl("blocksurge");
   if (bsLvl > 0 && d.visitKills % 15 === 0) d.hp = Math.min(d.maxHp, d.hp + 2 * bsLvl);
+  /* BLOOD PIXELS (dimension): every 20th kill of the visit heals +2/level */
+  var bpLvl = dimAbLvl("bloodpix");
+  if (bpLvl > 0 && d.visitKills % 20 === 0) d.hp = Math.min(d.maxHp, d.hp + 2 * bpLvl);
   d.shards.push({ x: z.x, y: z.y, mag: false });
   if (d.shards.length > 150) d.shards.splice(0, d.shards.length - 150);
   for (var i = 0; i < 10; i++) {
     d.parts.push({ x: z.x + rnd(-5, 5), y: z.y + rnd(-5, 5), vx: rnd(-26, 26), vy: rnd(-34, 6), life: 0.55, c: i % 3 ? "#c9b896" : "#8a7a5c" });
   }
   dimUpdateHUD();
+  /* DIMENSION DRAFT: every 15 visit kills earns a pick from the
+     dimension's own pool (checked last, so the kill fully lands first) */
+  dimMaybeDraft(d);
 }
 function dimFrame(ts) {
   var d = S.dim;
@@ -2949,6 +3084,9 @@ function dimFrame(ts) {
   if (!dimLastTs) dimLastTs = ts;
   var dt = Math.min(0.05, (ts - dimLastTs) / 1000); dimLastTs = ts;
   if (d.dead) { dimDraw(d); return; }
+  /* DIMENSION DRAFT OPEN: the whole dimension holds — no timer, no
+     spawner, no zombie movement — until the pick is made */
+  if (d.draftOpen) { dimDraw(d); return; }
   var nowMs = Date.now();
   /* timer */
   d.timeLeft -= dt;
@@ -2965,7 +3103,7 @@ function dimFrame(ts) {
   }
   if (tx != null) {
     var dx = tx - d.px, dy = ty - d.py, dist = Math.sqrt(dx * dx + dy * dy);
-    var step = DIM_PLAYER_SPEED * (1 + 0.08 * abLvl("fastchoices")) * d.scale * dt;
+    var step = DIM_PLAYER_SPEED * (1 + 0.08 * abLvl("fastchoices")) * (1 + 0.12 * dimAbLvl("swift")) * d.scale * dt;
     if (dist > 2) {
       var mv = Math.min(step, dist);
       d.px += dx / dist * mv; d.py += dy / dist * mv;
@@ -3001,10 +3139,13 @@ function dimFrame(ts) {
   d.slashT -= dt * 1000;
   if (d.slashAnim > 0) d.slashAnim -= dt;
   if (d.slashT <= 0) {
-    d.slashT = DIM_SLASH_MS;
+    /* TWIN DAGGERS (dimension): cadence tightens to 0.36 / 0.30 / 0.25s */
+    var twDag = dimAbLvl("twindag");
+    d.slashT = twDag >= 3 ? 250 : twDag === 2 ? 300 : twDag === 1 ? 360 : DIM_SLASH_MS;
+    d.slashCount = (d.slashCount || 0) + 1;
     d.slashSide = -d.slashSide;
     d.slashAnim = 0.18;
-    var reach = DIM_SLASH_REACH * d.scale;
+    var reach = dimSlashReach(d);
     var slashDmg = DIM_SLASH_DMG + abLvl("heavy");
     if (d.roll.temperament === "BRUTE") slashDmg += 2 * abLvl("bane");
     if (nowMs < d.flameRushUntil) slashDmg *= 2;
@@ -3026,10 +3167,41 @@ function dimFrame(ts) {
         if (dd <= reach + z.size * 0.5) { z._dist = dd; cands.push(z); }
       });
       cands.sort(function (a, b) { return a._dist - b._dist; });
-      cands.slice(0, twinLvl).forEach(function (z) { dimDamage(d, z, slashDmg, true); hitAny = true; });
+      cands.slice(0, twinLvl).forEach(function (z) { dimDamage(d, z, slashDmg, true); hitSet.push(z); hitAny = true; });
+    }
+    /* WIDE ARC (dimension): the slash ALSO hits the nearest N zombies
+       inside reach that nothing else has hit yet */
+    var wideLvl2 = dimAbLvl("widearc");
+    if (wideLvl2 > 0) {
+      var cands2 = [];
+      d.zombies.forEach(function (z) {
+        if (hitSet.indexOf(z) >= 0 || z.hp <= 0) return;
+        var zdx = z.x - d.px, zdy = z.y - d.py, dd = Math.sqrt(zdx * zdx + zdy * zdy);
+        if (dd <= reach + z.size * 0.5) { z._dist = dd; cands2.push(z); }
+      });
+      cands2.sort(function (a, b) { return a._dist - b._dist; });
+      cands2.slice(0, wideLvl2).forEach(function (z) { dimDamage(d, z, slashDmg, true); hitSet.push(z); hitAny = true; });
     }
     if (hitAny) SFX.whoosh("slash");
     dimSweepDead(d);
+  }
+  /* SHOCK NOVA (dimension): every 12s a nova bursts around him —
+     3 damage (+2 per extra level) to everything within slash reach +50% */
+  var novaLvl = dimAbLvl("nova");
+  if (novaLvl > 0) {
+    d.novaT -= dt;
+    if (d.novaT <= 0) {
+      d.novaT = 12;
+      var novaR = dimSlashReach(d) * 1.5;
+      var novaDmg = 3 + 2 * (novaLvl - 1);
+      d.fx.push({ x: d.px, y: d.py, r: novaR, color: "#8fd8ff", life: 0.3, max: 0.3 });
+      d.zombies.forEach(function (z) {
+        var ndx = z.x - d.px, ndy = z.y - d.py;
+        if (Math.sqrt(ndx * ndx + ndy * ndy) <= novaR + z.size * 0.5) dimDamage(d, z, novaDmg, false);
+      });
+      SFX.whoosh("slash");
+      dimSweepDead(d);
+    }
   }
   /* damage-over-time ticks (Venom Edge / Fog Veil / Ember Heart) and
      Scorched Floor burning-zone ticks */
@@ -3066,7 +3238,7 @@ function dimFrame(ts) {
     var halted = z.haltUntil && nowMs < z.haltUntil;
     var gx = decoyOn ? d.decoy.x : d.px, gy = decoyOn ? d.decoy.y : d.py;
     var zx = gx - z.x, zy = gy - z.y, zl = Math.sqrt(zx * zx + zy * zy) || 1;
-    var spdF = halted ? 0 : ((z.slowUntil && nowMs < z.slowUntil) ? 0.5 : 1);
+    var spdF = halted ? 0 : ((z.slowUntil && nowMs < z.slowUntil) ? (z.slowF || 0.5) : 1);
     z.x += zx / zl * z.spd * spdF * dt; z.y += zy / zl * z.spd * spdF * dt;
     z.ph += dt * 5;
     if (z.cd > 0) z.cd -= dt;
@@ -3079,6 +3251,7 @@ function dimFrame(ts) {
       if (nowMs >= d.noContactUntil) {
         cdmg = DIM_CONTACT_DMG - stoneLvl * 2 - wideLvl * 1;
         if (nowMs < d.frostGuardUntil) cdmg = cdmg * 0.5;
+        cdmg -= dimAbLvl("wraps"); /* THICK WRAPS (dimension): -1/level */
         cdmg = Math.max(1, cdmg);
         d.hp -= cdmg;
         dimAddFloater(d, d.px, d.py - 14, "-" + Math.round(cdmg), "#ff6b6b");
@@ -3089,13 +3262,27 @@ function dimFrame(ts) {
       var retal = (thornOn ? 6 : 0) + (counterOn ? 8 : 0) + (acidOn ? 10 : 0);
       if (retal > 0) dimDamage(d, z, retal, false);
       dimUpdateHUD();
-      if (d.hp <= 0) { d.hp = 0; dimSweepDead(d); dimDie(); return; }
+      if (d.hp <= 0) {
+        /* SECOND WIND (dimension): a charge burns instead of death —
+           he comes back at 25 HP, once per attempt per level */
+        if ((d.windLeft || 0) > 0) {
+          d.windLeft -= 1; d.windUsed = (d.windUsed || 0) + 1;
+          d.hp = 25;
+          dimAddFloater(d, d.px, d.py - 22, "SECOND WIND", "#ffd34d");
+          d.fx.push({ x: d.px, y: d.py, r: 34, color: "#ffd34d", life: 0.35, max: 0.35 });
+          SFX.chime();
+          dimRenderAbChips();
+          dimSweepDead(d);
+          dimUpdateHUD();
+        } else { d.hp = 0; dimSweepDead(d); dimDie(); return; }
+      }
     }
   }
   dimSweepDead(d);
-  /* shards: linger on the floor; within ~70 CSS px they magnetize and
-     fly to the player; pickup = +5 score */
-  var magR = 70 * d.scale;
+  /* shards: linger on the floor; within ~70 CSS px (x1.6 per SHARD
+     MAGNET level) they magnetize and fly to the player; pickup pays
+     5 + 5 per GREED SHARDS level */
+  var magR = 70 * d.scale * Math.pow(1.6, dimAbLvl("magnet"));
   for (var si = d.shards.length - 1; si >= 0; si--) {
     var sh = d.shards[si];
     var sdx = d.px - sh.x, sdy = d.py - sh.y, sdist = Math.sqrt(sdx * sdx + sdy * sdy) || 1;
@@ -3103,7 +3290,7 @@ function dimFrame(ts) {
     if (sh.mag) {
       var sstep = 300 * d.scale * dt;
       sh.x += sdx / sdist * Math.min(sstep, sdist); sh.y += sdy / sdist * Math.min(sstep, sdist);
-      if (sdist < 10) { d.shards.splice(si, 1); addScore(5); dimAddFloater(d, d.px, d.py - 18, "+5", "#7fd8ff"); }
+      if (sdist < 10) { d.shards.splice(si, 1); var shardVal = 5 + 5 * dimAbLvl("greed"); addScore(shardVal); dimAddFloater(d, d.px, d.py - 18, "+" + shardVal, "#7fd8ff"); }
     }
   }
   /* particles, floaters, burst flashes */
@@ -3149,6 +3336,11 @@ async function dimSurvive() {
   /* teleport back to the real world */
   await dimTeleportFlash(300);
   d.active = false;
+  /* DIMENSION ABILITIES WIPE HERE: the dimension's own rogue abilities
+     never transfer back to the realm — they end with the visit. Only
+     score and kills (already folded into the run totals) cross over. */
+  d.abilities = {}; d.draftsGiven = 0; d.windLeft = 0; d.windUsed = 0;
+  dimRenderAbChips();
   if (dimRaf) { cancelAnimationFrame(dimRaf); dimRaf = 0; }
   $("dimLayer").style.display = "none";
   dimMsgHide();
@@ -3245,7 +3437,7 @@ function dimDraw(d) {
   ctx.fillStyle = "#dfe6ee";
   if (d.slashAnim > 0) {
     var dir2 = d.slashSide, arcA = Math.max(0, d.slashAnim / 0.18);
-    var arcR = DIM_SLASH_REACH * d.scale * 0.82;
+    var arcR = dimSlashReach(d) * 0.82;
     ctx.globalAlpha = arcA;
     ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 4; ctx.lineCap = "round";
     ctx.beginPath();
@@ -3365,7 +3557,12 @@ window.SB_DEBUG = {
       dimSurvived: S ? S.dimSurvived : null,
       dimReturn: S ? S.dimReturn : null,
       shards: d ? d.shards.length : 0,
-      visitKills: d ? (d.visitKills || 0) : 0
+      visitKills: d ? (d.visitKills || 0) : 0,
+      dimAbilities: d ? JSON.parse(JSON.stringify(d.abilities || {})) : {},
+      dimDraftsGiven: d ? (d.draftsGiven || 0) : 0,
+      draftOpen: d ? !!d.draftOpen : false,
+      slashCount: d ? (d.slashCount || 0) : 0,
+      windLeft: d ? (d.windLeft || 0) : 0
     };
   },
   setDimSlot: function (n) { if (S) S.dimSlot = Math.min(5, Math.max(1, Math.round(Number(n) || 1))); },
