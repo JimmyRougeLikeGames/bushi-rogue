@@ -210,6 +210,17 @@
   .card .nm { font-size: clamp(9px, 2.5vw, 12px); font-weight: 800; line-height: 1.15; letter-spacing: .02em; }
   .card .sb { font-size: clamp(8px, 2.1vw, 10px); color: #c9c2b2; line-height: 1.2; margin-top: 2px; }
   .card.grey { opacity: .45; filter: grayscale(.7); }
+  /* LIVE-CHOICE BLINK (Jimmy): main-row choice cards blink while the set
+     is pickable and sit still at every other time. Hard on/off pulse at
+     ~3 blinks/sec (steps, no fade): gold border + gold glow + brighter
+     gold-tinted background in the ON half, the card's normal border /
+     background in the OFF half. Driven solely by syncBlinkPick() adding
+     / removing this class — see choiceSetLive() in the script. */
+  .card.blinkPick { animation: blinkPickPulse .333s steps(1, end) infinite; }
+  @keyframes blinkPickPulse {
+    0%, 49% { border-color: #ffd34d; box-shadow: 0 0 16px rgba(255,211,77,.95), 0 0 6px rgba(255,211,77,.75); background: rgba(74,56,10,.9); }
+    50%, 100% { border-color: rgba(255,255,255,.5); box-shadow: none; background: rgba(12,12,16,.78); }
+  }
   /* boss-fight row refit: SIX cards (5 moves + Poison Fog) must sit fully on
      screen at 390px and 430px alike — tighter gaps, padding and type, and a
      shorter card so the row never climbs onto the samurai's face. The horde
@@ -926,6 +937,7 @@ function pauseGame() {
   $("pauseMain").style.display = "flex";
   $("pauseOverlay").style.display = "flex";
   updatePauseBtn();
+  syncBlinkPick(); /* paused: phase stays "choosing" under the overlay, but nothing is pickable — blink freezes off */
 }
 function resumeGame() {
   if (!S || !S.paused || pauseCountingIn) return;
@@ -959,6 +971,7 @@ function finishResume() {
   humSync(); /* unpaused now: if a track is cued and the hum was never built, start it */
   dimLastTs = 0; /* the dimension clock restarts clean: no dt debt from the pause */
   updatePauseBtn();
+  syncBlinkPick(); /* resume restores the blink if the set is live again */
 }
 function quitToTitle() {
   if (!S) return;
@@ -2240,6 +2253,42 @@ function refreshCardStates() {
     }
   });
 }
+/* ================= LIVE-CHOICE BLINK =================
+   Jimmy: "Any time it's time to press choice move make the move button
+   blink if not time for choice move it stays still." The blink is driven
+   by the game's REAL pickability gate: choiceSetLive() mirrors the
+   onMove/onSpecial guards exactly (combo montages, the defense-phase
+   branch, the trailing defenseTurnBound check), plus the two states the
+   handlers are never reached in — paused (phase stays "choosing" under
+   the pause overlay) and dead. A turn-free horde shield window over a
+   live "choosing" set (phase "defense", neither turn flag set) leaves
+   taps live, so the blink stays ON there; a turn-bound boss window or
+   a window over a waiting/enemy turn means still. */
+function choiceSetLive() {
+  if (!S) return false;
+  if (S.paused) return false;
+  if (S.hp <= 0) return false;
+  if (comboMontageActive || bossComboMontageActive) return false;
+  if (S.phase === "defense") { if (defenseTurnBound || hordeWindowOverTurn) return false; }
+  else if (S.phase !== "choosing") return false;
+  if (defenseTurnBound) return false;
+  return true;
+}
+function syncBlinkPick() {
+  var wrap = $("cards");
+  if (!wrap) return;
+  var live = choiceSetLive();
+  var fogReady = live && Date.now() >= liveReadyAt("fog");
+  cardEls.forEach(function (c) {
+    if (!c.el) return;
+    /* main row ONLY: acquired-row special cards share cardEls but live
+       in #acquiredRow — they never blink */
+    if (!wrap.contains(c.el)) { c.el.classList.remove("blinkPick"); return; }
+    var on = false;
+    if (live) on = (c.key === "fog") ? fogReady : !c.isSpecial;
+    c.el.classList.toggle("blinkPick", !!on);
+  });
+}
 function greyFadeTick() {
   if (!S || S.greyKey == null) return;
   if (S.phase === "choosing") { S.greyKey = null; return; }
@@ -2262,7 +2311,7 @@ function greyFadeTick() {
   if (newGrey > curGrey) newGrey = curGrey;
   c.el.style.filter = "grayscale(" + newGrey.toFixed(3) + ")";
 }
-setInterval(function () { updatePauseBtn(); if (S && S.paused) return; refreshCardStates(); updateComboBtn(); greyFadeTick(); pickClockTick(); }, 100);
+setInterval(function () { updatePauseBtn(); syncBlinkPick(); if (S && S.paused) return; refreshCardStates(); updateComboBtn(); greyFadeTick(); pickClockTick(); }, 100);
 
 /* ================= HESITATION PICK CLOCK =================
    Jimmy: "If players don't pick a move in 3 seconds he automatically get
@@ -2332,6 +2381,7 @@ function showChoices() {
   $("yourMove").style.display = "block";
   updateHUD();
   armPickClock();
+  syncBlinkPick(); /* the set just opened: blink while it's pickable */
 }
 function hideChoices() {
   /* THE CHOICE ROW NEVER LEAVES MID-TURN: it may only be hidden by a modal
@@ -2347,6 +2397,7 @@ function hideChoices() {
   $("cards").style.pointerEvents = "";
   $("cardStack").style.pointerEvents = "";
   $("yourMove").style.display = "none";
+  syncBlinkPick(); /* a modal replaced the view: the set is not pickable */
 }
 /* after a choice is used, the set STAYS VISIBLE through the whole turn:
    only the card that was picked wears the grey (marking what was used); the
@@ -2364,6 +2415,12 @@ function greyOutPickedCard(key) {
   $("cards").style.pointerEvents = "none";
   $("cardStack").style.pointerEvents = "none"; /* the acquired row's taps freeze mid-turn with the main row's */
   S.greyKey = key; S.greyStartAt = Date.now(); S.greyEndAt = S.turnDeadline;
+  /* a pick closes the set: the blink stops immediately for the WHOLE set.
+     The handlers flip phase to "film" right after this returns and the
+     100ms reconciler keeps it off from there; strip the class here too
+     so no card blinks for a single frame mid-turn. */
+  syncBlinkPick();
+  cardEls.forEach(function (c) { c.el.classList.remove("blinkPick"); });
 }
 function rollAngle(moveId) {
   var a = Math.random() < 0.5;
