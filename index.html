@@ -268,8 +268,13 @@
   #cards.puffedOut { visibility: hidden; }
   .card.pickable { border-color: #ffffff; box-shadow: 0 0 14px rgba(255,255,255,.85), 0 0 5px rgba(255,255,255,.85), inset 0 0 10px rgba(0,0,0,.25); }
   .card.pickable .ic { border-color: #ffffff; }
-  #yourMoveLabel { visibility: hidden; text-align: center; font-size: 21px; font-weight: 800; line-height: 1.25; min-height: 27px; color: #ffffff; letter-spacing: .04em; text-shadow: 0 2px 6px #000, 0 0 12px rgba(0,0,0,.9); }
-  #yourMoveLabel.on { visibility: visible; }
+  #yourMoveLabel { visibility: hidden; text-align: center; font-size: 21px; font-weight: 800; line-height: 1.25; min-height: 27px; color: #ffffff; letter-spacing: .04em; text-shadow: 0 2px 6px #000, 0 0 12px rgba(0,0,0,.9); transform-origin: center; }
+  /* Jimmy: the label FLASHES hard the whole time it is the player's turn
+     (~2 flashes/sec: opacity 1→0.2 + scale 1→1.12, transform/opacity only
+     so the stack never jumps) and stops the moment .on is removed. The
+     choice cards keep their steady white borders — label only. */
+  #yourMoveLabel.on { visibility: visible; animation: yourMovePulse .5s ease-in-out infinite alternate; }
+  @keyframes yourMovePulse { from { opacity: 1; transform: scale(1); } to { opacity: .2; transform: scale(1.12); } }
   .card.blocked { opacity: .55; }
   .blockedOverlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
     pointer-events: none; z-index: 3; }
@@ -381,14 +386,9 @@
   .shieldFly .fPeak { opacity: 0; animation: shieldPeakFade 2.4s ease-in-out infinite; will-change: opacity; }
   .shieldShard { position: absolute; width: 180px; height: 180px; z-index: 49; pointer-events: none;
     background-size: 180px 180px; background-repeat: no-repeat; will-change: transform, opacity; }
-  /* ---------- NINJA STAR (horde-only rogue event): code-drawn shuriken,
-     spawn streak, impact slash, bleed floaters + HUD chip — plain DOM/SVG,
-     transforms and opacity only, no filters over video ---------- */
-  #ninjaStar { position: absolute; width: 56px; height: 56px; z-index: 30; pointer-events: none; will-change: transform, left, top; }
-  #ninjaStar svg { display: block; width: 100%; height: 100%; }
-  #ninjaStar.starHit { transition: transform .38s ease-in, opacity .38s ease-in; }
-  .starStreak { position: absolute; width: 90px; height: 6px; z-index: 29; pointer-events: none; border-radius: 3px;
-    background: linear-gradient(90deg, transparent, rgba(220,230,240,.85), transparent); transition: opacity .18s ease-out; }
+  /* ---------- NINJA STAR (horde-only rogue event): the star is a FILM
+     now — no drawn shuriken anywhere. Kept: impact slash, bleed floaters
+     + HUD chip — plain DOM, transforms and opacity only ---------- */
   .starSlash { position: absolute; width: 64px; height: 64px; z-index: 31; pointer-events: none; transition: opacity .6s ease-out; }
   .starSlash::before, .starSlash::after { content: ""; position: absolute; left: 50%; top: 50%; width: 64px; height: 7px; margin-left: -32px; margin-top: -3px;
     background: linear-gradient(90deg, transparent, #e8322a 18%, #ff5a4d 50%, #e8322a 82%, transparent); border-radius: 4px; }
@@ -413,6 +413,13 @@
   .bigBtn:disabled { opacity: .45; cursor: default; }
   .bigBtn:disabled:active { background: #e8a812; }
   .acqChip.benched { opacity: .55; }
+  /* SPECIAL SWAP: a benched ACTIVE chip is a tappable button; tapping it
+     arms swap mode — it lights up and the loaded cards pulse until one
+     is tapped (they trade places) or the chip is tapped again (cancel) */
+  button.acqChip { cursor: pointer; font-family: inherit; }
+  .acqChip.benched.armed { opacity: 1; color: #ffd34d; border-color: #ffd34d !important; box-shadow: 0 0 12px rgba(255,211,77,.85); }
+  #acquiredRow .card.swapTarget { animation: swapPulse .55s ease-in-out infinite alternate; }
+  @keyframes swapPulse { from { box-shadow: 0 0 4px rgba(255,211,77,.35); } to { box-shadow: 0 0 18px rgba(255,211,77,.95); } }
   /* keep-2 pick screen */
   #pickScreen { overflow-y: auto; justify-content: flex-start; padding-top: calc(env(safe-area-inset-top, 0px) + 28px); }
   #pickCards { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 14px; max-width: 560px; width: 100%; }
@@ -515,6 +522,8 @@
     #film.shake2, #film.shake3, #film.shake4, #film.shakeHeavy { animation: none; }
     .letterBar { transition: none; }
     #bossTitle.show { animation-duration: .4s; }
+    #yourMoveLabel.on { animation: none; }
+    #acquiredRow .card.swapTarget { animation: none; }
   }
 </style>
 </head>
@@ -840,31 +849,16 @@ var MOVES = [
 ];
 
 /* ================= BAKED MOTION BLUR (shield window) =================
-   While a BLOCK window is open, the films on screen swap to pre-blurred
-   twin files (gaussian-blurred at encode time) and swap back when the
-   window closes — driven by filmMotionBlur(), the window lifecycle hook.
-   Three CSS tricks failed on Jimmy's iPhone (a filter on the stage
-   container, an inline filter on the videos, a backdrop-filter frost
-   overlay — iOS routes <video> through a hardware layer that bypasses
-   them all), so the blur is baked into the files themselves, the same
-   route that finally made the mirrored (-r) films show on his phone.
-   Keys are the runtime clip values (CLIPS / MOVES entries): in the
-   export those values are data URIs and this map is keyed by the same
-   values, so it resolves identically in the space and the export.
-   Films with no twin simply stay sharp during a window. Boss duel films
-   have NO twins — at encode time they did not fit under the 24.5MB
-   export cap alongside the horde set (the size math is in the round
-   report); during boss windows the back layer is a held frame of the
-   last duel film anyway, so it just stays sharp.
-   SIZE TRADE (boss-special-films round): ALL baked blur twins were
-   dropped to fit the four new samurai special films under the 24.5MB
-   export cap — idle and hurt twins first, then the crumble, zombie-
-   attack and move-film twins, and the poison-fog twin last (the size
-   math is in the round report). NO main film was dropped or re-encoded.
-   The swap machinery below stays in place with an empty registry, so
-   every film now takes the established plain-film fallback during
-   shield windows (it simply stays sharp), and a future round can
-   re-register twins with regTwin if the budget ever allows. */
+   While a BLOCK window is open, films swap to pre-blurred twin files
+   and back when it closes — driven by filmMotionBlur(). (CSS filter
+   tricks all failed on iOS, which routes <video> through a hardware
+   layer; hence baked twins, the route that made the -r films show.)
+   Keys are the runtime clip values, so the map resolves identically
+   in the space and the export. SIZE TRADE: ALL twins were dropped to
+   fit the samurai special films under the export cap — NO main film
+   was dropped or re-encoded. The machinery stays with an empty
+   registry: every film takes the plain-film fallback (stays sharp)
+   during windows, and regTwin can re-register twins if budget allows. */
 var BLUR_TWINS = {};
 var BLUR_REVERSE = {};
 var blurActive = false;
@@ -1159,7 +1153,7 @@ function quitToTitle() {
   bossComboMontageActive = false; cancelBossCombo(); /* no boss pop-up chain or montage survives a quit to title */
   defenseInterrupt = null; defenseCancel = null; defenseTurnBound = false; hordeWindowOverTurn = false; defenseHoldDeadline = 0;
   hordeAtkBusy = false; hordeAtkNextAt = 0;
-  stopBleed(); starFlightCancel(); starBusy = false; starNextAt = 0; /* no bleed or star survives a quit to title */
+  stopBleed(); starBusy = false; starNextAt = 0; /* no bleed or star survives a quit to title */
   S = freshState(best);
   S.muted = muted;
   window.SB = S;
@@ -1769,6 +1763,7 @@ function musicMuteSync() {
   if (S && S.muted) growlStop(); /* SOUND OFF silences a growl mid-roar immediately */
   if (S && S.muted) yourMoveStop(); /* SOUND OFF silences the samurai voice mid-line too */
   if (S && S.muted) starFlyStop(); /* SOUND OFF silences the star's flight sound mid-flight too */
+  if (S && S.muted) riseStop(); /* SOUND OFF silences the boss ground-rise sound too */
   if (S && S.muted) karateStop();
   if (!musicCur) return;
   var el = musicEl(musicCur);
@@ -1777,30 +1772,21 @@ function musicMuteSync() {
 }
 
 /* ================= BATTLE BED (streamed loop: horde + boss fights) =================
-   Jimmy's order: samurai-movie battle sounds in the background throughout
-   the whole horde — and carried into the boss battle too. ONE continuous
-   pre-mixed loop (sword swings, blade clashes, samurai shouts, zombie
-   groans) delivered exactly like the music — a plain streaming <audio>
-   element, NOT the WebAudio triggered-sample system. The file sits
-   BESIDE the page as "battle-bed.mp3" (a plain relative URL: never
-   inlined, never under assets/), loops at BED_VOL under the horde music
-   AND under the boss music (each MUSIC_VOL through its own element).
-   LAW: it starts at horde cycle starts (startCycle, where the "battle"
-   music is cued), carries STRAIGHT THROUGH the boss entrance and plays
-   under the boss music for the whole duel, and stops + rewinds the
-   moment the boss dies (bossDies) — plus dimension entry, quit-to-title,
-   RUN OVER and RUN COMPLETE. It never plays in the dimension, never on
-   the title screen, and never on the steal/pick screens after a boss
-   dies. All start/stop decisions route through bedSync(), keyed off the
-   game's real state, so the conditions cannot drift: the horde branch
-   keys on the "battle" music cue; the boss branch keys on a live boss +
-   a boss-fight phase (never on the music cue, so the entrance window
-   where S.boss is set but the cue is still "battle" cannot hiccup it).
-   FAILURE SAFETY: stream errors are swallowed like the music elements',
-   a rejected play() is caught, and a failed bed gets exactly ONE retry,
-   at the next horde cycle start only (bedStart) — pause/mute syncs never
-   retry it, and a fresh run (newRun) resets the failure state. A missing
-   or failed battle-bed.mp3 never breaks or delays the run. */
+   Jimmy: samurai-movie battle sounds under the whole horde AND the
+   boss battle. ONE pre-mixed loop (swings, clashes, shouts, groans) on
+   a plain streaming <audio> element like the music — the file sits
+   BESIDE the page as "battle-bed.mp3" (plain relative URL, never
+   inlined, never under assets/), looping at BED_VOL under both musics.
+   LAW: starts at horde cycle starts (startCycle, with the "battle"
+   cue), carries THROUGH the boss entrance and the whole duel, stops +
+   rewinds the moment the boss dies — plus dimension entry,
+   quit-to-title, RUN OVER and RUN COMPLETE. Never in the dimension,
+   on title, or on steal/pick screens. All decisions route through
+   bedSync() keyed off real state: the horde branch keys on the
+   "battle" cue; the boss branch on a live boss + boss-fight phase.
+   FAILURE SAFETY: errors swallowed, rejected play() caught, exactly
+   ONE retry at the next horde cycle start (bedStart); newRun resets
+   the failure state. A missing bed never breaks or delays the run. */
 var BED_VOL = 0.4;
 var bedElCache = null;
 var bedFailed = false;     /* the last play attempt (or the stream itself) failed */
@@ -1914,6 +1900,48 @@ function growlStop() {
   try { growlElCache.currentTime = 0; } catch (e) {}
 }
 
+/* ================= BOSS GROUND-RISE SOUND (streamed one-shot) =================
+   The earth breaking as the boss comes out of the ground. Same element
+   pattern as the growl: lazy plain <audio> on the plain relative URL
+   "boss-rise.mp3" (BESIDE the page, never inlined, never under
+   assets/), errors swallowed — a missing file leaves the growl alone.
+   Fires at EVERY boss entrance in startBoss, layered WITH the growl;
+   never at technique/smolder growls. risePreload() warms it in newRun;
+   riseStop() (musicMuteSync) silences it on SOUND OFF. */
+var RISE_VOL = 0.8;
+var riseElCache = null;
+var risePlays = 0;
+var riseFailed = false;
+function riseElFn() {
+  if (!riseElCache) {
+    var el = new Audio();
+    el.src = "boss-rise.mp3";
+    el.loop = false;
+    el.preload = "auto";
+    el.volume = RISE_VOL;
+    el.addEventListener("error", function () { riseFailed = true; /* stream failed: stay silent, game plays on */ });
+    riseElCache = el;
+  }
+  return riseElCache;
+}
+function risePreload() {
+  try { var el = riseElFn(); if (el.load) el.load(); } catch (e) {}
+}
+function risePlay() {
+  if (!S || S.muted || S.paused) return;
+  var el = riseElFn();
+  if (riseFailed || el.error || el.networkState === 3) return; /* the clip cannot play: the growl carries the entrance alone */
+  try { el.pause(); } catch (e) {}
+  try { el.currentTime = 0; } catch (e) {}
+  risePlays++;
+  try { var p = el.play(); if (p && p.catch) p.catch(function () { riseFailed = true; }); } catch (e) {}
+}
+function riseStop() {
+  if (!riseElCache) return;
+  try { riseElCache.pause(); } catch (e) {}
+  try { riseElCache.currentTime = 0; } catch (e) {}
+}
+
 /* ================= SAMURAI VOICE (one-shot streamed line) =================
    Jimmy's order: when the choices open, a samurai voice calls the pick —
    quick and sharp. A one-shot <audio> element streaming the plain
@@ -1963,22 +1991,17 @@ function yourMoveStop() {
 }
 
 /* ================= STAR FLY SOUND (streamed clip: ninja-star FILM path only) =================
-   Jimmy's order: the approved star film gets the classic kung-fu-movie
-   shuriken sound — a throw thwip + metallic tick, then a flutter-chopped
-   rising whoosh through the flight, ending clean at the shield pop. ONE
-   plain streaming <audio> element ("star-fly.mp3", beside the export
-   exactly like your-move.mp3 / boss-growl.mp3), NEVER inlined.
-   starFlyPlay() fires ONLY on the film path of launchStar, at the moment
-   the film starts playing, and restarts the clip from 0 on every fire.
-   starFlyPreload() warms the element at run start (newRun, beside
-   yourMovePreload); starFlyStop() (from musicMuteSync) cuts it
-   mid-flight the moment SOUND is toggled OFF, exactly like the growl
-   and the voice. If the element has ERRORED (e.g. the file 404'd),
-   starFlyPlay() returns false and launchStarFilm fires the existing
-   synth whoosh instead — never both together, never silence by
-   accident. The DRAWN-fallback star event never touches this clip: it
-   keeps its synth whoosh exactly as before. starFlyPlays counts actual
-   clip plays for the test rig (SB_DEBUG.starFly). */
+   Jimmy: the approved star film gets the classic kung-fu shuriken
+   sound — throw thwip + metallic tick, then a flutter-chopped rising
+   whoosh, ending clean at the shield pop. ONE plain streaming <audio>
+   element ("star-fly.mp3", beside the page like your-move.mp3),
+   NEVER inlined. starFlyPlay() fires ONLY on the film path, as the
+   film starts, restarting from 0 every fire. starFlyPreload() warms
+   it in newRun; starFlyStop() (musicMuteSync) cuts it on SOUND OFF.
+   If the element ERRORED, starFlyPlay() returns false and
+   launchStarFilm fires the synth whoosh instead — never both. The
+   no-film fallback event keeps its synth whoosh and never touches
+   this clip. starFlyPlays counts plays (SB_DEBUG.starFly). */
 var STARFLY_VOL = 0.7;
 var starFlyElCache = null;
 var starFlyPlays = 0;
@@ -2132,7 +2155,7 @@ var moveFilmActive = false; /* true while a pressed choice's film owns the back 
 var bossDeathSeq = false; /* true only while bossDies plays the boss death film: the film layers belong to CLIPS.duelDeath alone — every other playClip/playSam call resolves instantly without touching its element, and setFilm/setSam ignore every other src, so an in-flight strike flow can never steal the layer from the death film */
 var filmLogical = null; /* the logical (unblurred) src last set on #film — the element itself may be showing its blurred twin while a shield window is open */
 function setFilm(src, opts) {
-  if (bossDeathSeq && src !== CLIPS.duelDeath) return;
+  if (bossDeathSeq && src !== CLIPS.duelDeath && src !== stepbackCurSrc) return;
   opts = opts || {};
   var wantLoop = !!opts.loop;
   filmLogical = src;
@@ -2145,7 +2168,7 @@ function setFilm(src, opts) {
 }
 var filmPendingCall = null;
 function playClip(src, opts) {
-  if (bossDeathSeq && src !== CLIPS.duelDeath) return Promise.resolve();
+  if (bossDeathSeq && src !== CLIPS.duelDeath && src !== stepbackCurSrc) return Promise.resolve();
   opts = opts || {};
   if (filmPendingCall) { var prevFilmCall = filmPendingCall; filmPendingCall = null; prevFilmCall.resolveNow(); }
   return new Promise(function (res) {
@@ -2202,7 +2225,7 @@ function playClip(src, opts) {
 var samEl = $("samCenter");
 var samLogical = null; /* the logical (unblurred) src last set on #samCenter */
 function setSam(src, opts) {
-  if (bossDeathSeq && src !== CLIPS.duelDeath) return;
+  if (bossDeathSeq && src !== CLIPS.duelDeath && src !== stepbackCurSrc) return;
   opts = opts || {};
   if (opts.rate) { try { samEl.playbackRate = opts.rate; } catch (e) {} }
   var wantLoop = !!opts.loop;
@@ -2215,7 +2238,7 @@ function setSam(src, opts) {
 }
 var samPendingCall = null;
 function playSam(src, opts) {
-  if (bossDeathSeq && src !== CLIPS.duelDeath) return Promise.resolve();
+  if (bossDeathSeq && src !== CLIPS.duelDeath && src !== stepbackCurSrc) return Promise.resolve();
   opts = opts || {};
   if (samPendingCall) { var prevSamCall = samPendingCall; samPendingCall = null; prevSamCall.resolveNow(); }
   return new Promise(function (res) {
@@ -2377,6 +2400,86 @@ function idleFilm() {
   }
   else hordeStageIdle();
 }
+
+/* ====== AUTO-MISS WHIFFS ======
+   Jimmy: the pause stance is gone — the stand-still never loops.
+   ONE watcher on its own pause-frozen clock ACCUMULATES hold
+   time per seat and latches. (Old triggers never fired: the boss
+   seat gated on isOneShotPlayingOnFilm(), which counts a PAUSED
+   non-loop film as playing; the horde seat needed one fully-
+   aligned poll.) BOSS: accumulate while
+   the film sits paused/ended on the hold in choosing/waiting; at
+   ~2.6s fire + reset. HORDE: accumulate while the center idle loop
+   shows; at the idle's beat (duration-0.35, else ~5.65s) the whiff
+   latches DUE, firing once the back layer is free. Any real film,
+   phase change, modal, pause or death resets accumulation (and
+   latch). A whiff is a move film like doPlayerMove — angle
+   roll, playClip shape, swing sound only (scheduleSwipe, cancelled
+   at film end): NO shout/connect/karate/streak, ZERO gameplay
+   effect. A real flow taking #film mid-whiff ends it. */
+var whiffFired = 0;
+var whiffLastMove = null;
+var whiffBusy = false;
+var whiffBossAcc = 0;
+var whiffHordeAcc = 0;
+var whiffHordeDue = false;
+var whiffLastTick = 0;
+function whiffSeatLive(inBoss) {
+  if (!S || S.paused || S.hp <= 0 || bossDeathSeq) return false;
+  if (S.dim && S.dim.active) return false;
+  if (S.phase !== "choosing" && S.phase !== "waiting") return false;
+  if (MODAL_PHASES.indexOf(S.phase) >= 0) return false;
+  if (moveFilmActive || comboMontageActive || bossComboMontageActive) return false;
+  return inBoss ? !!S.boss : !S.boss;
+}
+async function fireWhiff(inBoss) {
+  if (whiffBusy) return;
+  whiffBusy = true;
+  var pool = MOVES.filter(function (m) { return inBoss || !m.bossOnly; });
+  var mv = pool[Math.floor(Math.random() * pool.length)];
+  whiffFired++; whiffLastMove = mv.id;
+  var flip = rollAngle(mv.id);
+  var src = inBoss ? (flip ? mv.bossClipR : mv.bossClip) : (flip ? mv.clipR : mv.clip);
+  hideSam();
+  moveFilmActive = true;
+  armBlurSnap(src);
+  var swipeTok = scheduleSwipe(mv, inBoss);
+  await playClip(src, { ms: inBoss ? 2400 : 1150 });
+  if (swipeTok) swipeTok.cancel(); /* no late swipe */
+  whiffBusy = false;
+  if (filmLogical !== src) return; /* taken over: whiff ends */
+  fireMoveBlurTransition(src);
+  moveFilmActive = false;
+  if (!S || S.hp <= 0 || bossDeathSeq) return;
+  if (inBoss) { if (S.boss) idleFilm(); }
+  else if (!S.boss) hordeStageIdle();
+}
+setInterval(function () {
+  var now = Date.now();
+  var dt = whiffLastTick ? Math.min(250, Math.max(0, now - whiffLastTick)) : 100;
+  whiffLastTick = now;
+  if (!S || S.paused) { whiffBossAcc = 0; whiffHordeAcc = 0; whiffHordeDue = false; return; }
+  if (S.boss) {
+    whiffHordeAcc = 0; whiffHordeDue = false;
+    if (!whiffBusy && whiffSeatLive(true) && (film.paused || film.ended)) {
+      whiffBossAcc += dt;
+      if (whiffBossAcc >= 2600) { whiffBossAcc = 0; fireWhiff(true); }
+    } else whiffBossAcc = 0;
+    return;
+  }
+  whiffBossAcc = 0;
+  var idleHold = !whiffBusy && whiffSeatLive(false) && hordePlayActive() && samLogical === CLIPS.idle && samEl.loop && samEl.style.display !== "none";
+  if (!idleHold) { whiffHordeAcc = 0; whiffHordeDue = false; return; }
+  if (!whiffHordeDue) {
+    whiffHordeAcc += dt;
+    var dur = samEl.duration;
+    var beat = (typeof dur === "number" && isFinite(dur) && dur > 0) ? (dur - 0.35) * 1000 : 5650;
+    if (whiffHordeAcc >= beat) whiffHordeDue = true;
+  }
+  if (whiffHordeDue && filmLogical === CLIPS.hordeIdle && !isOneShotPlayingOnFilm() && !moveFilmActive && !comboMontageActive && !bossComboMontageActive) {
+    whiffHordeDue = false; whiffHordeAcc = 0; fireWhiff(false);
+  }
+}, 100);
 
 /* ================= HUD ================= */
 function abLvl(id) { return (S && S.abilities[id]) || 0; }
@@ -3041,14 +3144,47 @@ function renderCards() {
    at the first steal and is gone again when a death wipe empties
    S.stolenOwned. It renders wherever the choice cards render (horde and
    boss fights alike) because renderCards rebuilds it every time. */
+/* ================= SPECIAL SWAP (benched ⇄ loaded) =================
+   Jimmy's pick: swap loaded specials anytime from the acquired row.
+   Tap a BENCHED active chip to arm swap mode (loaded cards pulse);
+   tap a loaded card and the two trade places in S.stolenLoaded; tap
+   the chip again to cancel. No modal, no pick screen.
+   S.specialReadyAt is keyed by name and NEVER touched — each special
+   keeps its own 120s countdown. Passives never swap. */
+var swapArmedKey = null;
+function swapAvailable() {
+  if (!S || S.paused || S.hp <= 0) return false;
+  if (S.dim && S.dim.active) return false;
+  if (S.phase !== "choosing" && S.phase !== "waiting") return false;
+  if (MODAL_PHASES.indexOf(S.phase) >= 0) return false;
+  if (moveFilmActive || comboMontageActive || bossComboMontageActive) return false;
+  var row = $("acquiredRow");
+  if (!row || row.style.display === "none" || row.style.display === "") return false;
+  return true;
+}
+function onBenchedTap(key) {
+  if (!swapAvailable()) return;
+  if (!S.stolenOwned[key] || S.stolenLoaded.indexOf(key) >= 0) return;
+  swapArmedKey = (swapArmedKey === key) ? null : key;
+  renderAcquired();
+}
+function doSwapLoaded(loadedKey) {
+  var i = S.stolenLoaded.indexOf(loadedKey);
+  if (i < 0 || swapArmedKey == null || S.stolenLoaded.indexOf(swapArmedKey) >= 0) { swapArmedKey = null; renderAcquired(); return; }
+  S.stolenLoaded[i] = swapArmedKey; /* membership only: countdowns key off the name and never move */
+  swapArmedKey = null;
+  renderAcquired();
+}
 function renderAcquired() {
   var row = $("acquiredRow"); if (!row) return;
+  if (swapArmedKey != null && !swapAvailable()) swapArmedKey = null; /* any modal open / phase change / pause starves swap mode */
   row.innerHTML = "";
   var owned = S ? Object.keys(S.stolenOwned) : [];
   if (!owned.length) { row.style.display = "none"; syncAcqOffset(); return; }
   stolenActiveList().forEach(function (sp) {
     var d = document.createElement("button"); d.type = "button"; d.className = "card grey";
     d.innerHTML = '<div class="badge"></div><div class="ic">' + sp.icon + '</div><div class="nm">' + sp.name + '</div><div class="sb">' + sp.sub + '</div>';
+    if (swapArmedKey != null) d.classList.add("swapTarget"); /* swap mode: the loaded cards pulse as trade targets */
     d.addEventListener("click", function () { onSpecial(sp); });
     row.appendChild(d); cardEls.push({ el: d, key: sp.key, readyAt: sp.readyAt, badge: d.querySelector(".badge"), isSpecial: true });
   });
@@ -3056,9 +3192,10 @@ function renderAcquired() {
     var sp = S.stolenOwned[key];
     if (!sp || sp.def.type !== "active") return;
     if (S.stolenLoaded.indexOf(key) >= 0) return;
-    var bc = document.createElement("span"); bc.className = "acqChip benched";
+    var bc = document.createElement("button"); bc.type = "button"; bc.className = "acqChip benched" + (swapArmedKey === key ? " armed" : "");
     bc.style.borderColor = KINDS[sp.def.kind].color;
     bc.textContent = sp.def.name + " \u00B7 BENCHED";
+    (function (k) { bc.addEventListener("click", function () { onBenchedTap(k); }); })(key);
     row.appendChild(bc);
   });
   owned.forEach(function (key) {
@@ -3294,41 +3431,26 @@ function killZombies(n, silent, noComboCharge) {
 }
 
 /* ================= COMBO (horde fights only) =================
-   Jimmy's order: a COMBO button that charges on zombie kills — every 4
-   kills banked it turns READY and FLASHES gold; pressing it fires a
-   fast-paced montage movie: the four choice-move horde films (Spinning
-   Cut, Wide Open Cut, Spinning Kick, Quick Long Slash) in quick
-   succession, each a SHORT CUT starting ~300ms before its swing and
-   running ~1.1s, back to back with no gaps (~4.5s total), killing a
-   random 4–10 zombies spread across the cuts.
-   CHARGE BANK: S.comboBank is a running count of horde kills from ANY
-   source (moves, Poison Fog, counters, thorn retaliation, stolen
-   specials — everything that flows through killZombies) EXCEPT the
-   combo's own kills, which are credited with noComboCharge so the
-   combo can never recharge itself. READY at bank >= 4; firing consumes
-   exactly 4 and any remainder stays banked toward the next combo (6
-   kills = one READY combo + 2/4 still banked after firing; 8+ banked
-   leaves it READY again). Boss fights charge nothing (killZombies is
-   never the boss-damage path) and dimension kills never reach
-   killZombies at all — they are a separate pool — and chargeCombo
-   double-gates on both, so the bank is horde-only and is PRESERVED,
-   untouched, while a boss fight or the dimension runs.
-   AVAILABILITY: exactly the choice cards' availability — pressable
-   only while the choice set is presented (phase "choosing", or a
-   turn-free shield window open over the choices); grey/inert at every
-   other time, and inert while its own montage plays. Firing disarms
-   the hesitation pick clock like a pick does; the clock re-arms fresh
-   when the montage hands the choices back.
-   LIVE FIGHT: the montage owns the back film layer like a move film
-   (moveFilmActive, so strike/hurt films route to the center samurai
-   layer) and freezes NOTHING — zombie strikes still launch and
-   resolve, the shield window still works, and every montage timer is
-   pause-aware (pTimeout) like the rest of the game. The montage's
-   short cuts are the ONE ordered exception to the full-clip law, and
-   they apply only inside the montage: regular move films are
-   untouched. No new film assets — the cuts reuse the four existing
-   horde move films, always the NORMAL variant (never the
-   angle-reversed -r encode): the montage is a fixed sequence. */
+   Jimmy: a COMBO button that charges on zombie kills — every 4 kills
+   banked it turns READY and FLASHES gold; pressing it fires a fast
+   montage: the four choice-move horde films in quick succession, each
+   a SHORT CUT starting ~300ms before its swing, running ~1.1s, back
+   to back (~4.5s total), killing a random 4–10 zombies across the cuts.
+   CHARGE BANK: S.comboBank counts horde kills from ANY source through
+   killZombies EXCEPT the combo's own kills (noComboCharge — it can
+   never recharge itself). READY at bank >= 4; firing consumes exactly
+   4, remainder stays banked. Boss fights charge nothing and dimension
+   kills are a separate pool; the bank is horde-only and PRESERVED
+   untouched while a boss fight or the dimension runs.
+   AVAILABILITY: exactly the choice cards' — pressable only while the
+   set is presented (phase "choosing", or a turn-free shield window
+   over the choices); inert otherwise and during its own montage.
+   Firing disarms the pick clock like a pick; it re-arms fresh after.
+   LIVE FIGHT: the montage owns the back layer like a move film
+   (moveFilmActive) and freezes NOTHING — strikes, shield windows and
+   pause-aware timers all keep running. The short cuts are the ONE
+   exception to the full-clip law, inside the montage only; the cuts
+   reuse the four horde move films, always the NORMAL variant. */
 var comboMontageActive = false;
 var COMBO_CUT_MS = 1100;
 /* swing points measured in the horde films (the SWIPE_OFFSETS horde
@@ -3508,44 +3630,28 @@ function runComboMontage(shares) {
   playCut();
 }
 /* ================= COMBO — BOSS FIGHTS (random pop-ups) =================
-   Jimmy's order: "Combos can be used on bosses but they pop up
-   randomly." A boss fight has no zombie kills to charge the bank, so
-   the SAME button (same row, same gold ready-flash) instead POPS UP AT
-   RANDOM: the first pop-up comes a random 20–45s after the boss's
-   entrance (armBossCombo, called from startBoss the moment the boss
-   exists), it stays up flashing for a 5s window, and if it is not
-   pressed it vanishes with no effect; the next pop-up follows a fresh
-   random 20–45s gap (after a miss, and after a fired montage ends).
-   The horde charge bank is neither charged nor consumed by any of
-   this — boss pop-ups are their own chain, keyed to the boss object
-   they were armed for, so a stale chain can never fire into a later
-   boss or a new run. All timers are pTimeout (pause-aware), like the
-   rest of the game.
-   PRESSING it (only while the choice set is pickable — the same
-   availability law as the horde combo: phase "choosing", or a
-   turn-free shield window over the choices) fires the same fast
-   montage construction, but with the DUEL films: Spinning Cut, Wide
-   Open Cut, Spinning Kick, Quick Long Slash in quick cuts from their
-   swing moments (the SWIPE_OFFSETS duel values: 1200 / 2200 / 2550 /
-   1650ms; each cut starts 300ms before its swing and runs the same
-   1.1s as a horde cut, back to back, ~4.5s total, always the NORMAL
-   duel encode, never the -r mirror). Each cut deals that move's
-   standard boss damage (its MOVES bossDmg: 18 / 14 / 10 / 26) at its
-   swing moment, printed as it lands; the damage is applied DIRECTLY
-   to the boss's HP (the doStolenActive precedent), never through
-   damageBoss — no boss-block roll, no decoy, no Ice Armor halving,
-   no stolen-passive procs — so the four cuts always total exactly
-   68, shown at the end as "COMBO — 68" while the boss HP bar drops
-   by 68. If a cut takes the boss to 0, the montage stops after that
-   cut, the total dealt is shown, and the normal boss-death flow
-   follows (afterPlayerHitBoss → bossDies: death film, steal, …).
-   The montage owns the back film layer like a move film
-   (moveFilmActive, so strike/hurt films route to the center layer)
-   and freezes NOTHING else: his techniques, the pick clock (disarmed
-   by the press like any pick, re-armed fresh when the montage hands
-   the choices back) and shield windows all keep their standing laws.
-   No combo in the dimension: the chain only ever arms on a boss, and
-   the dimension never has one. */
+   Jimmy: "Combos can be used on bosses but they pop up randomly." No
+   kills charge the bank in a boss fight, so the SAME button POPS UP AT
+   RANDOM: first pop-up a random 20–45s after the entrance
+   (armBossCombo, from startBoss), up flashing for a 5s window, then
+   gone with no effect; the next follows a fresh 20–45s gap (after a
+   miss and after a fired montage). The horde bank is untouched by
+   this — boss pop-ups are their own chain, keyed to the boss object,
+   so a stale chain never fires into a later boss or run. All timers
+   pTimeout (pause-aware).
+   PRESSING (only while the choice set is pickable, as the horde
+   combo) fires the same montage construction with the DUEL films:
+   the four moves in quick cuts from their swing moments
+   (SWIPE_OFFSETS duel: 1200 / 2200 / 2550 / 1650ms; each cut starts
+   300ms before its swing, runs 1.1s, back to back, ~4.5s total,
+   always the NORMAL duel encode). Each cut deals its MOVES bossDmg
+   (18 / 14 / 10 / 26) at its swing moment, applied DIRECTLY to boss
+   HP (never damageBoss — no block roll, decoy, Ice Armor halving or
+   passive procs), so the cuts always total exactly 68 ("COMBO — 68").
+   A cut that takes the boss to 0 stops the montage after that cut and
+   the normal death flow follows. The montage owns the back layer
+   like a move film (moveFilmActive) and freezes NOTHING else. No
+   combo in the dimension (the chain only arms on a boss). */
 var bossComboUp = false;         /* a pop-up window is open right now */
 var bossComboTimer = null;       /* the one live chain timer (gap or window) */
 var bossComboBoss = null;        /* the boss object the chain belongs to */
@@ -3806,6 +3912,7 @@ function onMove(mv) {
   doPlayerMove(mv, false, t, missed);
 }
 function onSpecial(sp) {
+  if (swapArmedKey != null && S && S.stolenLoaded && S.stolenLoaded.indexOf(sp.key) >= 0) { doSwapLoaded(sp.key); return; } /* swap mode: a tap on a loaded card trades it for the armed benched special instead of firing */
   if (S && (S.blockedKeys || []).indexOf(sp.key) >= 0) { handleBlockedTap(sp.key); return; } /* BLOCKED tap (Fog): fires NOTHING — no pick, no countdown reset, no turn */
   if (comboMontageActive || bossComboMontageActive) return; /* a combo montage owns the back film layer until it ends: choice taps stay inert, exactly as while a choice film owns the turn */
   if (S.phase === "defense") { if (defenseTurnBound || hordeWindowOverTurn) return; }
@@ -4020,27 +4127,19 @@ async function doStolenActive(key, t) {
   hordeAnswer(t);
 }
 /* ================= SLICE STREAK (visible cut flash) =================
-   A BIG sweeping arc band of light over the film at the exact moment a
-   blade cut lands, in the film's own style — spawned ONLY by
-   bladeConnect below so sound and band can never drift apart. Each band
-   spans ~85–100% of the stage width across the fight's center: a
-   white-hot core band (10–16px) inside a much wider soft WHITE glow
-   band (~50–70px), built from layered SVG strokes with opacity falloff
-   (widest stroke faintest). The path carries a slight arc curve like a
-   swung blade's path, with a slight diagonal rise. Plain strokes +
-   opacity only: NO CSS filters anywhere (iOS drops filters on this
-   game's layers). DIRECTION FOLLOWS THE FILM: flip is the rollAngle
-   result doPlayerMove used to pick the clip — a reversed (-r) baked
-   film mirrors the band (arc/tilt geometry negated) AND reverses its
-   travel (.sliceAnimRev sweeps the opposite way to .sliceAnim). Each
-   band fades in fast, is fully gone in ~300ms, and its node is REMOVED
-   right after (animationend, with a timeout backstop) — it never
-   lingers. Every spawned band counts under SFXC.streak (a Flurry fan
-   of 3–4 counts 3–4). Kinds: "dagger" one big band (Spinning Cut /
-   Wide Open Cut), "long" the biggest, widest band (Quick Long Slash —
-   full stage width, widest glow), "fan" 3–4 big bands staggered
-   ~0/55/110/165ms for Sword Flurry, overlapping with slight vertical
-   offsets and varied tilts. */
+   A BIG sweeping arc band of light over the film at the moment a blade
+   cut lands — spawned ONLY by bladeConnect so sound and band never
+   drift apart. Each band spans ~85–100% of the stage width: a white-hot
+   core band (10–16px) inside a wider soft WHITE glow band (~50–70px),
+   layered SVG strokes with opacity falloff, a slight arc and diagonal
+   rise. Plain strokes + opacity only: NO CSS filters (iOS drops them).
+   DIRECTION FOLLOWS THE FILM: flip is doPlayerMove's rollAngle result —
+   a reversed (-r) film mirrors the band's geometry AND travel
+   (.sliceAnimRev). Gone in ~300ms; node REMOVED right after
+   (animationend + timeout backstop). Every band counts under
+   SFXC.streak. Kinds: "dagger" one big band (Spinning Cut / Wide Open
+   Cut), "long" the biggest (Quick Long Slash), "fan" 3–4 staggered
+   bands (Sword Flurry). */
 var SLICE_SVGNS = "http://www.w3.org/2000/svg";
 function spawnSliceStreak(kind, flip) {
   var layer = $("sliceFx"); if (!layer) return;
@@ -4114,21 +4213,17 @@ function bladeConnect(mv, n, flip, claim) {
   else if (playSnd) SFX.connect(n);
 }
 /* ================= SWIPE SYNC (film-clock) =================
-   Jimmy: "in the film please put the sword and dagger swipes." The swing
-   sounds (dagger #6 = slashSample on spin/wide/slash, sword #2 =
-   swordSample on flurry, synthesized whoosh("kick") on kick) used to fire
-   at move start, detached from the visible swing. They are now retimed
-   to the moment the blade sweep crosses in the film ACTUALLY playing:
-   offsets below are ms from film start, measured per clip (mirrored -r
-   films and blur twins share the base clip's timing; horde vs duel is
-   chosen exactly as the clip choice is: S.boss ? bossClip : clip). The
-   scheduler polls film.currentTime every 30ms and fires when the film
-   clock crosses the offset \u2014 because the film clock freezes under
-   pause, the swipe stays glued to the picture across pauses. A per-move
-   token guards it: if the move film is swapped out, the element is
-   replaced, or the turn dies before the offset, the pending swipe is
-   cancelled and never fires late over another film. The MISS path plays
-   the same film and still gets its swipe. */
+   Jimmy: "in the film please put the sword and dagger swipes." The
+   swing sounds (dagger #6 = slashSample on spin/wide/slash, sword #2 =
+   swordSample on flurry, whoosh("kick") on kick) are retimed from move
+   start to the moment the blade sweep crosses in the film ACTUALLY
+   playing: offsets are ms from film start, measured per clip (-r
+   mirrors share the base timing; horde vs duel chosen as the clip is:
+   S.boss ? bossClip : clip). The scheduler polls film.currentTime
+   every 30ms — the film clock freezes under pause, so the swipe stays
+   glued to the picture. A per-move token guards it: film swapped,
+   element replaced or turn dead before the offset = cancelled, never
+   fired late over another film. The MISS path gets its swipe too. */
 var SWIPE_OFFSETS = {
   spin:   { horde: 1400, duel: 1200 },
   wide:   { horde: 1850, duel: 2200 },
@@ -5046,23 +5141,18 @@ async function hordeAnswer(t) {
 }
 
 /* ================= HORDE ATTACK RHYTHM =================
-   During horde play a zombie strike pops up at a RANDOM moment: after a
-   strike RESOLVES (caught or expired), the next strike is rolled fresh at
-   1–10 seconds later (hordeGapMs) — never on a fixed beat. One random zombie
-   throws one random strike (lunge/swipe/grab on the back layer, groan at
-   launch), and its ONE shield opens with the 3-second block window. The
-   rhythm is independent of the player's turns — strikes come while choosing,
-   while the choices wait greyed, and between turns. No strikes while a modal
-   flow is active (draft, steal, boss entrance/death, arch, death, title,
-   game over) or a boss fight is running: if a strike falls due during a
-   modal, the roll happens after the modal clears. FULLY LIVE (Jimmy's
-   ruling — nothing has to stop): a strike that falls due while a choice
-   animation is playing launches right then, on schedule — its shield pops
-   up mid-animation in the fight-area zone and counts down in real time, and
-   if the window expires mid-animation the hit lands live (damage, scratch,
-   hurt film on the center layer) while the move film keeps playing on the
-   back layer, untouched. Only one shield is ever on screen: a new strike
-   never launches while another window is still open. */
+   During horde play a zombie strike pops up at a RANDOM moment: after
+   a strike RESOLVES, the next is rolled fresh at 1–10s (hordeGapMs) —
+   never a fixed beat. One random strike (lunge/swipe/grab, groan at
+   launch); its ONE shield opens with the 3s block window. Independent
+   of the player's turns — strikes come while choosing, waiting greyed,
+   and between turns. None during modal flows or boss fights; a strike
+   due during a modal re-rolls after it clears. FULLY LIVE (Jimmy):
+   a strike due while a choice film plays launches on schedule — the
+   shield pops mid-animation and counts down in real time; if the
+   window expires mid-animation the hit lands live (damage, scratch,
+   hurt film center) while the move film plays on, untouched. Only one
+   shield is ever on screen. */
 var hordeAtkNextAt = 0;
 var hordeAtkBusy = false;
 function hordeGapMs() { return 1000 + Math.random() * 9000; }
@@ -5102,39 +5192,26 @@ setInterval(function () {
   if (!hordeAtkBusy && Date.now() >= hordeAtkNextAt) launchHordeAttack();
 }, 100);
 /* ================= NINJA STAR (horde-only rogue event) =================
-   Some of the ninja zombies carry stars. Rogue-randomly during HORDE play
-   only — never while S.boss exists, entrance through death — a shuriken
-   materializes out of nowhere at the edge of the stage and spins in at the
-   samurai like a cinematic shot: no thrower, no zombie singled out.
-   THE FILM PATH (Jimmy's order): when the external ninja-star.mp4 clip
-   is loaded and ready, the event opens as that FILM and the ONE shield
-   pops at 2.40s on the film's own clock, the moment its zoom lands on
-   the samurai; from there the drawn star flies the last stretch across
-   the same defenseRoll window as a strike (same #blockBtn, same window
-   length, same catch rewards — TING, +5, Counter Blade and all). If
-   the film is not ready, the event runs exactly as before the film
-   existed: drawn star and shield together at launch. Catch it and the
-   star deflects off the shield and spins away under the shield physics.
-   Miss it and the star hits: no instant damage — instead the samurai
-   BLEEDS, −2 HP every second for 5 seconds (raw ticks, exactly like
-   tickDots: no Stone Skin reduction, no Thorn/Acid retaliation), with a
-   red "−2" floater per tick and a BLEEDING chip under the HP bar. A second
-   star hit while bleeding refreshes the 5 ticks — it never stacks and
-   never runs two chains. The scheduler mirrors the horde rhythm's 100ms
-   interval exactly: 10–25s gaps rolled at resolution and at first arm,
-   modal-held rolls re-roll, and an open shield window (phase "defense")
-   defers a due star a short beat — there is never more than one shield. */
+   Rogue-randomly during HORDE play only — never while S.boss exists.
+   THE FILM PATH: when the external ninja-star.mp4 clip is ready, the
+   event opens as that FILM and the ONE shield pops at 2.40s on the
+   film's own clock; the window is the same defenseRoll as a strike
+   (same #blockBtn, same catch rewards — TING, +5, Counter Blade).
+   Film not ready: the event runs on sound + shield pop alone — there
+   is NO drawn star anywhere anymore (Jimmy's order). Catch: spark
+   burst at the shield. Miss: no instant damage — the samurai BLEEDS,
+   −2 HP/sec for 5s (raw ticks like tickDots), red "−2" floater per
+   tick, BLEEDING chip under the HP bar; a second hit refreshes the 5
+   ticks, never stacks. Scheduler mirrors the horde rhythm: 10–25s
+   gaps rolled at resolution, modal-held rolls re-roll, an open shield
+   window defers a due star — never more than one shield. */
 var starNextAt = 0;
 var starBusy = false;
 var starLaunches = 0, starBlocks = 0, starHits = 0;
-var starFly = null; /* active flight state, or null */
-var starRaf = 0;
-var starLastTs = 0;
 var bleedTicksLeft = 0;
 var bleedTimer = null;
 var bleedTicksTotal = 0;
 function starGapMs() { return 10000 + Math.random() * 15000; }
-var STAR_SVG = '<svg viewBox="0 0 56 56"><polygon points="54,28 35.1,20.9 28,2 20.9,20.9 2,28 20.9,35.1 28,54 35.1,35.1" fill="#cfd6dd" stroke="#20242a" stroke-width="2" stroke-linejoin="round"/><circle cx="28" cy="28" r="4.5" fill="#20242a"/></svg>';
 /* ================= STAR FILM (external clip) =================
    ninja-star.mp4 lives BESIDE index.html as a plain relative URL,
    like battle-bed.mp3 / the solo special films: never inlined, never
@@ -5145,16 +5222,12 @@ var STAR_SVG = '<svg viewBox="0 0 56 56"><polygon points="54,28 35.1,20.9 28,2 2
 var STAR_FILM_URL = "ninja-star.mp4";
 var STAR_FILM_POP_S = 2.40; /* seconds on the film's own clock */
 var STAR_FILM_MS = 4000;
-/* STAR FILM LOADER (fetch-based): ninja-star.mp4 is fetched once as a
-   Blob at run start and kept as an object URL; READY when the fetch
-   completes. The old hidden-<video> preloader never became ready on
-   Jimmy's iPhone — iOS does not fetch preload video until it is
-   played — so every event took the drawn fallback there; fetch() has
-   no such policy. preloadStarFilm() keeps its run-start event-state
-   reset and kicks the fetch; startCycle retries a failed or
-   still-pending fetch at every horde cycle boundary. Readiness only
-   ever chooses WHICH path an event takes, never whether it fires; the
-   drawn fallback now triggers only on a genuine fetch failure. */
+/* STAR FILM LOADER (fetch-based): fetched once as a Blob at run start,
+   kept as an object URL; READY when the fetch completes (the old
+   hidden-<video> preloader never became ready on iOS — it does not
+   fetch preload video until played; fetch() has no such policy).
+   startCycle retries a failed/pending fetch at cycle boundaries.
+   Readiness only chooses WHICH path an event takes, never whether. */
 var starFilmFetch = { blobUrl: null, ready: false, loading: false };
 var starFilmCurSrc = STAR_FILM_URL; /* the src the running event actually plays: the blob URL once fetched */
 function fetchStarFilm() {
@@ -5181,6 +5254,30 @@ function starFilmReady() { return !!starFilmFetch.ready; }
 function starFilmSrc() {
   return (starFilmFetch.ready && starFilmFetch.blobUrl) || STAR_FILM_URL;
 }
+/* ================= BOSS STEP-BACK FILM (external clip) =================
+   boss-stepback.mp4 lives BESIDE index.html as a plain relative URL
+   (3.0s, silent: the samurai steps back from the fallen boss). Loaded
+   with the SAME fetch/Blob pattern as the star film: fetched at run
+   start (newRun), retried at startBoss, READY when the fetch completes.
+   Readiness never blocks the death sequence — not ready = skipped. */
+var STEPBACK_URL = "boss-stepback.mp4";
+var stepbackFetch = { blobUrl: null, ready: false, loading: false };
+var stepbackCurSrc = STEPBACK_URL; /* the src the death sequence actually plays: the blob URL once fetched — the bossDeathSeq layer guards key off it */
+function fetchStepback() {
+  if (stepbackFetch.ready || stepbackFetch.loading || typeof fetch !== "function") return;
+  stepbackFetch.loading = true;
+  fetch(STEPBACK_URL).then(function (r) {
+    if (!r.ok) throw new Error("http " + r.status);
+    return r.blob();
+  }).then(function (b) {
+    stepbackFetch.blobUrl = URL.createObjectURL(b);
+    stepbackFetch.ready = true; stepbackFetch.loading = false;
+  }).catch(function () { stepbackFetch.loading = false; });
+}
+function stepbackReady() { return !!stepbackFetch.ready; }
+function stepbackSrc() {
+  return (stepbackFetch.ready && stepbackFetch.blobUrl) || STEPBACK_URL;
+}
 /* film-event state (read by the test rig via SB_DEBUG.starState) */
 var starFilmSeq = 0; /* generation token: bumped at launch, cancel and newRun — stale handlers die on a mismatch */
 var starFilmPlaying = false;
@@ -5190,19 +5287,48 @@ var starFilmHold = false; /* WE set moveFilmActive for the running film (back-la
 var starFilmHost = null; /* "film" | "sam" | null — which element hosts the running star film */
 var starFilmPopDue = false; /* the pop is owed (clock hit 2.40s, or the film ended without ever reporting) */
 var starFilmDone = false; /* the film's play promise has resolved */
-/* the star window itself: drawn star + the ONE shield — the exact call
-   launchStar has always made, shared by fallback (at launch) and the
-   film path (at the pop) */
+/* CATCH FX: a brief metallic spark burst AT THE SHIELD — small bright
+   shards through the shieldFx physics loop (age pre-set so they live
+   ~0.5s). No star shape anywhere: the drawn shuriken is gone for good. */
+function starCatchFx() {
+  var btn = $("blockBtn"); if (!btn) return;
+  var stage = $("stage"); if (!stage) return;
+  var pos = shieldBtnPos();
+  var cx = pos.x + 90, cy = pos.y + 90;
+  for (var i = 0; i < 7; i++) {
+    var d = document.createElement("div");
+    d.setAttribute("aria-hidden", "true");
+    d.style.cssText = "position:absolute;width:9px;height:9px;z-index:49;pointer-events:none;background:#fff3b0;box-shadow:0 0 8px #ffd34d;border-radius:2px;left:" + cx + "px;top:" + cy + "px;";
+    stage.appendChild(d);
+    var ang = Math.random() * Math.PI * 2;
+    var spd = 260 + Math.random() * 420;
+    shieldFxLive.push({ el: d, type: "shard", x: cx, y: cy, x0: cx, y0: cy, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 120, spin: (Math.random() < 0.5 ? -1 : 1) * 540, rot: 0, age: 0.4 });
+  }
+  shieldFxEnsureLoop();
+}
+/* HIT FX: the red slash mark at the samurai's position (the .starSlash
+   element, kept) — the bleed itself starts in startBleed as always */
+function starSlashFx() {
+  var stage = $("stage"); if (!stage) return;
+  var W = stage.clientWidth || 0, H = stage.clientHeight || 0;
+  var slash = document.createElement("div");
+  slash.className = "starSlash";
+  slash.setAttribute("aria-hidden", "true");
+  slash.style.left = (W * 0.50 - 32) + "px"; slash.style.top = (H * 0.46 - 32) + "px";
+  stage.appendChild(slash);
+  pTimeout(function () { slash.style.opacity = "0"; }, 30);
+  pTimeout(function () { if (slash.parentNode) slash.parentNode.removeChild(slash); }, 650);
+}
+/* the star window itself: the ONE shield, no drawn star — shared by
+   fallback (at launch) and the film path (at the pop) */
 function starOpenWindow(resumePhase) {
-  starFlightStart(blockWindowSeconds());
   defenseRoll({ star: true, dmg: 0,
-    onStarBlock: function () { starBlocks++; starFlightDeflect(); },
-    onStarHit: function () { starHits++; starFlightImpact(); startBleed(); }
+    onStarBlock: function () { starBlocks++; starCatchFx(); },
+    onStarHit: function () { starHits++; starSlashFx(); startBleed(); }
   }).then(function (result) {
     starBusy = false;
     starNextAt = Date.now() + starGapMs(); /* the next gap is rolled at resolution, never at launch */
     hordeWindowOverTurn = false;
-    if (result === "interrupted") starFlightCancel();
     if (!S) return;
     if (S.phase === "defense") S.phase = resumePhase;
     if (S.hp <= 0) checkDeath();
@@ -5229,9 +5355,9 @@ function launchStar() {
   var resumePhase = S.phase;
   hordeWindowOverTurn = (resumePhase === "waiting" || resumePhase === "enemy" || resumePhase === "film");
   if (host) { launchStarFilm(resumePhase, host); return; }
-  /* FALLBACK — the film is not ready: today's event, byte-for-byte
-     (drawn star + shield together at launch, whoosh at launch). The
-     event never freezes and never skips. */
+  /* FALLBACK — the film is not ready: sound + shield pop alone
+     (whoosh at launch, the window, the same catch/miss outcomes).
+     The event never freezes and never skips. */
   starFilmPopped = false;
   starPopAtMs = -1;
   starFilmPlaying = false;
@@ -5304,7 +5430,7 @@ function starDoPop(token, resumePhase) {
   starFilmPopped = true;
   var hostEl = starHostEl();
   starPopAtMs = hostEl ? Math.round((hostEl.currentTime || 0) * 1000) : -1;
-  starOpenWindow(resumePhase); /* drawn star + shield, exactly as at a fallback launch */
+  starOpenWindow(resumePhase); /* the ONE shield window, exactly as at a fallback launch */
   if (starFilmDone) starFilmRelease(token); /* the film already ended while the pop waited out a strike window */
 }
 function starFilmOnEnded(token, resumePhase) {
@@ -5372,115 +5498,6 @@ setInterval(function () {
   if (starNextAt === -1 || starNextAt === 0) { starNextAt = Date.now() + starGapMs(); return; }
   if (!starBusy && !hordeAtkBusy && Date.now() >= starNextAt) launchStar();
 }, 100);
-/* ---- star flight: its own rAF loop, pause-frozen exactly like
-   shieldFxFrame (while paused the timestamp resets each frame and
-   nothing advances — no dt debt) ---- */
-function starFlightStart(winSec) {
-  starFlightCancel();
-  var stage = $("stage"); if (!stage) return;
-  var W = stage.clientWidth || 0, H = stage.clientHeight || 0;
-  var sx = W * (Math.random() < 0.5 ? 0.12 : 0.88);
-  var sy = H * 0.40 + Math.random() * H * 0.08;
-  var tx = W * 0.50, ty = H * 0.46;
-  var el = document.createElement("div");
-  el.id = "ninjaStar";
-  el.setAttribute("aria-hidden", "true");
-  el.innerHTML = STAR_SVG;
-  el.style.left = (sx - 28) + "px"; el.style.top = (sy - 28) + "px";
-  stage.appendChild(el);
-  /* spawn dressing: a silver streak at the materialize point, aimed at
-     the samurai, gone in ~180ms — the star comes out of nowhere */
-  var streak = document.createElement("div");
-  streak.className = "starStreak";
-  streak.setAttribute("aria-hidden", "true");
-  streak.style.left = (sx - 45) + "px"; streak.style.top = (sy - 3) + "px";
-  streak.style.transform = "rotate(" + (Math.atan2(ty - sy, tx - sx) * 180 / Math.PI) + "deg)";
-  stage.appendChild(streak);
-  pTimeout(function () { streak.style.opacity = "0"; }, 20);
-  pTimeout(function () { if (streak.parentNode) streak.parentNode.removeChild(streak); }, 260);
-  starFly = { el: el, sx: sx, sy: sy, tx: tx, ty: ty, x: sx, y: sy, rot: 0, elapsed: 0, winMs: Math.max(1, winSec * 1000), handedOff: false };
-  starLastTs = 0;
-  if (!starRaf) starRaf = requestAnimationFrame(starFrame);
-  /* no whoosh here: launchStar fires it at launch on both paths, so
-     the drawn flight never whooshes at the pop */
-}
-function starFrame(ts) {
-  starRaf = 0;
-  if (!starFly) { starLastTs = 0; return; }
-  starRaf = requestAnimationFrame(starFrame);
-  if (S && S.paused) { starLastTs = ts; return; } /* paused: hold frozen, no dt debt */
-  if (!starLastTs) starLastTs = ts;
-  var dt = Math.min(0.05, Math.max(0, (ts - starLastTs) / 1000)); starLastTs = ts;
-  var f = starFly;
-  f.elapsed += dt * 1000;
-  f.rot += dt * 1080; /* fast spin: three turns a second */
-  var p = Math.min(1, f.elapsed / f.winMs);
-  var e = Math.pow(p, 1.35); /* cruises, then speeds up at the end */
-  f.x = f.sx + (f.tx - f.sx) * e;
-  f.y = f.sy + (f.ty - f.sy) * e + Math.sin(p * Math.PI) * -30; /* slight arc */
-  var sc = f.elapsed < 120 ? 0.6 + 0.4 * (f.elapsed / 120) : 1; /* materializes 0.6 → 1 */
-  f.el.style.left = (f.x - 28) + "px";
-  f.el.style.top = (f.y - 28) + "px";
-  f.el.style.transform = "rotate(" + f.rot + "deg) scale(" + sc + ")";
-  /* at p >= 1 the star sits clamped at the samurai, still spinning, until
-     the window resolves at the same winSec moment */
-}
-function starFlightDeflect() {
-  if (!starFly) return;
-  var f = starFly;
-  if (starRaf) { cancelAnimationFrame(starRaf); starRaf = 0; }
-  starLastTs = 0;
-  var stage = $("stage"); var W = stage ? (stage.clientWidth || 0) : 0;
-  var lx = f.x - 28, ly = f.y - 28;
-  f.el.style.left = lx + "px"; f.el.style.top = ly + "px";
-  f.el.style.transform = "rotate(0deg)";
-  /* handed to the shield physics: it spins off screen and that loop
-     removes it — the flight code never touches this element again */
-  shieldFxLive.push({ el: f.el, type: "fly", x: lx, y: ly, x0: lx, y0: ly,
-    vx: (f.x < W / 2 ? -1 : 1) * (500 + Math.random() * 400),
-    vy: -(600 + Math.random() * 400),
-    spin: (Math.random() < 0.5 ? -1 : 1) * (500 + Math.random() * 400), rot: 0, age: 0 });
-  f.handedOff = true;
-  starFly = null;
-  shieldFxEnsureLoop();
-}
-function starFlightImpact() {
-  if (!starFly) return;
-  var f = starFly;
-  if (starRaf) { cancelAnimationFrame(starRaf); starRaf = 0; }
-  starLastTs = 0;
-  starFly = null;
-  var el = f.el;
-  el.classList.add("starHit");
-  el.style.transform = "translateY(26px) rotate(300deg)";
-  el.style.opacity = "0";
-  pTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 400);
-  var stage = $("stage"); if (!stage) return;
-  var W = stage.clientWidth || 0, H = stage.clientHeight || 0;
-  var slash = document.createElement("div");
-  slash.className = "starSlash";
-  slash.setAttribute("aria-hidden", "true");
-  slash.style.left = (W * 0.50 - 32) + "px"; slash.style.top = (H * 0.46 - 32) + "px";
-  stage.appendChild(slash);
-  pTimeout(function () { slash.style.opacity = "0"; }, 30);
-  pTimeout(function () { if (slash.parentNode) slash.parentNode.removeChild(slash); }, 650);
-}
-function starFlightCancel() {
-  if (starRaf) { cancelAnimationFrame(starRaf); starRaf = 0; }
-  starLastTs = 0;
-  if (starFly) {
-    if (!starFly.handedOff && starFly.el.parentNode) starFly.el.parentNode.removeChild(starFly.el);
-    starFly = null;
-  }
-  /* a stray star element (e.g. mid-impact-fade) goes too — unless the
-     shield physics owns it now (a deflected star still flying off) */
-  var stray = $("ninjaStar");
-  if (stray && stray.parentNode) {
-    var inFx = false;
-    for (var i = 0; i < shieldFxLive.length; i++) if (shieldFxLive[i].el === stray) { inFx = true; break; }
-    if (!inFx) stray.parentNode.removeChild(stray);
-  }
-}
 /* ---- BLEED: a per-second pTimeout chain, pause-frozen like
    startVenomPoison; ticks are RAW −2 (never damagePlayer) ---- */
 function startBleed() {
@@ -5617,7 +5634,7 @@ function rollKind() {
 }
 async function startBoss() {
   if (S.boss || S.hp <= 0) return;
-  fetchStarFilm(); preloadSoloSpecials(); /* boss entrance re-check: any star/solo film not yet ready (re)starts its fetch now */
+  fetchStarFilm(); fetchStepback(); preloadSoloSpecials(); /* boss entrance re-check: any star/step-back/solo film not yet ready (re)starts its fetch now */
   /* ONLY ONE SHIELD, EVER: a horde-rhythm shield window can still be open at
      the moment the entrance fires (the cycle clock crosses 135s during the
      defense phase). Close that window FIRST — its timers cleared, the button
@@ -5634,7 +5651,6 @@ async function startBoss() {
      firing during the duel — the = 0 reset here is belt-and-braces.) */
   stopBleed();
   starNextAt = 0;
-  starFlightCancel();
   S.phase = "bossIn";
   hideChoices();
   hideSam(); /* boss films carry both fighters; center layer stays hidden */
@@ -5694,6 +5710,7 @@ async function startBoss() {
   }
   SFX.sting();
   growlPlay(); /* the boss announces himself with the growl as he enters */
+  risePlay(); /* the ground breaks as he rises out of it — layered with the growl, every entrance */
   playMusic("boss"); /* the battle bed carries straight through the entrance and rolls under the boss music (bedSync re-checks under the boss gate) */
   await playClip(CLIPS.duelIn, { rate: 0.6, ms: 3400 });
   if (S.boss === thisBoss) { /* announce only if this boss is still the live boss */
@@ -5784,7 +5801,16 @@ async function bossDies() {
   }
   SFX.sting();
   await playClip(CLIPS.duelDeath, { rate: 0.6, ms: 6000 });
-  bossDeathSeq = false; /* death film played in full: the steal screen, the Boss-5 Mystic Shadow sequence and the run-complete arch film that follow play their films normally */
+  /* STEP-BACK: with the boss down, the samurai steps back from the body
+     (external boss-stepback.mp4, played in full) before the spoils. The
+     death-sequence exclusivity covers BOTH films — bossDeathSeq clears
+     only after this await. Not ready / fetch failed: skipped, and the
+     flow proceeds exactly as it did before the film existed. */
+  if (stepbackReady()) {
+    stepbackCurSrc = stepbackSrc();
+    await playClip(stepbackCurSrc, { ms: 3200 });
+  }
+  bossDeathSeq = false; /* death + step-back films played in full: the steal screen, the Boss-5 Mystic Shadow sequence and the run-complete arch film that follow play their films normally */
   centerMsg("BOSS DOWN +500", 1600, "#ffd34d");
   /* BOSS 5 DOWN: if the dimension has not struck yet this run, its slot
      was 5 — the Mystic Shadow tears the world open now and RUN COMPLETE
@@ -5981,16 +6007,18 @@ function newRun(fromDeath) {
   window.SB = S;
   preloadSoloSpecials(); /* the four external solo special films start loading at run start, so they are ready long before the boss entrance */
   preloadStarFilm(); /* the external ninja-star film warms up at run start too, so a star event can take the film path from the first roll on */
+  fetchStepback(); /* the external boss step-back film fetches at run start too, so it is in hand long before the first boss dies */
   yourMovePreload(); /* the samurai voice clip warms up at run start too, so the first call fires instantly */
   starFlyPreload(); /* the star-fly clip warms up at run start too, so the film path's flight sound fires instantly */
   karatePreload(); /* karate clips warm at run start too */
+  risePreload(); /* the boss ground-rise clip warms at run start too, so the first entrance cracks instantly */
   blurActive = false; /* a fresh run never inherits an open window's blur state — the next setFilm/setSam deal originals */
   letterbox(false); /* a fresh run never inherits the cinematic boss layers */
   var nbt = $("bossTitle"); if (nbt) nbt.classList.remove("show");
   var nbv = $("bossHitVignette"); if (nbv) nbv.classList.remove("pulse");
   film.classList.remove("shake2", "shake3", "shake4", "shakeHeavy");
   clearShieldFx(); shieldGestureTarget = null; /* a fresh run never inherits a flying shield or shards */
-  stopBleed(); starFlightCancel(); starBusy = false; starNextAt = 0; /* a fresh run never inherits a bleed or a flying star */
+  stopBleed(); starBusy = false; starNextAt = 0; /* a fresh run never inherits a bleed or a star event */
   hideBlurTransition(); /* a fresh run never inherits a blur transition */
   /* the dimension strikes EXACTLY ONCE per run, at a slot rolled here:
      1–4 = at the arch transition after Dungeon 1/2/3/4 (entering Dungeon
@@ -6094,22 +6122,14 @@ setInterval(function () {
 }, 250);
 /* ================= HP REGENERATION =================
    Jimmy: "Make samurai hp slowly recover thru time." +1 HP every 3.0s
-   of LIVE realm-fight time, capped at S.maxHp. This ticks on the
-   fight's own clock, on the same 250ms cadence as the cycle clock
-   above: it runs only in the live realm phases (choosing / film /
-   enemy / defense / waiting — horde cycles AND boss fights alike,
-   move films included), and it holds everywhere the fight clocks
-   hold — while paused (S.paused, incl. the resume countdown, which
-   keeps S.paused set until finishResume), inside every modal phase
-   (draft / steal / bossIn / bossdead / arch / mystic / teleport /
-   notice-on-title / dead / complete — none are in the live list),
-   and never while the dimension is active (its pool is S.dim.hp,
-   never touched here). No floaters, no messages: the HP bar and
-   number climbing via updateHUD() is the whole presentation.
-   S.regenTicks counts total HP actually restored by regen (readable
-   via SB_DEBUG.state()); while at full HP the accumulator is held
-   at 0, so the next heal always takes a full 3.0s of live time
-   after HP drops below max. */
+   of LIVE realm-fight time, capped at S.maxHp, on the fight's own
+   clock (250ms cadence): live realm phases only (choosing / film /
+   enemy / defense / waiting — horde and boss fights alike), held
+   while paused and in every modal phase, never in the dimension
+   (its pool is S.dim.hp). No floaters or messages — the HP bar
+   climbing via updateHUD() is the whole presentation. S.regenTicks
+   counts HP restored; at full HP the accumulator holds at 0, so the
+   next heal always takes a full 3.0s after HP drops below max. */
 setInterval(function () {
   if (!S || S.paused) return;
   if (S.hp <= 0) return;
@@ -7227,6 +7247,9 @@ window.SB_DEBUG = {
   yourMove: function () { var el = yourMoveElCache; return { plays: yourMovePlays, exists: !!el, src: el ? (el.getAttribute("src") || el.src || "") : null, paused: el ? !!el.paused : true, currentTime: el ? (el.currentTime || 0) : 0, volume: YOURMOVE_VOL }; },
   yourMoveLabel: function () { var el = $("yourMoveLabel"); return { visible: !!(el && el.classList.contains("on")), text: el ? (el.textContent || "") : "" }; },
   starFly: function () { var el = starFlyElCache; return { plays: starFlyPlays, currentTime: el ? (el.currentTime || 0) : -1, src: el ? (el.getAttribute("src") || el.src || "") : "star-fly.mp3" }; },
+  whiff: function () { return { fired: whiffFired, lastMove: whiffLastMove }; },
+  rise: function () { var el = riseElCache; return { plays: risePlays, currentTime: el ? (el.currentTime || 0) : -1 }; },
+  swap: function () { return { armed: swapArmedKey, loaded: S ? (S.stolenLoaded || []).slice() : [] }; },
   karate: function () { var f = []; for (var i = 0; i < 4; i++) if (karateFailed[i]) f.push(KARATE_FILES[i]); return { plays: SFXC.karate, last: karateLast, failed: f }; },
   bossTech: function () { bossAnswer(null); },
   forceBoss: function () { if (!S.boss) { S.cycleTime = CYCLE_SECONDS; startBoss(); } },
@@ -7266,7 +7289,7 @@ window.SB_DEBUG = {
      state */
   starNow: function () { if (S && !S.boss && hordePlayActive() && !starBusy && !hordeAtkBusy) { launchStar(); return true; } return false; },
   starDue: function () { starNextAt = Date.now(); },
-  starState: function () { return { launches: starLaunches, blocks: starBlocks, hits: starHits, busy: starBusy, flying: !!starFly, bleeding: !!(S && S.bleeding), bleedTicksLeft: bleedTicksLeft, bleedTicksTotal: bleedTicksTotal, nextInMs: starNextAt > 0 ? Math.max(0, starNextAt - Date.now()) : starNextAt, filmReady: starFilmReady(), filmPlaying: starFilmPlaying, filmPopped: starFilmPopped, filmHost: starFilmPlaying ? starFilmHost : null, popAtMs: starPopAtMs }; },
+  starState: function () { return { launches: starLaunches, blocks: starBlocks, hits: starHits, busy: starBusy, flying: false, bleeding: !!(S && S.bleeding), bleedTicksLeft: bleedTicksLeft, bleedTicksTotal: bleedTicksTotal, nextInMs: starNextAt > 0 ? Math.max(0, starNextAt - Date.now()) : starNextAt, filmReady: starFilmReady(), filmPlaying: starFilmPlaying, filmPopped: starFilmPopped, filmHost: starFilmPlaying ? starFilmHost : null, popAtMs: starPopAtMs }; },
   /* SOLO SPECIAL FILMS (test rig): per-key readiness of the external
      solo clips (true only once a file has actually loaded through) */
   soloState: function () { var m = {}; for (var k in SOLO_SPECIAL_FILMS) m[k] = soloReady(k); return m; },
