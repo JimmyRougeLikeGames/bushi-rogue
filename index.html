@@ -1319,7 +1319,20 @@ function freshState(best) {
     bossBlind: 0, darkVeilRounds: 0,
     pickArmed: false, pickActive: false, pickRemainMs: 3000, pickDeadlineAt: 0,
     moveStreakId: null, moveStreakN: 0,
-    dim: null, dimSlot: 0, dimSurvived: false, dimReturn: "finale",
+    dim: null, dimSurvived: false, dimReturn: "finale",
+    /* DIMENSION STRIKE (Jimmy's ruling, 2026-12-27): the dimension
+       strikes exactly ONCE per run, at a random moment INSIDE one
+       dungeon — dimDungeon (1–5) and dimStrikeAt (a level-kill count
+       at 10%–60% of that dungeon's allotment) are rolled in newRun.
+       dimStrikeReady latches the crossing until a clean horde beat
+       lets the strike fire; dimFired = the Mystic moment has fired
+       this run; dimStrikeDue = the FAILSAFE is owed (the rolled
+       dungeon's boss door opened before the strike landed — fire
+       right after that boss's steal sequence, before the arch walk);
+       dimVisitStartAt = the wall-clock stamp of the strike, used on
+       survive-out to hand the realm's zone clocks back their visit
+       time exactly as a pause does. */
+    dimDungeon: 0, dimStrikeAt: 0, dimStrikeReady: false, dimFired: false, dimStrikeDue: false, dimVisitStartAt: 0,
     startedAt: Date.now()
   };
 }
@@ -7009,6 +7022,72 @@ setInterval(function () {
   if (starNextAt === -1 || starNextAt === 0) { starNextAt = Date.now() + starGapMs(); return; }
   if (!starBusy && !hordeAtkBusy && Date.now() >= starNextAt) launchStar();
 }, 100);
+/* ================= DIMENSION STRIKE WATCHER =================
+   Jimmy's ruling (2026-12-27): the dimension stays ONCE PER RUN, but
+   it strikes at a RANDOM MOMENT INSIDE a dungeon instead of at a
+   dungeon door. newRun rolled the dungeon (S.dimDungeon) and the
+   strike point (S.dimStrikeAt, a level-kill count at 10%–60% of
+   that dungeon's allotment). This watcher latches the crossing the
+   moment the level's kill count (S.dungKilled, the ledger count)
+   reaches the strike point, then fires the Mystic moment at the
+   next CLEAN horde beat.
+   DEFERRAL (the star-event pattern): the strike never interrupts a
+   playing film, an open shield window, a ninja-star event, any
+   modal (draft / steal / pick / pause / death), a boss fight or
+   the arch walk — it holds and fires when the stage is clean. If
+   the rolled dungeon's boss door opens first (bossDue), the strike
+   stands down for good in that dungeon and the FAILSAFE owns it:
+   startBoss arms S.dimStrikeDue and the strike fires right after
+   that boss's steal sequence completes, before the arch walk
+   (archWalkOrStrike). One strike per run, ever: S.dimFired and
+   S.dimSurvived both bar this watcher permanently. */
+function dimStrikeClean() {
+  if (!S || S.paused || S.hp <= 0 || bossDeathSeq) return false;
+  if (S.boss) return false; /* a boss fight is never interrupted — the failsafe owns that case */
+  if (S.dim && S.dim.active) return false;
+  if (MODAL_PHASES.indexOf(S.phase) >= 0) return false; /* draft / steal / pick / arch / dead / dimension… */
+  if (S.phase !== "choosing" && S.phase !== "waiting") return false;
+  if (defenseCancel || hordeAtkBusy) return false; /* an open shield window / a rhythm strike resolving */
+  if (starBusy) return false; /* a ninja-star event owns the stage */
+  if (moveFilmActive || comboMontageActive || bossComboMontageActive) return false;
+  /* a film PLAYING, on either layer, blocks — tested by playback
+     state, never by which clip the layer holds: after a horde rhythm
+     strike the back layer legitimately sits on the attack film's
+     last frame while he stands at the cards, and an identity test
+     (filmLogical === CLIPS.hordeIdle, the whiff gate's) would starve
+     the strike there forever. An ended one-shot is not playing; the
+     looping idles are not one-shots. ONE exception on the back
+     layer: the horde's own attack / crumble clips are ambient
+     wallpaper — the game itself pops shield windows and even the
+     boss entrance over them — and rhythm strikes replay them
+     back-to-back while he stands at the cards, so waiting for them
+     to finish could starve the strike for minutes. The Mystic
+     dissolve covers them like any other interruption. Every player,
+     boss and star film still blocks by this test (and by the phase
+     and busy gates around it). */
+  if (isOneShotPlayingOnFilm() && HORDE_CLIPS.indexOf(filmLogical) < 0) return false; /* back layer */
+  if (samEl && !samEl.loop && !samEl.ended && samEl.getAttribute("src") && samEl.style.display !== "none") return false; /* center layer */
+  if (bossDue()) return false; /* the boss door is opening — the failsafe owns that case */
+  return true;
+}
+setInterval(function () {
+  if (!S) return;
+  /* latch the crossing FIRST — even on a paused tick — so a crossing
+     that lands in the same beat as a pause (or any other hold) is
+     never lost; the fire below still waits for a clean, unpaused
+     horde beat */
+  if (!S.dimSurvived && !S.dimFired && S.dimDungeon && S.dungeon === S.dimDungeon && !S.boss && S.hp > 0 && S.dungKilled >= S.dimStrikeAt) S.dimStrikeReady = true;
+  if (S.paused) return;
+  if (S.dimSurvived || S.dimFired) return; /* one strike per run, ever */
+  if (!S.dimDungeon || S.dungeon !== S.dimDungeon) return; /* only inside the rolled dungeon */
+  if (S.boss || S.hp <= 0) return;
+  if (!S.dimStrikeReady) return;
+  if (!dimStrikeClean()) return; /* hold for the next clean horde beat */
+  S.dimFired = true;
+  S.turnConcluded = true; /* a turn concluding in "waiting" dies here — its delayed re-presentation must not re-open over the return */
+  S.dimReturn = "midrun";
+  mysticShadowSequence();
+}, 100);
 /* ---- BLEED: a per-second pTimeout chain, pause-frozen like
    startVenomPoison; ticks are RAW −2 (never damagePlayer) ---- */
 function startBleed() {
@@ -7494,6 +7573,14 @@ function rollKind() {
 }
 async function startBoss() {
   if (S.boss || S.hp <= 0) return;
+  /* DIMENSION STRIKE FAILSAFE: this door ends the rolled dungeon's
+     horde phase. If the strike never landed in there (its point was
+     never reached, or every clean beat deferred until the door
+     opened), the strike is now OWED — armed here, fired by
+     archWalkOrStrike right after this boss's steal sequence
+     completes, before the arch walk. For Boss 5 there is no steal:
+     bossDies' finale branch is the backstop instead. */
+  if (!S.dimSurvived && !S.dimFired && S.dimDungeon && S.dungeon === S.dimDungeon) S.dimStrikeDue = true;
   fetchStarFilm(); /* retired loader call (no-op): the star film is an inlined asset, always ready */
   /* ONLY ONE SHIELD, EVER: a horde-rhythm shield window can still be open at
      the moment the entrance fires (the cycle clock crosses 170s during the
@@ -7699,13 +7786,16 @@ async function bossDies() {
   await playClip(CLIPS.duelStepback, { ms: 4400 });
   bossDeathSeq = false; /* death + step-back films played in full: the steal screen, the Boss-5 Mystic Shadow sequence and the run-complete arch film that follow play their films normally */
   centerMsg("BOSS DOWN +500", 1600, "#ffd34d");
-  /* BOSS 5 DOWN: if the dimension has not struck yet this run, its slot
-     was 5 — the Mystic Shadow tears the world open now and RUN COMPLETE
-     waits until he survives it. If the dimension already struck at an
-     in-between slot and was survived, Boss 5's death clears the realm
-     outright. The Mystic Shadow himself is never fought here. */
+  /* BOSS 5 DOWN: RUN COMPLETE needs Boss 5 dead AND the dimension
+     survived, in either order. If the strike already landed inside
+     a dungeon and was survived, his death clears the realm outright.
+     If it somehow never landed — its dungeon was 5 and the door
+     opened before its point, or every clean beat deferred — the
+     Mystic Shadow tears the world open now as the backstop, and
+     RUN COMPLETE waits until he survives it. The Mystic Shadow
+     himself is never fought here. */
   if (b.number === 5) {
-    if (!S.dimSurvived) { S.dimReturn = "finale"; mysticShadowSequence(); return; }
+    if (!S.dimSurvived) { S.dimFired = true; S.dimStrikeDue = false; S.dimReturn = "finale"; mysticShadowSequence(); return; }
     runComplete(); return;
   }
   /* steal every technique */
@@ -7808,7 +7898,7 @@ $("pickConfirmBtn").addEventListener("click", function () {
   S.pendingPickNew = [];
   pickCandidates = []; pickSelection = [];
   $("pickScreen").style.display = "none";
-  archWalk();
+  archWalkOrStrike();
 });
 $("stealBtn").addEventListener("click", function () {
   $("stealScreen").style.display = "none";
@@ -7831,8 +7921,26 @@ $("stealBtn").addEventListener("click", function () {
   }
   if (S.phase !== "steal") return;
   if (S.pendingPick) { openPickScreen(); return; }
-  archWalk();
+  archWalkOrStrike();
 });
+/* STEAL-SEQUENCE EXIT — the one way out of the steal / pick screens.
+   Normally the arch walk is next. UNLESS the dimension strike is
+   owed: if the rolled dungeon's horde phase ended before the strike
+   landed (its boss door opened first), startBoss armed
+   S.dimStrikeDue, and the strike fires HERE — right after the steal
+   sequence completes, before the arch walk — so the dimension still
+   happens exactly once that run. On survive-out (dimReturn
+   "postboss") dimSurvive proceeds to the arch walk itself. */
+function archWalkOrStrike() {
+  if (S && S.dimStrikeDue && !S.dimSurvived && !S.dimFired) {
+    S.dimStrikeDue = false;
+    S.dimFired = true;
+    S.dimReturn = "postboss";
+    mysticShadowSequence();
+    return;
+  }
+  archWalk();
+}
 async function archWalk() {
   S.phase = "arch";
   S.dungeon = Math.min(5, Math.max(S.dungeon, S.bossesKilled + 1)); /* a run is Dungeons 1–5 — never a Dungeon 6 */
@@ -7844,11 +7952,9 @@ async function archWalk() {
   updateHUD();
   await playClip(CLIPS.arch, { ms: 3600 });
   $("archText").style.display = "none";
-  /* DIMENSION SLOT CHECK: S.dungeon has already advanced to the dungeon
-     being entered, so the rolled slot for this gap is S.dungeon - 1 (1–4).
-     If this gap is the run's one dimension slot, the Mystic Shadow snatches
-     him mid-transition instead of the next dungeon starting. */
-  if (!S.dimSurvived && S.dimSlot === S.dungeon - 1) { S.dimReturn = "ambush"; mysticShadowSequence(); return; }
+  /* NO dimension check at this door anymore: the strike lives INSIDE
+     a dungeon now (rolled in newRun, fired by the strike watcher at
+     a clean horde beat) — the arch transition is never interrupted. */
   startCycle();
 }
 
@@ -7868,6 +7974,28 @@ var CYCLE_SECONDS = 170;
    trigger in the turn flow and the cycle clock reads this one
    predicate, so a clear and the clock can never disagree. */
 function bossDue() { return !!S && !S.boss && ((S.poolCleared && S.theme !== "reborn") || S.cycleTime >= CYCLE_SECONDS); }
+/* MID-DUNGEON RETURN from the dimension: the dungeon the strike
+   snatched him from resumes EXACTLY where it left off — dungAllot,
+   dungKilled, poolCleared, poolDungBase, theme and the world event
+   are untouched, and cycleTime is untouched (the cycle clock only
+   ticks in horde phases, so the visit consumed none of the
+   dungeon's 2:50). Only the live-fight machinery re-arms, mirroring
+   startCycle's tail: the horde rhythm, the music and the two beds
+   (stopped at the teleport border), the theme tint, and a fresh
+   choice presentation through showChoices — which restores the
+   stage (idleFilm), sets phase "choosing" and re-arms the pick
+   clock. NO theme banner and NO world-event re-roll: it is the
+   same dungeon visit, not a new entry. */
+function resumeCycle() {
+  hordeAtkBusy = false;
+  hordeAtkNextAt = Date.now() + hordeGapMs();
+  playMusic("battle");
+  bedStart(); /* the battle bed resumes with the horde fight it was stopped out of */
+  kfStart(); /* the karate foley layer resumes with it, on the same terms */
+  themeTintSync();
+  updateHUD();
+  showChoices();
+}
 function startCycle() {
   S.cycleTime = 0;
   /* RUN POOL: every dungeon starts on its own full count, and the
@@ -7970,11 +8098,19 @@ function newRun(fromDeath) {
   clearShieldFx(); shieldGestureTarget = null; /* a fresh run never inherits a flying shield or shards */
   stopBleed(); stopAcidBurn(); clearBoardBurn(); stopEmberBurn(); starBusy = false; starNextAt = 0; starHidSam = false; /* a fresh run never inherits a bleed, a burn, or a star event */
   hideBlurTransition(); /* a fresh run never inherits a blur transition */
-  /* the dimension strikes EXACTLY ONCE per run, at a slot rolled here:
-     1–4 = at the arch transition after Dungeon 1/2/3/4 (entering Dungeon
-     2/3/4/5); 5 = at the very end, after Boss 5. A realm is 6 levels:
-     the 5 dungeons + the dimension, once. */
-  S.dimSlot = rnd(1, 5);
+  /* the dimension strikes EXACTLY ONCE per run, at a random moment
+     INSIDE a dungeon, rolled here: WHICH dungeon (1–5, uniform) and
+     the strike point inside its horde phase — a level-kill count at
+     a random 10%–60% of that dungeon's allotment (200/250/300/350/
+     400). A realm is 6 levels: the 5 dungeons + the dimension, once.
+     (The old door-slot roll — strike at an arch transition, or at
+     the very end after Boss 5 — is GONE. Boss 5's death still
+     backstops a strike that somehow never landed, through the
+     finale branch in bossDies, so RUN COMPLETE always waits for
+     the dimension exactly once.) */
+  S.dimDungeon = rnd(1, 5);
+  var dimAllot = 200 + 50 * (S.dimDungeon - 1);
+  S.dimStrikeAt = Math.max(1, Math.floor(dimAllot * (10 + Math.random() * 50) / 100));
   /* CHAPTER 1 THEMES: Dungeons 2–5 wear ACID / ARMORED / ELECTRIC /
      REBORN in a fresh-shuffled order every run, never fixed */
   S.themeOrder = shuffle(THEME_KEYS.slice());
@@ -8253,6 +8389,7 @@ function dimTeleportFlash(ms) {
 /* ---- the Mystic Shadow moment + teleport out (realm side) ---- */
 async function mysticShadowSequence() {
   S.phase = "mystic";
+  S.dimVisitStartAt = Date.now(); /* the whole visit (every attempt) is realm-frozen time — dimSurvive hands it back to the zone clocks */
   bedStop(); /* dimension entry: the horde bed stops and rewinds — it never plays in the dimension */
   kfStop(); /* the karate foley layer stays out of the dimension too */
   growlStop(); /* the growl never plays in the dimension either */
@@ -8926,7 +9063,7 @@ function dimDie() {
 }
 async function dimSurvive() {
   var d = S.dim; if (!d || d.dead) return;
-  S.dimSurvived = true; /* the run's one dimension is DONE, whichever slot it struck at */
+  S.dimSurvived = true; /* the run's one dimension is DONE, wherever it struck */
   d.dead = true; /* freeze the sim during the shatter */
   S.phase = "dimshatter";
   dimMsgShow("THE DIMENSION SHATTERS", 1200);
@@ -8950,10 +9087,32 @@ async function dimSurvive() {
   /* TRANSFER BACK OUT: abilities, stolen specials and their countdowns
      return exactly as the dimension left them; score and kills earned
      inside stay in the run totals; realm HP resumes untouched. */
-  if (S.dimReturn === "ambush") {
-    /* snatched mid-run: the dungeon he was entering starts fresh */
+  /* REALM ZONE CLOCKS HELD THROUGH THE VISIT: area-effect zones run on
+     wall-clock untils, so the visit (attempts included) would silently
+     eat them — hand the time back, exactly as a pause shifts them
+     (shiftPauseDeadlines). The special countdowns are NOT shifted:
+     they are shared with the dimension and kept counting there by
+     design. The cycle clock needs no hand-back either — it only
+     ticks in horde phases, so the visit consumed none of it. */
+  if (S.dimVisitStartAt) {
+    var visitMs = Date.now() - S.dimVisitStartAt;
+    S.dimVisitStartAt = 0;
+    if (visitMs > 0 && S.hordeZones) S.hordeZones.forEach(function (z) { z.until += visitMs; if (z.nextTick > 0) z.nextTick += visitMs; });
+  }
+  if (S.dimReturn === "midrun") {
+    /* snatched mid-dungeon: the SAME dungeon's horde phase resumes
+       exactly where it left off — level kills, the allotment / LEFT
+       count and the 2:50 cycle clock all preserved */
     updateHUD();
-    startCycle();
+    resumeCycle();
+    return;
+  }
+  if (S.dimReturn === "postboss") {
+    /* the strike was owed after a boss's steal (his dungeon's door
+       opened first): with the dimension survived, the arch walk to
+       the next dungeon proceeds as it would have */
+    updateHUD();
+    archWalk();
     return;
   }
   var h = $("completeHeading"); if (h) h.textContent = "RUN COMPLETE — THE REALM IS CLEARED";
@@ -9447,7 +9606,11 @@ window.SB_DEBUG = {
       roll: d ? d.roll : null,
       zombies: d ? d.zombies.length : 0,
       px: d ? d.px : null, py: d ? d.py : null,
-      dimSlot: S ? S.dimSlot : null,
+      dimDungeon: S ? S.dimDungeon : null,
+      dimStrikeAt: S ? S.dimStrikeAt : null,
+      dimStrikeReady: S ? !!S.dimStrikeReady : null,
+      dimFired: S ? !!S.dimFired : null,
+      dimStrikeDue: S ? !!S.dimStrikeDue : null,
       dimSurvived: S ? S.dimSurvived : null,
       dimReturn: S ? S.dimReturn : null,
       shards: d ? d.shards.length : 0,
@@ -9461,7 +9624,16 @@ window.SB_DEBUG = {
       aegisT: d ? Math.round((d.aegisT || 0) * 100) / 100 : null
     };
   },
-  setDimSlot: function (n) { if (S) S.dimSlot = Math.min(5, Math.max(1, Math.round(Number(n) || 1))); },
+  /* DIMENSION STRIKE (test rig): pin the rolled strike dungeon / the
+     strike point (an absolute level-kill count). setDimSlot is the
+     legacy name kept as an alias — the door slot is gone, so it now
+     pins the strike dungeon. setDimStrike is the one-call seed:
+     dungeon + strike point, with the run's strike state reset
+     (unfired, unlatched, no failsafe owed, not yet survived). */
+  setDimDungeon: function (n) { if (S) S.dimDungeon = Math.min(5, Math.max(1, Math.round(Number(n) || 1))); },
+  setDimStrikeAt: function (n) { if (S) { S.dimStrikeAt = Math.max(0, Math.round(Number(n) || 0)); S.dimStrikeReady = false; } },
+  setDimStrike: function (dungeon, at) { if (S) { S.dimDungeon = Math.min(5, Math.max(1, Math.round(Number(dungeon) || 1))); S.dimStrikeAt = Math.max(0, Math.round(Number(at) || 0)); S.dimStrikeReady = false; S.dimFired = false; S.dimStrikeDue = false; S.dimSurvived = false; } },
+  setDimSlot: function (n) { if (S) S.dimDungeon = Math.min(5, Math.max(1, Math.round(Number(n) || 1))); },
   dimActive: function () { return !!(S && S.dim && S.dim.active); },
   dimSetTime: function (sec) { if (S && S.dim && S.dim.active) { S.dim.timeLeft = Math.max(0, Number(sec) || 0); dimUpdateHUD(); } },
   dimKill: function () { if (S && S.dim && S.dim.active) { S.dim.hp = 0; dimUpdateHUD(); dimDie(); } },
