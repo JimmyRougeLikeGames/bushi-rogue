@@ -1157,10 +1157,13 @@ function freshState(best) {
     blocks: 0, kills: 0,
     dungeon: 1, bossNumber: 0, bossesKilled: 0, lastKind: null,
     cycleTime: 0, cycleEvent: null,
-    /* RUN POOL (assigned in newRun): dungAllot = THIS LEVEL's zombie
-       count (200 + 50 per run number past 1 — every level of Run N
-       starts at the same count); runTotal = 5 × dungAllot, kept for
-       the record only. THE LEDGER IS SPECULATIVE (Jimmy's fun-first
+    /* RUN POOL (assigned in startCycle, per dungeon): dungAllot =
+       THIS DUNGEON's zombie count — 200 + 50×(dungeon−1): Dungeon 1
+       200, Dungeon 2 250, Dungeon 3 300, Dungeon 4 350, Dungeon 5
+       400 (Jimmy's ruling: "If dungeon 1 starts 200, dungeon 2 add
+       250, dungeon 3 adds 300"); runTotal = the run's arithmetic
+       total (200+250+300+350+400 = 1500), kept for the record only.
+       THE LEDGER IS SPECULATIVE (Jimmy's fun-first
        ruling): dungKilled / poolKilled advance ONLY through specRoll
        — each damaging action rolls a plausible kill count like its
        film shows, clamped at the level's remaining count — never
@@ -7460,6 +7463,10 @@ async function archWalk() {
 }
 
 /* ================= CYCLE / RUN ================= */
+/* session-only run sequence (radar crowd keying + test rig): counts
+   runs started since page load, lives in memory only — no storage,
+   and it feeds NO game number (the pool ladder is per-dungeon) */
+var sessionRunNo = 0;
 /* every level run lasts 2:50 — the boss arrives when the cycle clock
    reaches CYCLE_SECONDS, and the HUD countdown reads off the same clock */
 var CYCLE_SECONDS = 170;
@@ -7473,9 +7480,14 @@ var CYCLE_SECONDS = 170;
 function bossDue() { return !!S && !S.boss && ((S.poolCleared && S.theme !== "reborn") || S.cycleTime >= CYCLE_SECONDS); }
 function startCycle() {
   S.cycleTime = 0;
-  /* RUN POOL: every dungeon starts on its own full level count
-     (dungAllot — 200 + 50×(run−1), the same for all five dungeons of
-     a run) and a clean slate of area-effect zones */
+  /* RUN POOL: every dungeon starts on its own full count, and the
+     count grows BY DUNGEON inside the run (Jimmy's ruling: "If
+     dungeon 1 starts 200, dungeon 2 add 250, dungeon 3 adds 300"):
+     dungAllot = 200 + 50×(dungeon−1) — Dungeon 1: 200, 2: 250,
+     3: 300, 4: 350, 5: 400. Every new run restarts the ladder at
+     200; nothing carries across runs. A clean slate of area-effect
+     zones comes with it. */
+  S.dungAllot = 200 + 50 * (S.dungeon - 1);
   S.dungKilled = 0; S.poolCleared = false; S.flameStripUsed = false;
   S.poolDungBase = S.poolKilled; /* this dungeon's drained-share baseline (failsafe + REBORN cap) */
   /* CHAPTER 1 THEMES: this dungeon's theme goes live — Dungeon 1 is
@@ -7534,26 +7546,21 @@ function newRun(fromDeath) {
   film.style.opacity = ""; film.style.transform = ""; film.style.transition = "";
   S = freshState(best);
   window.SB = S;
-  /* RUN POOL (Jimmy's ruling; RESHAPED 2026-12-27, then RE-NUMBERED
-     by his ruling later the same day — "200 then every run after 50
-     plus"): runs are counted and the count is persistent — and the
-     pool is PER LEVEL now, not a run total split five ways: EVERY
-     dungeon level starts at 200 + 50×(N−1) zombies (Run 1: 200 a
-     level, Run 2: 250, Run 3: 300…), the level's boss clear-trigger
-     drains that level's count, and the radar's LEFT / KILLED read
-     THIS level's numbers. EVERY new run advances the count, death
-     or completion alike: the next run is always +50 a level. The
-     counter is stored the moment the run starts, so a run that has
-     begun is never free. runTotal is kept only as the run's
-     arithmetic total (5 × the level count) for the record; nothing
-     displays it. */
-  var runNo = 0;
-  try { runNo = parseInt(localStorage.getItem("sleeveBladeRun") || "0", 10) || 0; } catch (e) {}
-  runNo += 1;
-  try { localStorage.setItem("sleeveBladeRun", String(runNo)); } catch (e) {}
-  S.runNumber = runNo;
-  S.dungAllot = 200 + 50 * (runNo - 1);
-  S.runTotal = S.dungAllot * 5;
+  /* RUN POOL (Jimmy's ruling, corrected 2026-12-27): the +50 growth
+     is PER DUNGEON inside a run, never across runs — Dungeon 1
+     starts 200, Dungeon 2 adds 250, Dungeon 3 300, Dungeon 4 350,
+     Dungeon 5 400, and EVERY new run restarts the ladder at 200.
+     dungAllot is assigned per dungeon in startCycle
+     (200 + 50×(dungeon−1)); there is NO persistent run counter in
+     the formula at all — the old sleeveBladeRun storage key is
+     retired, left harmlessly unused. runNumber below is a
+     session-only sequence used by the radar's crowd keying and the
+     test rig; it touches no storage and no game number. runTotal
+     is the run's arithmetic total (200+250+300+350+400 = 1500),
+     kept for the record only; nothing displays it. */
+  sessionRunNo += 1;
+  S.runNumber = sessionRunNo;
+  S.runTotal = 1500;
   clearHordeZones(); /* a fresh run never inherits a burning battlefield */
   radarReset(); /* …nor the last run's radar picture */
   preloadStarFilm(); /* resets the star-event state for the fresh run (the film itself is an inlined asset, always ready) */
@@ -9003,6 +9010,7 @@ window.SB_DEBUG = {
       poolCleared: S.poolCleared, left: Math.max(0, S.dungAllot - Math.max(0, S.poolKilled - (S.poolDungBase || 0))), levelKilled: Math.max(0, S.poolKilled - (S.poolDungBase || 0)),
       specKilled: S.specKilled, specLastRoll: S.specLastRoll, specLastKind: S.specLastKind,
       specLog: (S.specLog || []).slice(-60),
+      dungeon: S.dungeon,
       storedRun: (function () { try { return localStorage.getItem("sleeveBladeRun"); } catch (e) { return null; } })()
     };
   },
