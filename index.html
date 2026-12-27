@@ -596,7 +596,7 @@
       <div class="barOuter"><div class="barFill" id="hpFill" style="width:100%"></div></div>
       <div id="bleedChip" aria-hidden="true"><svg viewBox="0 0 24 30"><path d="M12 1 C12 1 3 13.5 3 19 a9 9 0 0 0 18 0 C21 13.5 12 1 12 1 Z" fill="#e8322a"/></svg>BLEEDING</div>
       <div class="hudSub" id="dungeonText">DUNGEON 1</div>
-      <div class="hudSub gold" id="bossCountdown" style="display:none">BOSS IN 2:15</div>
+      <div class="hudSub gold" id="bossCountdown" style="display:none">BOSS IN 2:50</div>
     </div>
     <div id="hudTR">
       <div class="hudName">SCORE<span class="gold">*</span> <span id="scoreText">0</span></div>
@@ -670,7 +670,7 @@
     <canvas id="dimCanvas" width="240" height="426"></canvas>
     <div id="dimHud">
       <div id="dimTitle">LEVEL 6 — THE DIMENSION</div>
-      <div id="dimClock">2:15</div>
+      <div id="dimClock">2:50</div>
       <div id="dimSub">ATTEMPT <span id="dimAttempt">1</span> · SCORE <span id="dimScore">0</span> · KILLS <span id="dimKills">0</span></div>
       <div id="dimHpOuter"><div id="dimHpFill"></div></div>
       <div id="dimSub2" style="font-size:12px;font-weight:700;text-shadow:0 1px 5px #000;margin-top:3px;">SAMURAI <span id="dimHpText">100 / 100</span></div>
@@ -6083,7 +6083,7 @@ async function startBoss() {
   if (S.boss || S.hp <= 0) return;
   fetchStarFilm(); fetchStepback(); preloadSoloSpecials(); /* boss entrance re-check: any star/step-back/solo film not yet ready (re)starts its fetch now */
   /* ONLY ONE SHIELD, EVER: a horde-rhythm shield window can still be open at
-     the moment the entrance fires (the cycle clock crosses 135s during the
+     the moment the entrance fires (the cycle clock crosses 170s during the
      defense phase). Close that window FIRST — its timers cleared, the button
      hidden, its defense roll resolved as interrupted/pre-empted (no hit
      lands, no block credit) — and only then does the entrance play, so the
@@ -6098,7 +6098,7 @@ async function startBoss() {
      firing during the duel — the = 0 reset here is belt-and-braces.) */
   stopBleed();
   starNextAt = 0;
-  /* RUN POOL FAILSAFE: if the 2:15 clock (not a clear) brought this
+  /* RUN POOL FAILSAFE: if the 2:50 clock (not a clear) brought this
      boss, the dungeon's leftover allotment vanishes with the horde —
      gone from the radar's LEFT, never carried into the next dungeon.
      On a clear there is nothing left to vanish. */
@@ -6418,12 +6418,12 @@ async function archWalk() {
 }
 
 /* ================= CYCLE / RUN ================= */
-/* every level run lasts 2:15 — the boss arrives when the cycle clock
+/* every level run lasts 2:50 — the boss arrives when the cycle clock
    reaches CYCLE_SECONDS, and the HUD countdown reads off the same clock */
-var CYCLE_SECONDS = 135;
+var CYCLE_SECONDS = 170;
 /* THE BOSS IS DUE (Jimmy's ruling): the moment this dungeon's
    speculative share is spent (S.poolCleared, set by specRoll when the
-   ledger empties the dungeon) the boss fight starts — the 2:15 clock
+   ledger empties the dungeon) the boss fight starts — the 2:50 clock
    is only the FAILSAFE: if it expires first the boss comes anyway
    and the leftovers vanish (accounted in startBoss). Every boss
    trigger in the turn flow and the cycle clock reads this one
@@ -6570,7 +6570,7 @@ async function doDeath() {
 }
 
 /* countdown to the boss: driven by the same cycle clock that fires the boss
-   entrance at 135s — shown through the horde stretch, hidden in the boss fight */
+   entrance at 170s — shown through the horde stretch, hidden in the boss fight */
 function fmtClock(sec) {
   sec = Math.max(0, Math.ceil(sec));
   var m = Math.floor(sec / 60), s = sec % 60;
@@ -6593,12 +6593,12 @@ setInterval(function () {
   if (["choosing", "film", "enemy", "defense", "waiting"].indexOf(S.phase) >= 0) {
     S.cycleTime += 0.25;
     /* boss trigger lives here too, not only in the turn flow: if the clock
-       crosses 135s while the player sits at the choice cards (phase
+       crosses 170s while the player sits at the choice cards (phase
        "choosing" waits indefinitely), the boss entrance begins on this tick
        instead of waiting for another turn. startBoss guards on S.boss/hp
        and sets phase "bossIn" + S.boss synchronously, so the turn flow's
        own checks cannot double-fire it. */
-    if (bossDue() && S.phase !== "film") { startBoss(); } /* startBoss closes any open shield window, then hides the choice row itself as the entrance (a modal) begins. While a player's move film is playing the entrance WAITS: the turn flow (hordeAnswer / showChoices) fires it the moment the move completes, so the entrance film never plays over a move film. bossDue() is the pool clear OR the 2:15 failsafe — a clear that lands while the player sits at the cards brings the boss on this very tick */
+    if (bossDue() && S.phase !== "film") { startBoss(); } /* startBoss closes any open shield window, then hides the choice row itself as the entrance (a modal) begins. While a player's move film is playing the entrance WAITS: the turn flow (hordeAnswer / showChoices) fires it the moment the move completes, so the entrance film never plays over a move film. bossDue() is the pool clear OR the 2:50 failsafe — a clear that lands while the player sits at the cards brings the boss on this very tick */
   }
 }, 250);
 /* ================= HP REGENERATION =================
@@ -6643,10 +6643,10 @@ setInterval(function () {
    pixelated. The Mystic Shadow is scenery only: a silhouette at the top
    edge of the arena — he never attacks, never moves at the player, and
    has no HP / hit handling of any kind.
-   CONSTANTS THAT NEVER ROLL: DIM_SECONDS (exactly 135), the 0.45s
+   CONSTANTS THAT NEVER ROLL: DIM_SECONDS (exactly 170), the 0.45s
    auto-slash, 66px slash reach, 1 slash damage, 6 HP contact damage,
    0.9s per-zombie contact cooldown, ~170 CSS px/s top drag speed. */
-var DIM_SECONDS = 135;
+var DIM_SECONDS = 170;
 var DIM_SLASH_MS = 450;
 var DIM_SLASH_REACH = 66;      /* in CSS/stage px, converted to canvas units */
 var DIM_SLASH_DMG = 1;
@@ -6695,16 +6695,16 @@ function dimAbLvl(id) { var d = S && S.dim; return (d && d.abilities && d.abilit
 /* effective slash reach in canvas px: base reach x Long Blades */
 function dimSlashReach(d) { return DIM_SLASH_REACH * d.scale * (1 + 0.25 * dimAbLvl("longblade")); }
 function dimEscalation(timeLeft) {
-  /* steps at 1:39 / 0:50 / 0:24 REMAINING — Vampire-Survivors density:
-     spawn multipliers 0.95 early, 1.55 under 1:39, 2.6 under 0:50 and
-     4.1 in the final 24s, times the temperament multiplier (BALANCED
-     STREAM feeds roughly 2.9 zombies/s early, ~4.7/s under 1:39,
-     ~7.8/s under 0:50 and ~12/s in the final 24s; SWARM hotter, BRUTE
+  /* steps at 2:05 / 1:03 / 0:30 REMAINING — Vampire-Survivors density:
+     spawn multipliers 0.95 early, 1.55 under 2:05, 2.6 under 1:03 and
+     4.1 in the final 30s, times the temperament multiplier (BALANCED
+     STREAM feeds roughly 2.9 zombies/s early, ~4.7/s under 2:05,
+     ~7.8/s under 1:03 and ~12/s in the final 30s; SWARM hotter, BRUTE
      cooler); speed steps stay 1.0 / 1.15 / 1.3 / 1.5 and concurrent
      sprites cap at 120. */
-  if (timeLeft <= 24) return { spawn: 4.1, speed: 1.5 };
-  if (timeLeft <= 50) return { spawn: 2.6, speed: 1.3 };
-  if (timeLeft <= 99) return { spawn: 1.55, speed: 1.15 };
+  if (timeLeft <= 30) return { spawn: 4.1, speed: 1.5 };
+  if (timeLeft <= 63) return { spawn: 2.6, speed: 1.3 };
+  if (timeLeft <= 125) return { spawn: 1.55, speed: 1.15 };
   return { spawn: 0.95, speed: 1.0 };
 }
 function dimRoll(prev) {
@@ -6888,7 +6888,7 @@ function dimUpdateHUD() {
   var t = Math.max(0, Math.ceil(d.timeLeft));
   var m = Math.floor(t / 60), s = t % 60;
   $("dimClock").textContent = m + ":" + (s < 10 ? "0" : "") + s;
-  $("dimClock").style.color = d.timeLeft <= 24 ? "#ff7a7a" : "#fff";
+  $("dimClock").style.color = d.timeLeft <= 30 ? "#ff7a7a" : "#fff";
   $("dimAttempt").textContent = d.attempt;
   $("dimScore").textContent = S.score;
   var dk = $("dimKills"); if (dk) dk.textContent = S.kills;
@@ -7813,7 +7813,7 @@ window.SB_DEBUG = {
   pauseGame: function () { pauseGame(); },
   resumeGame: function () { resumeGame(); },
   /* LEVEL 6 debug hooks: live dimension state + test-only setters.
-     The setters touch live state only — DIM_SECONDS stays exactly 135. */
+     The setters touch live state only — DIM_SECONDS stays exactly 170. */
   dimState: function () {
     var d = S && S.dim;
     return {
