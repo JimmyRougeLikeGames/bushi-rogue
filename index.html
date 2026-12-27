@@ -7607,9 +7607,14 @@ var DIM_ABILITIES = [
   { id: "frosttrail", name: "FROST TRAIL",  desc: "Slashed zombies slowed 30% (+10%/Lv), 2s" },
   { id: "emberdag",  name: "EMBER DAGGERS", desc: "Slashed zombies burn +1 dmg/Lv over 2s" },
   { id: "wind",      name: "SECOND WIND",   desc: "Death restores 25 HP instead, once per attempt" },
-  { id: "greed",     name: "GREED SHARDS",  desc: "Shards worth +5 score" }
+  { id: "greed",     name: "GREED SHARDS",  desc: "Shards worth +5 score" },
+  { id: "aegis",     name: "AEGIS SHIELD",  desc: "A guard shield absorbs a zombie touch. Lv: faster recharge." }
 ];
 function dimAbLvl(id) { var d = S && S.dim; return (d && d.abilities && d.abilities[id]) || 0; }
+/* AEGIS SHIELD (dimension): the guard shield holds ONE charge; absorbing
+   a touch spends it and the recharge runs this many seconds before the
+   shield is charged again — Lv1 12s, Lv2 8s, Lv3 5s */
+function dimAegisRecharge(lvl) { return [0, 12, 8, 5][lvl] || 12; }
 /* effective slash reach in canvas px: base reach x Long Blades */
 function dimSlashReach(d) { return DIM_SLASH_REACH * d.scale * (1 + 0.25 * dimAbLvl("longblade")); }
 function dimEscalation(timeLeft) {
@@ -7745,7 +7750,12 @@ function enterDimension(attempt, prevRoll) {
     chipTick: 0,
     /* dimension rogue abilities (this visit only) + draft state */
     abilities: carryDimAb || {}, draftsGiven: carryDimDrafts, draftOpen: false,
-    novaT: 12, windUsed: 0, windLeft: 0, slashCount: 0
+    novaT: 12, windUsed: 0, windLeft: 0, slashCount: 0,
+    /* AEGIS SHIELD (dimension): aegisT = recharge seconds left (0 =
+       charged); aegisFlashT = the absorb flash's remaining draw time.
+       Both live on the visit state, so they wipe with the visit's
+       picks at survive-out like everything else here */
+    aegisT: 0, aegisFlashT: 0
   };
   /* Arch Blessing: heal 15/level at each dimension entry/retry, applied
      after the entry HP set, capped at max (a full bar makes it a no-op) */
@@ -8166,6 +8176,11 @@ function dimFrame(ts) {
     if (hitAny) SFX.whoosh("slash");
     dimSweepDead(d);
   }
+  /* AEGIS SHIELD (dimension): the recharge counts down in dimension
+     time — dt-driven here, so pause and an open draft freeze it like
+     every other dimension timer; at 0 the shield is charged again */
+  if (dimAbLvl("aegis") > 0 && (d.aegisT || 0) > 0) d.aegisT = Math.max(0, d.aegisT - dt);
+  if ((d.aegisFlashT || 0) > 0) d.aegisFlashT = Math.max(0, d.aegisFlashT - dt);
   /* SHOCK NOVA (dimension): every 12s a nova bursts around him —
      3 damage (+2 per extra level) to everything within slash reach +50% */
   var novaLvl = dimAbLvl("nova");
@@ -8230,13 +8245,30 @@ function dimFrame(ts) {
          Frost Guard halves what remains, floor 1; Veil Step = no damage */
       var cdmg = 0;
       if (nowMs >= d.noContactUntil) {
-        cdmg = DIM_CONTACT_DMG - stoneLvl * 2 - wideLvl * 1;
-        if (nowMs < d.frostGuardUntil) cdmg = cdmg * 0.5;
-        cdmg -= dimAbLvl("wraps"); /* THICK WRAPS (dimension): -1/level */
-        cdmg = Math.max(1, cdmg);
-        d.hp -= cdmg;
-        dimAddFloater(d, d.px, d.py - 14, "-" + Math.round(cdmg), "#ff6b6b");
-        SFX.hit(false); hurtFlash();
+        var aegisLvl = dimAbLvl("aegis");
+        if (aegisLvl > 0 && (d.aegisT || 0) <= 0) {
+          /* AEGIS SHIELD (dimension): the guard shield riding at his
+             shoulder takes the touch — NO contact damage, the shield
+             flashes (burst + floater + the TING) and its recharge
+             starts (12s / 8s / 5s by level). Only a touch that would
+             actually land is absorbed — a Veil Step no-contact touch
+             never spends the charge. The retaliation below still
+             bites: the zombie did reach him, exactly like the Veil
+             Step no-damage touch. */
+          d.aegisT = dimAegisRecharge(aegisLvl);
+          d.aegisFlashT = 0.35;
+          d.fx.push({ x: d.px, y: d.py, r: 20, color: "#ffe98a", life: 0.3, max: 0.3 });
+          dimAddFloater(d, d.px, d.py - 14, "AEGIS BLOCK", "#ffe98a");
+          SFX.clang(false);
+        } else {
+          cdmg = DIM_CONTACT_DMG - stoneLvl * 2 - wideLvl * 1;
+          if (nowMs < d.frostGuardUntil) cdmg = cdmg * 0.5;
+          cdmg -= dimAbLvl("wraps"); /* THICK WRAPS (dimension): -1/level */
+          cdmg = Math.max(1, cdmg);
+          d.hp -= cdmg;
+          dimAddFloater(d, d.px, d.py - 14, "-" + Math.round(cdmg), "#ff6b6b");
+          SFX.hit(false); hurtFlash();
+        }
       }
       /* Thorn Wrap bites back 6, Counter Blade 8 more, Acid Blood +10 —
          a retaliation kill crumbles with normal kill credit */
@@ -8433,6 +8465,35 @@ function dimDraw(d) {
   }
   ctx.fillRect(px + (d.face > 0 ? 8 : -11), py - 2, 4, 2);
   ctx.fillRect(px + (d.face > 0 ? -11 : 8), py + 3, 4, 2);
+  /* AEGIS SHIELD (dimension): a guard shield rides at his right
+     shoulder, readable at a glance — BRIGHT gold while charged, dim
+     slate while recharging with the gold fill climbing as the
+     recharge runs down, and a gold ring flash the moment it absorbs
+     a touch */
+  var aegisLvlD = dimAbLvl("aegis");
+  if (aegisLvlD > 0) {
+    var ax = px + 13, ay = py - 9;
+    if ((d.aegisFlashT || 0) > 0) {
+      var afr = 1 - d.aegisFlashT / 0.35;
+      ctx.strokeStyle = "rgba(255,233,138," + (0.9 * (1 - afr)).toFixed(2) + ")"; ctx.lineWidth = 2;
+      ctx.strokeRect(px - 12 - afr * 8, py - 12 - afr * 8, 24 + afr * 16, 24 + afr * 16);
+    }
+    /* shield silhouette: heater shape, dark rim */
+    ctx.fillStyle = "#20202a";
+    ctx.fillRect(ax - 6, ay - 7, 12, 10); ctx.fillRect(ax - 4, ay + 3, 8, 3); ctx.fillRect(ax - 2, ay + 6, 4, 2);
+    if ((d.aegisT || 0) <= 0) {
+      ctx.globalAlpha = 0.82 + 0.18 * Math.sin(nowMs / 280);
+      ctx.fillStyle = "#ffd34d";
+      ctx.fillRect(ax - 5, ay - 6, 10, 8); ctx.fillRect(ax - 3, ay + 2, 6, 3); ctx.fillRect(ax - 1, ay + 5, 2, 2);
+      ctx.fillStyle = "#fff3c4"; ctx.fillRect(ax - 2, ay - 4, 4, 6);
+      ctx.globalAlpha = 1;
+    } else {
+      ctx.fillStyle = "#55566a";
+      ctx.fillRect(ax - 5, ay - 6, 10, 8); ctx.fillRect(ax - 3, ay + 2, 6, 3); ctx.fillRect(ax - 1, ay + 5, 2, 2);
+      var aFill = Math.round(8 * (1 - d.aegisT / dimAegisRecharge(aegisLvlD)));
+      if (aFill > 0) { ctx.fillStyle = "#ffd34d"; ctx.fillRect(ax - 3, ay + 2 - aFill, 6, aFill); }
+    }
+  }
   /* floating damage numbers: rise and fade over ~0.6s */
   ctx.font = "bold 9px sans-serif"; ctx.textAlign = "center";
   for (i = 0; i < d.floaters.length; i++) {
@@ -8784,7 +8845,9 @@ window.SB_DEBUG = {
       dimDraftsGiven: d ? (d.draftsGiven || 0) : 0,
       draftOpen: d ? !!d.draftOpen : false,
       slashCount: d ? (d.slashCount || 0) : 0,
-      windLeft: d ? (d.windLeft || 0) : 0
+      windLeft: d ? (d.windLeft || 0) : 0,
+      aegisLvl: d ? ((d.abilities && d.abilities.aegis) || 0) : 0,
+      aegisT: d ? Math.round((d.aegisT || 0) * 100) / 100 : null
     };
   },
   setDimSlot: function (n) { if (S) S.dimSlot = Math.min(5, Math.max(1, Math.round(Number(n) || 1))); },
