@@ -320,22 +320,21 @@
   .card.pickable { border-color: #ffffff; box-shadow: 0 0 14px rgba(255,255,255,.85), 0 0 5px rgba(255,255,255,.85), inset 0 0 10px rgba(0,0,0,.25); }
   .card.pickable .ic { border-color: #ffffff; }
   #yourMoveLabel { visibility: hidden; text-align: center; font-size: 21px; font-weight: 800; line-height: 1.25; min-height: 27px; color: #ffffff; letter-spacing: .04em; text-shadow: 0 2px 6px #000, 0 0 12px rgba(0,0,0,.9); transform-origin: center; position: relative; z-index: 6; pointer-events: none; }
-  /* Jimmy: same treatment as the shield's catch arrow — the whole time
-     it is the player's turn, the label TRAVELS TOWARD the choice row
-     below it (a clear ~26px dive down toward the cards, a beat's hold,
-     then a snap back and repeat, ~0.9s loop) and BLINKS hard on/off
-     (~2.5/sec, full opacity cuts). JS-DRIVEN by the same arrowAnim rAF
-     driver as the catch arrow (inline transform + opacity every
-     frame — the CSS-keyframe version passed the desktop rig but did
-     NOT land on Jimmy's iPhone, so there are NO keyframes here on
-     purpose). Transform-only motion, so the stack never jumps; the
-     label rides over the cards' top edge while it dives (z-index)
-     and never eats a card tap (pointer-events: none). Stops dead the
-     moment .on is removed (pick / pause / board not live) — the same
-     gate as the pickable borders, driven from the same sync points in
-     syncCardPickable. The choice cards keep their steady white
-     borders — label only. */
-  #yourMoveLabel.on { visibility: visible; will-change: transform, opacity; }
+  /* Jimmy, after seeing the travel+blink version in motion ("The
+     Your Move is horrible .. the shield is great"): the label does
+     NOT travel and does NOT blink. The whole time it is the player's
+     turn it stays exactly where it sits and softly PULSES — a gentle
+     gold glow breathing in and out on a slow ~2.4s sine. JS-DRIVEN by
+     the same arrowAnim rAF driver as the catch arrow, which writes
+     the glow as an inline text-shadow every frame (the mechanism
+     family that demonstrably animates on Jimmy's iPhone; no
+     keyframes here on purpose). No transform, no opacity, no scale —
+     the stack never jumps and the label never eats a card tap
+     (pointer-events: none). Stops dead the moment .on is removed
+     (pick / pause / board not live) — the same gate as the pickable
+     borders, driven from the same sync points in syncCardPickable.
+     The choice cards keep their steady white borders — label only. */
+  #yourMoveLabel.on { visibility: visible; will-change: text-shadow; }
   .card.blocked { opacity: .55; }
   /* ELECTRIC LEVEL — FROZEN BOARD: while the freeze lasts, the whole
      choice stack ices over — pale blue borders, a frost wash laid over
@@ -2700,8 +2699,13 @@ function specSfxStopAll() {
 /* ================= SAMURAI VOICE (one-shot streamed line) =================
    Jimmy's order: when the choices open, a samurai voice calls the pick —
    quick and sharp. A one-shot <audio> element streaming the plain
-   relative URL "your-move.mp3" (a 0.85s gruff samurai voice line — the
-   file sits BESIDE the page like boss-growl.mp3: never inlined, never
+   relative URL "your-move.mp3" (a 0.90s NINJA voice line — deep, low and
+   clipped, Japanese-accented "Attentive Riverstone"
+   (avocado_v2:vd2_r82_rep5k_2191_v068_28k_g5k), mastered hot at
+   -15.3 LUFS / TP -1.5; Jimmy 2026-12-27: "Make the Ai voice louder and
+   sound like a ninja" — the old Gruff Brick take is preserved beside the
+   page as your-move-gruff-backup.mp3. The file sits BESIDE the page like
+   boss-growl.mp3: never inlined, never
    under assets/), modeled on the growl's element pattern: lazy creation,
    errors swallowed, a rejected play() caught — a missing or failed file
    never breaks the run, the game just stays silent.
@@ -2713,7 +2717,7 @@ function specSfxStopAll() {
    yourMoveStop() (from musicMuteSync) cuts it mid-line the moment SOUND
    is toggled OFF, exactly like the growl. yourMovePlays counts actual
    plays for the test rig (SB_DEBUG.yourMove). */
-var YOURMOVE_VOL = 0.5;
+var YOURMOVE_VOL = 0.95;
 var yourMoveElCache = null;
 var yourMovePlays = 0;
 function yourMoveElFn() {
@@ -3970,7 +3974,7 @@ function syncCardPickable() {
      pickable — the same gate as the white borders, driven from the same
      sync points, so the two can never drift apart */
   if (label) label.classList.toggle("on", !!live);
-  arrowAnimEnsure(); /* the label's JS travel+blink driver rides the same gate (no-op while the label is off) */
+  arrowAnimEnsure(); /* the label's JS glow-pulse driver rides the same gate (no-op while the label is off) */
 }
 var blockedFlashTimer = null;
 function flashBlocked(ms) {
@@ -6235,25 +6239,36 @@ function filmMotionBlur(on) {
    Jimmy's iPhone ("U still haven't animate both the arrows how i
    wanted it"). Both are now driven HERE — one rAF loop in the same
    family as the shield-clone fling integrator and the floaters —
-   writing transform + opacity INLINE every frame, so the motion lives
-   in the style attribute itself and no compositor can quietly drop
-   it. Shared clock, shared shape: a ~0.9s journey (ease-in dive, a
-   beat's hold at the bottom, then the loop snap back to the start)
-   with a HARD blink over the whole loop (~2.5 cuts/sec, 70% lit,
-   full opacity cuts — never a fade). The arrow travels the full
-   ~70px from its start down to 4px above the shield (arrowTravel is
-   measured at window open in filmMotionBlur); the label travels 26px
-   down toward the choice row. Lifecycles are the existing ones: the
-   arrow exists exactly while its shield window is open, the label
-   exactly while its set is pickable (.on from syncCardPickable);
-   when both are gone the loop clears their inline styles and stops.
-   Pause freezes the phase bit-exact with no time debt, exactly like
-   the shield FX sim. prefers-reduced-motion holds both still and
-   lit, matching what the old CSS did under that media query. */
-var arrowAnim = { raf: 0, lastTs: 0, phase: 0, arrowTravel: 70, labelTravel: 26 };
+   writing the motion INLINE every frame, so it lives in the style
+   attribute itself and no compositor can quietly drop it. One shared
+   clock, two different treatments:
+   - THE ARROW (Jimmy: "the shield is great" — this behavior is
+     FROZEN, do not soften it): a ~0.9s journey (ease-in dive, a
+     beat's hold at the bottom, then the loop snap back to the start)
+     with a HARD blink over the whole loop (~2.5 cuts/sec, 70% lit,
+     full opacity cuts — never a fade). It travels the full ~70px
+     from its start down to 4px above the shield (arrowTravel is
+     measured at window open in filmMotionBlur).
+   - THE LABEL (Jimmy, on the travel+blink version: "The Your Move
+     is horrible" — his pick instead: "softly PULSES"): NO travel,
+     NO blink, NO scale, NO opacity cuts. It stays in its fixed spot
+     and breathes a soft gold glow — an inline text-shadow whose
+     blur/alpha ride a slow ~2.4s sine — over its standing black
+     readability shadows, which are restated inline because an inline
+     text-shadow replaces the stylesheet one wholesale.
+   Lifecycles are the existing ones: the arrow exists exactly while
+   its shield window is open, the label exactly while its set is
+   pickable (.on from syncCardPickable); when both are gone the loop
+   clears their inline styles and stops. Pause freezes the phase
+   bit-exact with no time debt, exactly like the shield FX sim.
+   prefers-reduced-motion holds the arrow still and lit and the
+   label at a constant gentle glow, matching what the old CSS did
+   under that media query. */
+var arrowAnim = { raf: 0, lastTs: 0, phase: 0, arrowTravel: 70 };
 var ARROW_ANIM_PERIOD = 900;   /* one full journey: dive + hold + snap-back */
 var ARROW_BLINK_PERIOD = 400;  /* ~2.5 hard blinks a second */
 var ARROW_BLINK_ON_MS = 280;   /* lit 70% of each blink, then a full cut to dark */
+var LABEL_PULSE_PERIOD = 2400; /* the label's glow breathes on a slow ~2.4s sine */
 function arrowAnimReduced() {
   try { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) { return false; }
 }
@@ -6275,20 +6290,33 @@ function arrowAnimTravelY(dist) {
 function arrowAnimOpacity() {
   return (arrowAnim.phase % ARROW_BLINK_PERIOD) < ARROW_BLINK_ON_MS ? "1" : "0";
 }
+/* The label's breathing glow: a soft gold halo whose blur and alpha
+   ease in and out on the shared phase clock. The first two layers
+   restate the label's stylesheet readability shadows verbatim — an
+   inline text-shadow replaces them wholesale, so they must ride
+   along or the text loses its black backing over bright film. The
+   breath runs blur ~10px <-> ~26px and alpha ~.28 <-> ~.72: bright
+   enough to notice across the room, never a strobe. */
+function arrowAnimLabelGlow() {
+  var s = 0.5 - 0.5 * Math.cos(2 * Math.PI * (arrowAnim.phase % LABEL_PULSE_PERIOD) / LABEL_PULSE_PERIOD);
+  var blur = 10 + 16 * s, alpha = 0.28 + 0.44 * s;
+  return "0 2px 6px #000, 0 0 12px rgba(0,0,0,.9), 0 0 " + blur.toFixed(1) + "px rgba(255,205,110," + alpha.toFixed(2) + ")";
+}
+var LABEL_GLOW_STILL = "0 2px 6px #000, 0 0 12px rgba(0,0,0,.9), 0 0 18px rgba(255,205,110,.5)"; /* reduced motion: a constant gentle glow */
 function arrowAnimPaint(t) {
-  var yA = 0, yL = 0, op = "1";
+  var yA = 0, op = "1", glow = LABEL_GLOW_STILL;
   if (!arrowAnimReduced()) {
     yA = arrowAnimTravelY(arrowAnim.arrowTravel);
-    yL = arrowAnimTravelY(arrowAnim.labelTravel);
     op = arrowAnimOpacity();
+    glow = arrowAnimLabelGlow();
   }
   if (t.arrow) {
     if (t.arrowOn) { t.arrow.style.transform = "translateY(" + yA.toFixed(1) + "px)"; t.arrow.style.opacity = op; }
     else { t.arrow.style.transform = ""; t.arrow.style.opacity = ""; }
   }
   if (t.label) {
-    if (t.labelOn) { t.label.style.transform = "translateY(" + yL.toFixed(1) + "px)"; t.label.style.opacity = op; }
-    else { t.label.style.transform = ""; t.label.style.opacity = ""; }
+    if (t.labelOn) { t.label.style.transform = ""; t.label.style.opacity = ""; t.label.style.textShadow = glow; }
+    else { t.label.style.transform = ""; t.label.style.opacity = ""; t.label.style.textShadow = ""; }
   }
 }
 function arrowAnimEnsure() {
@@ -9761,7 +9789,7 @@ window.SB_DEBUG = {
   growl: function () { var el = growlElCache; return { exists: !!el, src: el ? (el.getAttribute("src") || el.src || "") : null, paused: el ? !!el.paused : true, currentTime: el ? (el.currentTime || 0) : 0, volume: el ? el.volume : GROWL_VOL }; },
   yourMove: function () { var el = yourMoveElCache; return { plays: yourMovePlays, exists: !!el, src: el ? (el.getAttribute("src") || el.src || "") : null, paused: el ? !!el.paused : true, currentTime: el ? (el.currentTime || 0) : 0, volume: YOURMOVE_VOL }; },
   yourMoveLabel: function () { var el = $("yourMoveLabel"); return { visible: !!(el && el.classList.contains("on")), text: el ? (el.textContent || "") : "" }; },
-  arrowAnim: function () { var a = $("blockArrow"), l = $("yourMoveLabel"); function ty(el) { var m = el && el.style.transform ? /translateY\((-?[\d.]+)px\)/.exec(el.style.transform) : null; return m ? parseFloat(m[1]) : null; } return { running: !!arrowAnim.raf, phase: Math.round(arrowAnim.phase), arrowTravel: arrowAnim.arrowTravel, labelTravel: arrowAnim.labelTravel, arrowShown: !!(a && a.style.display === "block"), arrowY: ty(a), arrowOpacity: a ? a.style.opacity : "", labelOn: !!(l && l.classList.contains("on")), labelY: ty(l), labelOpacity: l ? l.style.opacity : "" }; },
+  arrowAnim: function () { var a = $("blockArrow"), l = $("yourMoveLabel"); function ty(el) { var m = el && el.style.transform ? /translateY\((-?[\d.]+)px\)/.exec(el.style.transform) : null; return m ? parseFloat(m[1]) : null; } return { running: !!arrowAnim.raf, phase: Math.round(arrowAnim.phase), arrowTravel: arrowAnim.arrowTravel, arrowShown: !!(a && a.style.display === "block"), arrowY: ty(a), arrowOpacity: a ? a.style.opacity : "", labelOn: !!(l && l.classList.contains("on")), labelY: ty(l), labelOpacity: l ? l.style.opacity : "", labelShadow: l ? l.style.textShadow : "" }; },
   starFly: function () { var el = starFlyElCache; return { plays: starFlyPlays, currentTime: el ? (el.currentTime || 0) : -1, src: el ? (el.getAttribute("src") || el.src || "") : "star-fly.mp3" }; },
   whiff: function () { return { fired: whiffFired, lastMove: whiffLastMove, hordeAcc: whiffHordeAcc, hordeGap: Math.round(whiffHordeGap), hordeDue: whiffHordeDue, bossAcc: whiffBossAcc, busy: whiffBusy }; },
   rise: function () { var el = riseElCache; return { plays: risePlays, currentTime: el ? (el.currentTime || 0) : -1 }; },
