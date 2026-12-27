@@ -1482,8 +1482,68 @@ function pauseGame() {
   syncCardPickable(); /* paused: the choice set is not live, so the white borders and the Your Move label clear */
   updatePauseBtn();
 }
+/* ---- audio restart, gesture-first (Jimmy, 2026-12-27: "Make the game
+   sound come back after pausing the game") ----
+   ROOT CAUSE: pauseGame banks every continuous source (music, battle
+   bed, karate bed, growl, the WebAudio context), but the ONLY restart
+   used to happen in finishResume — 1.8s after the RESUME tap, inside a
+   timer callback. On iOS (and under any strict autoplay policy) a
+   play()/resume() call outside the user gesture is rejected, the
+   rejection was swallowed, and nothing ever retried: the sound simply
+   never came back. FIX, two layers:
+   1. resumeGame() runs INSIDE the RESUME tap — a real gesture — so it
+      restarts the banked audio immediately, while the gesture is live.
+      finishResume still re-asserts the same restarts afterwards
+      (play() on an already-playing element is a harmless no-op).
+   2. If anything banked is STILL down after finishResume (a rejected
+      restart), a one-shot pointerdown rescue re-runs the restarts on
+      the player's next tap — the same first-tap-unlock pattern the
+      title music has always used. State-gated throughout: muted or
+      paused means silence, and only what was playing is restarted. */
+function restartBankedAudio() {
+  if (!S || S.muted) return;
+  if (AC && pauseACResume) { try { var pr = AC.resume(); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {} }
+  if (pauseMusicResume && musicCur && typeof musicEls !== "undefined" && musicEls[musicCur]) { try { var pm = musicEls[musicCur].play(); if (pm && pm.catch) pm.catch(function () {}); } catch (e) {} }
+  if (pauseBedResume && typeof bedElCache !== "undefined" && bedElCache) { try { var pb = bedElCache.play(); if (pb && pb.catch) pb.catch(function () {}); } catch (e) {} }
+  if (pauseKfResume && typeof kfElCache !== "undefined" && kfElCache) { try { var pk = kfElCache.play(); if (pk && pk.catch) pk.catch(function () {}); } catch (e) {} }
+  if (pauseGrowlResume && typeof growlElCache !== "undefined" && growlElCache) { try { var pg = growlElCache.play(); if (pg && pg.catch) pg.catch(function () {}); } catch (e) {} }
+}
+var audioRescueArmed = false;
+function bankedAudioStillDown() {
+  if (!S || S.muted || S.paused) return false;
+  if (AC && AC.state === "suspended") return true;
+  if (musicCur && typeof musicEls !== "undefined" && musicEls[musicCur] && musicEls[musicCur].paused) return true;
+  if (typeof bedElCache !== "undefined" && bedElCache && bedShouldPlay() && bedElCache.paused) return true;
+  if (typeof kfElCache !== "undefined" && kfElCache && kfShouldPlay() && kfElCache.paused) return true;
+  return false;
+}
+function audioRescueTap() {
+  document.removeEventListener("pointerdown", audioRescueTap, true);
+  audioRescueArmed = false;
+  if (!S || S.muted || S.paused) return;
+  if (AC && AC.state === "suspended") { try { var pr = AC.resume(); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {} }
+  if (musicCur && typeof musicEls !== "undefined" && musicEls[musicCur] && musicEls[musicCur].paused) { try { var pm = musicEls[musicCur].play(); if (pm && pm.catch) pm.catch(function () {}); } catch (e) {} }
+  /* a deliberate tap is a FRESH start attempt: clear the bed/karate
+     failure latches first, or bedAttempt's retry-only-at-cycle-start
+     discipline would refuse the rescue's own re-attempt and the sound
+     would stay dead until the next horde cycle (rig-proven) */
+  if (typeof bedElCache !== "undefined" && bedElCache) { bedFailed = false; bedRetrySpent = false; }
+  if (typeof kfElCache !== "undefined" && kfElCache) { kfFailed = false; kfRetrySpent = false; }
+  bedSync(); /* re-checks territory: restarts the bed only if it belongs on */
+  kfSync();  /* the karate layer follows the bed's territory */
+  humSync(); /* the hum restarts if a track is cued and the context is back */
+}
+function armAudioRescue() {
+  if (audioRescueArmed || !bankedAudioStillDown()) return;
+  audioRescueArmed = true;
+  document.addEventListener("pointerdown", audioRescueTap, true);
+  _nativeSetTimeout(function () {
+    if (audioRescueArmed) { audioRescueArmed = false; document.removeEventListener("pointerdown", audioRescueTap, true); }
+  }, 15000);
+}
 function resumeGame() {
   if (!S || !S.paused || pauseCountingIn) return;
+  restartBankedAudio(); /* inside the RESUME tap: restart the banked sound NOW, while the gesture can still unlock it */
   pauseCountingIn = true;
   var ep = ++pauseEpoch;
   $("pauseMain").style.display = "none";
@@ -1520,6 +1580,7 @@ function finishResume() {
   pauseGrowlResume = false;
   syncCardPickable(); /* unpaused: a live choice set gets its steady white borders and label back on this frame */
   humSync(); /* unpaused now: if a track is cued and the hum was never built, start it */
+  armAudioRescue(); /* if a banked restart was still rejected (iOS gesture rules), the player's next tap re-runs it */
   dimLastTs = 0; /* the dimension clock restarts clean: no dt debt from the pause */
   updatePauseBtn();
 }
