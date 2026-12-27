@@ -1235,7 +1235,7 @@ function noise(dur, freq, gain, type) {
   src.connect(f); f.connect(g); g.connect(c.destination); src.start(); src.stop(c.currentTime + dur);
 }
 /* ---- SFX trigger counters (read by the test rig via SB_DEBUG.sfx) ---- */
-var SFXC = { groan: 0, whoosh: 0, connect: 0, crumble: 0, hit: 0, clang: 0, ambientStarts: 0, slashSample: 0, swordSample: 0, snarl: 0, shout: 0, mysticVoice: 0, sliceFlesh: 0, sliceHeavy: 0, streak: 0, shatter: 0, spit: 0, sting: 0, spark: 0 };
+var SFXC = { groan: 0, whoosh: 0, connect: 0, crumble: 0, hit: 0, clang: 0, ambientStarts: 0, slashSample: 0, swordSample: 0, snarl: 0, shout: 0, mysticVoice: 0, sliceFlesh: 0, sliceHeavy: 0, streak: 0, shatter: 0, spit: 0, sting: 0, spark: 0, karate: 0 };
 
 function noiseSrc(c, dur) {
   var len = Math.max(1, Math.floor(c.sampleRate * dur)), buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
@@ -1769,6 +1769,7 @@ function musicMuteSync() {
   if (S && S.muted) growlStop(); /* SOUND OFF silences a growl mid-roar immediately */
   if (S && S.muted) yourMoveStop(); /* SOUND OFF silences the samurai voice mid-line too */
   if (S && S.muted) starFlyStop(); /* SOUND OFF silences the star's flight sound mid-flight too */
+  if (S && S.muted) karateStop();
   if (!musicCur) return;
   var el = musicEl(musicCur);
   if (S && S.muted) { try { el.pause(); } catch (e) {} }
@@ -2012,6 +2013,36 @@ function starFlyStop() {
   try { starFlyElCache.pause(); } catch (e) {}
   try { starFlyElCache.currentTime = 0; } catch (e) {}
 }
+
+/* ============ KARATE KICK SOUNDS (streamed clips: kick moments in the films) ============
+   Jimmy's picks 6/7/11/12: ONE plays AT RANDOM at every kick moment in
+   the films, INSTEAD of the generic connect there. Four plain <audio>
+   elements (files beside the export like star-fly.mp3, NEVER inlined),
+   lazy, errors swallowed; a failed file is never picked again.
+   playKarateKick() is false when muted/paused/all failed — callers
+   then fire SFX.connect(1) as fallback. FILM AUDIT: horde kick plants
+   2500ms, duel kick 2400ms, duel spin's sweep kick ~2400ms. Horde spin
+   is daggers-only; duel hit/blink are fists — no kick, untouched. */
+var KICK_IMPACT = { horde: 2500, duelKick: 2400, duelSpin: 2400 };
+var KARATE_FILES = ["karate-kick-6.mp3", "karate-kick-7.mp3", "karate-kick-11.mp3", "karate-kick-12.mp3"];
+var karateEls = [null, null, null, null], karateFailed = [false, false, false, false], karateLast = null;
+function karateElFn(i) {
+  if (!karateEls[i]) { var el = new Audio(); el.src = KARATE_FILES[i]; el.loop = false; el.preload = "auto"; el.volume = 0.8; el.addEventListener("error", function () { karateFailed[i] = true; }); karateEls[i] = el; }
+  return karateEls[i];
+}
+function karatePreload() { for (var i = 0; i < 4; i++) { try { var el = karateElFn(i); if (el.load) el.load(); } catch (e) {} } }
+function playKarateKick() {
+  if (!S || S.muted || S.paused) return false;
+  var ok = [];
+  for (var i = 0; i < 4; i++) { var el = karateElFn(i); if (karateFailed[i] || el.error || el.networkState === 3) { karateFailed[i] = true; continue; } ok.push(i); }
+  if (!ok.length) return false;
+  var idx = ok[Math.floor(Math.random() * ok.length)], el2 = karateEls[idx];
+  try { el2.pause(); el2.currentTime = 0; } catch (e) {}
+  SFXC.karate++; karateLast = KARATE_FILES[idx];
+  try { var p = el2.play(); if (p && p.catch) p.catch(function () { karateFailed[idx] = true; }); } catch (e) { karateFailed[idx] = true; }
+  return true;
+}
+function karateStop() { for (var i = 0; i < 4; i++) { if (!karateEls[i]) continue; try { karateEls[i].pause(); karateEls[i].currentTime = 0; } catch (e) {} } }
 
 /* ================= DUNGEON HUM (synthesized, NO assets) =================
    A continuous creepy low hum UNDER the music, built entirely in WebAudio
@@ -3452,6 +3483,14 @@ function runComboMontage(shares) {
        move's: scheduleSwipe polls currentTime, and the seeked film
        crosses the move's horde swing offset ~300ms into the cut */
     swipeTok = scheduleSwipe(mv, false, cut.start);
+    if (cut.id === "kick") {
+      /* kick cut starts at film 2.2s: the horde kick moment falls
+         300ms in, with its kills — karate pick there */
+      pTimeout(function () {
+        if (!comboMontageActive || !montageAlive()) return;
+        if (!playKarateKick()) SFX.connect(1);
+      }, KICK_IMPACT.horde - 2200);
+    }
     var share = shares[idx - 1] || 0;
     if (share > 0) {
       pTimeout(function () {
@@ -3650,13 +3689,22 @@ function runBossComboMontage() {
        and the seeked film crosses its swing ~300ms into the cut */
     swipeTok = scheduleSwipe(mv, true, cut.start);
     var dmg = mv.bossDmg;
+    if (cut.id === "kick") {
+      /* kick cut starts at 2.25s: duel kick moment falls 150ms in —
+         karate there; damage callback skips its connect */
+      pTimeout(function () {
+        if (!bossComboMontageActive) return;
+        if (!S || S !== st || S.boss !== bossObj || bossObj.hp <= 0) return;
+        if (!playKarateKick()) SFX.connect(1);
+      }, KICK_IMPACT.duelKick - 2250);
+    }
     pTimeout(function () {
       if (!bossComboMontageActive) return;
       if (!S || S !== st || S.boss !== bossObj || bossObj.hp <= 0) return;
       /* the cut lands at its swing: the move's standard boss damage,
          applied directly (see the section head) and printed as it lands */
       bossObj.hp -= dmg;
-      SFX.connect(1); /* the cut's connect, at its swing moment — the duel montage's cuts land with the same voice as a pressed move's */
+      if (cut.id !== "kick") SFX.connect(1); /* cut connect at its swing (kick cut: karate above) */
       total += dmg;
       bossHitReaction(bossObj.kind); /* the landed hit bursts in HIS kind over the duel film */
       centerMsg(dmg + " DAMAGE", 900);
@@ -4168,6 +4216,7 @@ function fireFilmSnd(name) {
   else if (name === "spit") SFX.spit();
   else if (name === "whoosh") SFX.whoosh("slash");
   else if (name === "connect") SFX.connect(1);
+  else if (name === "karate") { if (!playKarateKick()) SFX.connect(1); }
   else if (name === "hit") SFX.hit(true);
 }
 function scheduleFilmSfx(el, events, tag) {
@@ -4345,10 +4394,11 @@ async function doPlayerMove(mv, isSecond, t, missed) {
           if (!turnAlive(t)) return;
           if (claim.taken) return;
           claim.taken = true;
-          if (mvRef.id === "spin" || mvRef.id === "wide") SFX.sliceFlesh();
+          if (mvRef.id === "kick") { if (!playKarateKick()) SFX.connect(1); } /* horde kick: karate at the foot-plant is its one connect voice */
+          else if (mvRef.id === "spin" || mvRef.id === "wide") SFX.sliceFlesh();
           else if (mvRef.id === "slash") SFX.sliceHeavy();
           else SFX.connect(1);
-        }, cOff + 200);
+        }, mvRef.id === "kick" ? KICK_IMPACT.horde : cOff + 200);
       })(connectClaim, mv);
     }
   }
@@ -4363,7 +4413,18 @@ async function doPlayerMove(mv, isSecond, t, missed) {
      transforms on the video layer, so the mirror lives in the file. */
   var moveSrc = S.boss ? (flip ? mv.bossClipR : mv.bossClip) : (flip ? mv.clipR : mv.clip);
   armBlurSnap(moveSrc);
-  await playClip(moveSrc, { ms: S.boss ? 2400 : 1150 });
+  /* BOSS duel kick / spin (landed only): karate fires at the film's
+     kick moment; the pre-taken karateClaim stands bladeConnect's
+     post-film connect down (streak still spawns). */
+  var karateClaim = null;
+  if (S.boss && !missed && (mv.id === "kick" || mv.id === "spin")) {
+    karateClaim = { taken: true };
+    var movePlay = playClip(moveSrc, { ms: 2400 });
+    scheduleFilmSfx(film, [ { at: mv.id === "kick" ? KICK_IMPACT.duelKick : KICK_IMPACT.duelSpin, snd: "karate" } ], mv.id === "kick" ? "duelKick" : "duelSpinKick");
+    await movePlay;
+  } else {
+    await playClip(moveSrc, { ms: S.boss ? 2400 : 1150 });
+  }
   fireMoveBlurTransition(moveSrc); /* the ended film blurs into what follows — before any resolution branch swaps the film */
   moveFilmActive = false;
   if (swipeTok) swipeTok.cancel(); /* the film ended or was replaced: no late swipe over another film */
@@ -4393,11 +4454,11 @@ async function doPlayerMove(mv, isSecond, t, missed) {
   if (S.boss) {
     var dmg = mv.bossDmg + abLvl("heavy") * 4 + (mv.id === "slash" ? abLvl("bane") * 8 : 0);
     var dealt = damageBoss(dmg);
-    if (dealt > 0) { centerMsg(dealt + " DAMAGE", 900); bladeConnect(mv, 1, flip); }
+    if (dealt > 0) { centerMsg(dealt + " DAMAGE", 900); bladeConnect(mv, 1, flip, karateClaim); }
     if (hasStolen("Flame Rush") && !S.flameRushUsed) {
       S.flameRushUsed = true;
       var d2 = damageBoss(dmg);
-      if (d2 > 0) { centerMsg("FLAME RUSH \u2014 HIT TWICE", 1100, "#ffb066"); bladeConnect(mv, 1, flip); }
+      if (d2 > 0) { centerMsg("FLAME RUSH \u2014 HIT TWICE", 1100, "#ffb066"); bladeConnect(mv, 1, flip, karateClaim); }
     }
     if (await afterPlayerHitBoss()) return;
     bossAnswer(t);
@@ -5922,6 +5983,7 @@ function newRun(fromDeath) {
   preloadStarFilm(); /* the external ninja-star film warms up at run start too, so a star event can take the film path from the first roll on */
   yourMovePreload(); /* the samurai voice clip warms up at run start too, so the first call fires instantly */
   starFlyPreload(); /* the star-fly clip warms up at run start too, so the film path's flight sound fires instantly */
+  karatePreload(); /* karate clips warm at run start too */
   blurActive = false; /* a fresh run never inherits an open window's blur state — the next setFilm/setSam deal originals */
   letterbox(false); /* a fresh run never inherits the cinematic boss layers */
   var nbt = $("bossTitle"); if (nbt) nbt.classList.remove("show");
@@ -7165,6 +7227,7 @@ window.SB_DEBUG = {
   yourMove: function () { var el = yourMoveElCache; return { plays: yourMovePlays, exists: !!el, src: el ? (el.getAttribute("src") || el.src || "") : null, paused: el ? !!el.paused : true, currentTime: el ? (el.currentTime || 0) : 0, volume: YOURMOVE_VOL }; },
   yourMoveLabel: function () { var el = $("yourMoveLabel"); return { visible: !!(el && el.classList.contains("on")), text: el ? (el.textContent || "") : "" }; },
   starFly: function () { var el = starFlyElCache; return { plays: starFlyPlays, currentTime: el ? (el.currentTime || 0) : -1, src: el ? (el.getAttribute("src") || el.src || "") : "star-fly.mp3" }; },
+  karate: function () { var f = []; for (var i = 0; i < 4; i++) if (karateFailed[i]) f.push(KARATE_FILES[i]); return { plays: SFXC.karate, last: karateLast, failed: f }; },
   bossTech: function () { bossAnswer(null); },
   forceBoss: function () { if (!S.boss) { S.cycleTime = CYCLE_SECONDS; startBoss(); } },
   /* CINEMATIC BOSS FX (test rig): force the next entrance's kind, fire a
