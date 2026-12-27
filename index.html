@@ -480,12 +480,19 @@
   #blockBtn .blockLbl { position: absolute; z-index: 2; left: 0; right: 0; bottom: 2px; text-align: center;
     font-size: 19px; font-weight: 900; letter-spacing: .22em; color: #eef2ff; text-shadow: 0 1px 4px #000, 0 0 8px rgba(0,0,0,.85); }
   /* gold arrow pointing at the BLOCK shield while a window is open —
-     Jimmy: it TRAVELS toward the shield (a real journey: it starts
-     ~70px short, dives the full distance until its bottom edge rests
-     4px above the shield's top, holds a beat, then snaps back and
-     repeats, ~0.9s loop) and it BLINKS hard on/off (~2.5/sec, full
-     opacity cuts) the whole time. The motion is JS-DRIVEN (the
-     arrowAnim rAF driver writes transform + opacity inline every
+     Jimmy: it TRAVELS toward the shield (a short hop glued to the
+     shield's neighborhood: it starts ~26px short, dives that distance
+     until its bottom edge rests 4px above the shield's top, holds a
+     beat, then snaps back and repeats, ~0.9s loop) and it BLINKS hard
+     on/off (~2.5/sec) the whole time — as a VISIBILITY toggle
+     (visible/hidden hard cuts, ~70% visible), NOT an opacity cut:
+     Jimmy saw the hop land on his phone but never the opacity blink
+     ("I didn't see the arrow blinking for the shield"), while plain
+     appear/disappear is a family his viewer honors. (The hop was
+     ~70px at first; Jimmy: "The arrow is too far from the shield's
+     block" — tightened to ~26px so it never reads as detached from
+     the shield.) The motion is JS-DRIVEN (the
+     arrowAnim rAF driver writes transform + visibility inline every
      frame — the same mechanism family as the shield clone fling and
      the floaters, which demonstrably animate on Jimmy's iPhone; the
      CSS-keyframe version of this arrow passed the desktop rig but
@@ -493,7 +500,7 @@
      purpose). The lifecycle is untouched: JS shows it with the window
      and hides it the instant the shield is caught or shatters. */
   #blockArrow { position: absolute; z-index: 49; width: 58px; height: 64px; display: none; pointer-events: none;
-    filter: drop-shadow(0 2px 4px rgba(0,0,0,.6)); will-change: transform, opacity; }
+    filter: drop-shadow(0 2px 4px rgba(0,0,0,.6)); will-change: transform, visibility; }
   #blockArrow svg { display: block; width: 100%; height: 100%; }
   /* flying shield clone + shatter shards (tap/fling block): plain DOM
      elements animated by the shieldFx rAF integrator — no filters on the
@@ -6211,14 +6218,13 @@ function filmMotionBlur(on) {
       var btn = document.getElementById("blockBtn");
       if (btn) {
         var arrowLeft = btn.offsetLeft + 180 / 2 - 29;
-        /* the arrow starts ~70px SHORT of the shield and the arrowAnim
-           driver travels it the whole way down: at full travel its
+        /* the arrow starts ~26px SHORT of the shield and the arrowAnim
+           driver hops it the rest of the way down: at full travel its
            bottom edge rests exactly 4px above the shield's top. On a
            short screen where the shield sits high, the start clamps to
-           the stage top and the journey shrinks to the room that
-           exists — the landing spot (4px above the shield) never
-           moves. */
-        var travel = 70;
+           the stage top and the hop shrinks to the room that exists —
+           the landing spot (4px above the shield) never moves. */
+        var travel = 26;
         var arrowTop = btn.offsetTop - 64 - 4 - travel;
         if (arrowTop < 2) { travel = Math.max(0, btn.offsetTop - 4 - 64 - 2); arrowTop = 2; }
         arrowAnim.arrowTravel = travel;
@@ -6242,13 +6248,18 @@ function filmMotionBlur(on) {
    writing the motion INLINE every frame, so it lives in the style
    attribute itself and no compositor can quietly drop it. One shared
    clock, two different treatments:
-   - THE ARROW (Jimmy: "the shield is great" — this behavior is
-     FROZEN, do not soften it): a ~0.9s journey (ease-in dive, a
-     beat's hold at the bottom, then the loop snap back to the start)
-     with a HARD blink over the whole loop (~2.5 cuts/sec, 70% lit,
-     full opacity cuts — never a fade). It travels the full ~70px
-     from its start down to 4px above the shield (arrowTravel is
-     measured at window open in filmMotionBlur).
+   - THE ARROW (Jimmy: "the shield is great" — the timing and
+     lifecycle are FROZEN, do not soften them; two things moved on
+     his follow-ups: the hop DISTANCE, "The arrow is too far from
+     the shield's block", and the blink MECHANISM, "I didn't see
+     the arrow blinking for the shield"): a ~0.9s hop (ease-in
+     dive, a beat's hold at the bottom, then the loop snap back to
+     the start) with a HARD blink over the whole loop (~2.5
+     cuts/sec, 70% lit) as a VISIBILITY toggle — visible/hidden
+     hard cuts, never an opacity fade, because his viewer drops
+     computed opacity over the film but honors appear/disappear.
+     It hops ~26px from its start down to 4px above the shield
+     (arrowTravel is measured at window open in filmMotionBlur).
    - THE LABEL (Jimmy, on the travel+blink version: "The Your Move
      is horrible" — his pick instead: "softly PULSES"): NO travel,
      NO blink, NO scale, NO opacity cuts. It stays in its fixed spot
@@ -6264,7 +6275,7 @@ function filmMotionBlur(on) {
    prefers-reduced-motion holds the arrow still and lit and the
    label at a constant gentle glow, matching what the old CSS did
    under that media query. */
-var arrowAnim = { raf: 0, lastTs: 0, phase: 0, arrowTravel: 70 };
+var arrowAnim = { raf: 0, lastTs: 0, phase: 0, arrowTravel: 26 };
 var ARROW_ANIM_PERIOD = 900;   /* one full journey: dive + hold + snap-back */
 var ARROW_BLINK_PERIOD = 400;  /* ~2.5 hard blinks a second */
 var ARROW_BLINK_ON_MS = 280;   /* lit 70% of each blink, then a full cut to dark */
@@ -6287,8 +6298,15 @@ function arrowAnimTravelY(dist) {
   var q = p / 0.78;
   return dist * q * q; /* ease-in dive: slow off the mark, fast into the landing */
 }
-function arrowAnimOpacity() {
-  return (arrowAnim.phase % ARROW_BLINK_PERIOD) < ARROW_BLINK_ON_MS ? "1" : "0";
+function arrowAnimBlinkVis() {
+  /* the arrow's blink is a VISIBILITY toggle, not an opacity cut:
+     Jimmy saw the hop travel land on his phone but never saw the
+     opacity blink ("I didn't see the arrow blinking for the
+     shield") — his viewer honors element appear/disappear (cards
+     puffing away, chips popping in) where it drops computed
+     opacity over the film. Same clock, same ~2.5/sec, same 70%
+     duty — visible 280ms, hidden 120ms, hard cuts both ways. */
+  return (arrowAnim.phase % ARROW_BLINK_PERIOD) < ARROW_BLINK_ON_MS ? "visible" : "hidden";
 }
 /* The label's breathing glow: a soft gold halo whose blur and alpha
    ease in and out on the shared phase clock. The first two layers
@@ -6304,15 +6322,15 @@ function arrowAnimLabelGlow() {
 }
 var LABEL_GLOW_STILL = "0 2px 6px #000, 0 0 12px rgba(0,0,0,.9), 0 0 18px rgba(255,205,110,.5)"; /* reduced motion: a constant gentle glow */
 function arrowAnimPaint(t) {
-  var yA = 0, op = "1", glow = LABEL_GLOW_STILL;
+  var yA = 0, vis = "visible", glow = LABEL_GLOW_STILL;
   if (!arrowAnimReduced()) {
     yA = arrowAnimTravelY(arrowAnim.arrowTravel);
-    op = arrowAnimOpacity();
+    vis = arrowAnimBlinkVis();
     glow = arrowAnimLabelGlow();
   }
   if (t.arrow) {
-    if (t.arrowOn) { t.arrow.style.transform = "translateY(" + yA.toFixed(1) + "px)"; t.arrow.style.opacity = op; }
-    else { t.arrow.style.transform = ""; t.arrow.style.opacity = ""; }
+    if (t.arrowOn) { t.arrow.style.transform = "translateY(" + yA.toFixed(1) + "px)"; t.arrow.style.opacity = ""; t.arrow.style.visibility = vis; }
+    else { t.arrow.style.transform = ""; t.arrow.style.opacity = ""; t.arrow.style.visibility = ""; }
   }
   if (t.label) {
     if (t.labelOn) { t.label.style.transform = ""; t.label.style.opacity = ""; t.label.style.textShadow = glow; }
@@ -9789,7 +9807,7 @@ window.SB_DEBUG = {
   growl: function () { var el = growlElCache; return { exists: !!el, src: el ? (el.getAttribute("src") || el.src || "") : null, paused: el ? !!el.paused : true, currentTime: el ? (el.currentTime || 0) : 0, volume: el ? el.volume : GROWL_VOL }; },
   yourMove: function () { var el = yourMoveElCache; return { plays: yourMovePlays, exists: !!el, src: el ? (el.getAttribute("src") || el.src || "") : null, paused: el ? !!el.paused : true, currentTime: el ? (el.currentTime || 0) : 0, volume: YOURMOVE_VOL }; },
   yourMoveLabel: function () { var el = $("yourMoveLabel"); return { visible: !!(el && el.classList.contains("on")), text: el ? (el.textContent || "") : "" }; },
-  arrowAnim: function () { var a = $("blockArrow"), l = $("yourMoveLabel"); function ty(el) { var m = el && el.style.transform ? /translateY\((-?[\d.]+)px\)/.exec(el.style.transform) : null; return m ? parseFloat(m[1]) : null; } return { running: !!arrowAnim.raf, phase: Math.round(arrowAnim.phase), arrowTravel: arrowAnim.arrowTravel, arrowShown: !!(a && a.style.display === "block"), arrowY: ty(a), arrowOpacity: a ? a.style.opacity : "", labelOn: !!(l && l.classList.contains("on")), labelY: ty(l), labelOpacity: l ? l.style.opacity : "", labelShadow: l ? l.style.textShadow : "" }; },
+  arrowAnim: function () { var a = $("blockArrow"), l = $("yourMoveLabel"); function ty(el) { var m = el && el.style.transform ? /translateY\((-?[\d.]+)px\)/.exec(el.style.transform) : null; return m ? parseFloat(m[1]) : null; } return { running: !!arrowAnim.raf, phase: Math.round(arrowAnim.phase), arrowTravel: arrowAnim.arrowTravel, arrowShown: !!(a && a.style.display === "block"), arrowY: ty(a), arrowOpacity: a ? a.style.opacity : "", arrowVis: a ? a.style.visibility : "", labelOn: !!(l && l.classList.contains("on")), labelY: ty(l), labelOpacity: l ? l.style.opacity : "", labelShadow: l ? l.style.textShadow : "" }; },
   starFly: function () { var el = starFlyElCache; return { plays: starFlyPlays, currentTime: el ? (el.currentTime || 0) : -1, src: el ? (el.getAttribute("src") || el.src || "") : "star-fly.mp3" }; },
   whiff: function () { return { fired: whiffFired, lastMove: whiffLastMove, hordeAcc: whiffHordeAcc, hordeGap: Math.round(whiffHordeGap), hordeDue: whiffHordeDue, bossAcc: whiffBossAcc, busy: whiffBusy }; },
   rise: function () { var el = riseElCache; return { plays: risePlays, currentTime: el ? (el.currentTime || 0) : -1 }; },
