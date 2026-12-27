@@ -734,7 +734,7 @@ var BOSS_SPECIAL_FILMS = {
    index.html and referenced by plain relative URL, exactly like
    battle-bed.mp3 / boss-growl.mp3: the export is at its size cap, so
    they are never inlined and never referenced through assets/. The
-   preloader below warms them at run start and re-checks at the boss
+   fetch loader below warms them at run start and re-checks at the boss
    entrance; a boss fire plays the solo clip ONLY when its file is
    already loaded and ready, and otherwise falls back to the two-figure
    BOSS_SPECIAL_FILMS clip above — a missing or unready solo file never
@@ -776,43 +776,41 @@ var SPEC_FILM_SFX_SOLO = {
   "Venom Edge":    [ { at: 1150, snd: "shout" }, { at: 1150, snd: "slash" }, { at: 1500, snd: "spit" } ],
   "Veil Step":     [ { at: 1300, snd: "whoosh" } ]
 };
-/* SOLO SPECIAL PRELOADER: one hidden, muted, playsInline <video> per
-   solo URL (preload="auto", never displayed), created once. A key
-   counts READY when its element reaches readyState >= 3 or fires
-   canplaythrough; an error marks it not-ready. preloadSoloSpecials()
-   (re)starts loading any not-ready key — it is called at run start
-   (newRun) and again at the boss entrance (startBoss), so by the time
-   a boss fire can happen the solo files have had the whole horde to
-   arrive. Readiness is only ever a gate on WHICH clip plays, never on
-   whether the special fires. */
-var soloPreload = {}; /* key -> { el, ready } */
+/* SOLO SPECIAL LOADER (fetch-based): each solo URL is fetched once as
+   a Blob and kept as an object URL; a key counts READY when its fetch
+   completes. The old hidden-<video> preloader never became ready on
+   Jimmy's iPhone — iOS does not fetch preload video until it is
+   played — so every boss fire took the two-figure fallback there;
+   fetch() has no such policy. preloadSoloSpecials() (re)starts any key
+   not ready and not in flight — called at run start (newRun), at every
+   horde cycle start (startCycle) and at the boss entrance (startBoss),
+   so a failed fetch retries at the next boundary. Readiness is only
+   ever a gate on WHICH clip plays, never on whether the special
+   fires; the fallback now triggers only on a genuine fetch failure. */
+var soloPreload = {}; /* key -> { blobUrl, ready, loading } */
+function fetchSoloFilm(k) {
+  var rec = soloPreload[k];
+  if (!rec) rec = soloPreload[k] = { blobUrl: null, ready: false, loading: false };
+  if (rec.ready || rec.loading || typeof fetch !== "function") return;
+  rec.loading = true;
+  fetch(SOLO_SPECIAL_FILMS[k]).then(function (r) {
+    if (!r.ok) throw new Error("http " + r.status);
+    return r.blob();
+  }).then(function (b) {
+    rec.blobUrl = URL.createObjectURL(b);
+    rec.ready = true; rec.loading = false;
+  }).catch(function () { rec.loading = false; });
+}
 function preloadSoloSpecials() {
-  for (var key in SOLO_SPECIAL_FILMS) {
-    (function (k) {
-      var rec = soloPreload[k];
-      if (rec && rec.ready) return;
-      if (!rec) {
-        var v = document.createElement("video");
-        v.muted = true;
-        v.playsInline = true;
-        v.preload = "auto";
-        v.style.display = "none";
-        v.setAttribute("aria-hidden", "true");
-        rec = soloPreload[k] = { el: v, ready: false };
-        v.addEventListener("canplaythrough", function () { rec.ready = true; });
-        v.addEventListener("error", function () { rec.ready = false; });
-        document.body.appendChild(v);
-      }
-      rec.el.src = SOLO_SPECIAL_FILMS[k];
-      rec.el.load();
-    })(key);
-  }
+  for (var key in SOLO_SPECIAL_FILMS) fetchSoloFilm(key);
 }
 function soloReady(key) {
   var rec = soloPreload[key];
-  if (!rec) return false;
-  if (rec.el && rec.el.readyState >= 3) rec.ready = true;
-  return !!rec.ready;
+  return !!(rec && rec.ready);
+}
+function soloSrc(key) {
+  var rec = soloPreload[key];
+  return (rec && rec.ready && rec.blobUrl) || SOLO_SPECIAL_FILMS[key];
 }
 /* RETIRED for stolen specials: horde fires once borrowed the bossBlink
    film and rode this schedule (the zombie blinks out in smoke ~2.1s and
@@ -3885,7 +3883,7 @@ async function doStolenActive(key, t) {
   var playSrc = ownFilm;
   var playSfx = SPEC_FILM_SFX[key];
   if (S.boss && SOLO_SPECIAL_FILMS[key] && soloReady(key)) {
-    playSrc = SOLO_SPECIAL_FILMS[key];
+    playSrc = soloSrc(key);
     playSfx = SPEC_FILM_SFX_SOLO[key];
   }
   var filmTimed = !!ownFilm;
@@ -5086,12 +5084,29 @@ var STAR_SVG = '<svg viewBox="0 0 56 56"><polygon points="54,28 35.1,20.9 28,2 2
 var STAR_FILM_URL = "ninja-star.mp4";
 var STAR_FILM_POP_S = 2.40; /* seconds on the film's own clock */
 var STAR_FILM_MS = 4000;
-/* STAR FILM PRELOADER: mirrors the solo-special preloader — one hidden,
-   muted, playsInline <video> (preload="auto", never displayed). READY
-   at readyState >= 3 or canplaythrough; an error marks it not-ready.
-   Starts at newRun beside preloadSoloSpecials. Readiness only ever
-   chooses WHICH path an event takes, never whether it fires. */
-var starFilmPreload = null; /* { el, ready } */
+/* STAR FILM LOADER (fetch-based): ninja-star.mp4 is fetched once as a
+   Blob at run start and kept as an object URL; READY when the fetch
+   completes. The old hidden-<video> preloader never became ready on
+   Jimmy's iPhone — iOS does not fetch preload video until it is
+   played — so every event took the drawn fallback there; fetch() has
+   no such policy. preloadStarFilm() keeps its run-start event-state
+   reset and kicks the fetch; startCycle retries a failed or
+   still-pending fetch at every horde cycle boundary. Readiness only
+   ever chooses WHICH path an event takes, never whether it fires; the
+   drawn fallback now triggers only on a genuine fetch failure. */
+var starFilmFetch = { blobUrl: null, ready: false, loading: false };
+var starFilmCurSrc = STAR_FILM_URL; /* the src the running event actually plays: the blob URL once fetched */
+function fetchStarFilm() {
+  if (starFilmFetch.ready || starFilmFetch.loading || typeof fetch !== "function") return;
+  starFilmFetch.loading = true;
+  fetch(STAR_FILM_URL).then(function (r) {
+    if (!r.ok) throw new Error("http " + r.status);
+    return r.blob();
+  }).then(function (b) {
+    starFilmFetch.blobUrl = URL.createObjectURL(b);
+    starFilmFetch.ready = true; starFilmFetch.loading = false;
+  }).catch(function () { starFilmFetch.loading = false; });
+}
 function preloadStarFilm() {
   /* a fresh run never inherits a star-film event: bump the generation
      so handlers orphaned by a quit to title can never fire again */
@@ -5099,26 +5114,11 @@ function preloadStarFilm() {
   starFilmPlaying = false;
   starFilmHost = null;
   starFilmHold = false;
-  if (starFilmPreload && starFilmPreload.ready) return;
-  if (!starFilmPreload) {
-    var v = document.createElement("video");
-    v.muted = true;
-    v.playsInline = true;
-    v.preload = "auto";
-    v.style.display = "none";
-    v.setAttribute("aria-hidden", "true");
-    starFilmPreload = { el: v, ready: false };
-    v.addEventListener("canplaythrough", function () { starFilmPreload.ready = true; });
-    v.addEventListener("error", function () { starFilmPreload.ready = false; });
-    document.body.appendChild(v);
-  }
-  starFilmPreload.el.src = STAR_FILM_URL;
-  starFilmPreload.el.load();
+  fetchStarFilm();
 }
-function starFilmReady() {
-  if (!starFilmPreload) return false;
-  if (starFilmPreload.el && starFilmPreload.el.readyState >= 3) starFilmPreload.ready = true;
-  return !!starFilmPreload.ready;
+function starFilmReady() { return !!starFilmFetch.ready; }
+function starFilmSrc() {
+  return (starFilmFetch.ready && starFilmFetch.blobUrl) || STAR_FILM_URL;
 }
 /* film-event state (read by the test rig via SB_DEBUG.starState) */
 var starFilmSeq = 0; /* generation token: bumped at launch, cancel and newRun — stale handlers die on a mismatch */
@@ -5198,16 +5198,17 @@ function launchStarFilm(resumePhase, host) {
   starFilmPopDue = false;
   starFilmDone = false;
   if (!starFlyPlay()) SFX.whoosh("slash"); /* the star's flight sound fires with the film — the star-fly clip, or the synth whoosh standing in only if the clip cannot play; never both */
+  starFilmCurSrc = starFilmSrc(); /* the fetched blob URL — the layer-ownership checks below key off the src actually played */
   var filmPromise;
   if (host === "sam") {
     /* a move film owns #film: the star film rides the CENTER layer
        over it — moveFilmActive is never claimed or released here */
     starFilmHold = false;
-    filmPromise = playSam(STAR_FILM_URL, { ms: STAR_FILM_MS });
+    filmPromise = playSam(starFilmCurSrc, { ms: STAR_FILM_MS });
   } else {
     starFilmHold = true;
     moveFilmActive = true; /* the star film owns #film: strike/hurt films route to the center layer, as during a choice's film */
-    filmPromise = playClip(STAR_FILM_URL, { ms: STAR_FILM_MS });
+    filmPromise = playClip(starFilmCurSrc, { ms: STAR_FILM_MS });
   }
   filmPromise.then(function () { starFilmOnEnded(token, resumePhase); });
   starFilmPoll(token, resumePhase);
@@ -5226,7 +5227,7 @@ function starFilmPoll(token, resumePhase) {
   if (!starBusy) return; /* an external teardown (quit / new run) already reset the star state */
   if (!starEventLive()) { cancelStarFilm(token); return; }
   if (!starFilmPopped) {
-    if (starHostLogical() === STAR_FILM_URL) {
+    if (starHostLogical() === starFilmCurSrc) {
       var hostEl = starHostEl();
       var ct = hostEl ? (hostEl.currentTime || 0) : 0;
       if (ct >= STAR_FILM_POP_S) starFilmPopDue = true;
@@ -5264,14 +5265,14 @@ function starFilmRelease(token) {
   var host = starFilmHost;
   starFilmHost = null;
   if (host === "sam") {
-    if (samLogical !== STAR_FILM_URL) return; /* taken over mid-film: the new owner's flow restores the layer itself */
+    if (samLogical !== starFilmCurSrc) return; /* taken over mid-film: the new owner's flow restores the layer itself */
     if (!S || S.boss || S.hp <= 0) return;
     if (hordePlayActive() || S.phase === "defense") samIdleShow();
     return;
   }
   if (!starFilmHold) return;
   starFilmHold = false;
-  if (filmLogical !== STAR_FILM_URL) return; /* taken over mid-film: the new owner's flow releases moveFilmActive itself */
+  if (filmLogical !== starFilmCurSrc) return; /* taken over mid-film: the new owner's flow releases moveFilmActive itself */
   moveFilmActive = false;
   if (!S || S.boss || S.hp <= 0) return;
   if (hordePlayActive()) idleFilm();
@@ -5287,7 +5288,7 @@ function cancelStarFilm(token) {
   if (token !== starFilmSeq) return;
   starFilmSeq++; /* the pending promise/poll handlers die on the mismatch */
   starFilmPlaying = false;
-  if (starFilmHost === "film" && starFilmHold && filmLogical === STAR_FILM_URL) moveFilmActive = false;
+  if (starFilmHost === "film" && starFilmHold && filmLogical === starFilmCurSrc) moveFilmActive = false;
   starFilmHold = false;
   starFilmHost = null;
   starBusy = false;
@@ -5555,7 +5556,7 @@ function rollKind() {
 }
 async function startBoss() {
   if (S.boss || S.hp <= 0) return;
-  preloadSoloSpecials(); /* boss entrance re-check: any solo special film not yet ready (re)starts loading now */
+  fetchStarFilm(); preloadSoloSpecials(); /* boss entrance re-check: any star/solo film not yet ready (re)starts its fetch now */
   /* ONLY ONE SHIELD, EVER: a horde-rhythm shield window can still be open at
      the moment the entrance fires (the cycle clock crosses 135s during the
      defense phase). Close that window FIRST — its timers cleared, the button
@@ -5886,6 +5887,7 @@ function startCycle() {
   hordeAtkNextAt = Date.now() + hordeGapMs();
   playMusic("battle");
   S.phase = "choosing";
+  fetchStarFilm(); preloadSoloSpecials(); /* external-film fetch retry boundary: any star/solo film whose fetch failed or is still pending (re)starts at every horde cycle start */
   bedStart(); /* the battle bed starts with the horde cycle and loops through the whole horde fight */
   /* world event roll ~50% */
   S.cycleEvent = null;
