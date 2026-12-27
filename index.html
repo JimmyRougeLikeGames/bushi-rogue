@@ -1183,7 +1183,7 @@ function quitToTitle() {
   bossComboMontageActive = false; cancelBossCombo(); /* no boss pop-up chain or montage survives a quit to title */
   defenseInterrupt = null; defenseCancel = null; defenseTurnBound = false; hordeWindowOverTurn = false; defenseHoldDeadline = 0;
   hordeAtkBusy = false; hordeAtkNextAt = 0;
-  stopBleed(); starBusy = false; starNextAt = 0; /* no bleed or star survives a quit to title */
+  stopBleed(); starBusy = false; starNextAt = 0; starHidSam = false; /* no bleed or star survives a quit to title */
   S = freshState(best);
   S.muted = muted;
   window.SB = S;
@@ -2320,6 +2320,7 @@ function playSam(src, opts) {
   });
 }
 function samIdleShow() {
+  if (starHidSam) { setSam(CLIPS.idle, { loop: true }); samEl.style.display = "none"; return; } /* a running star film owns the screen: stay hidden until the event resolves (the restore lives in starOpenWindow / cancelStarFilm) */
   samEl.style.display = "block";
   setSam(CLIPS.idle, { loop: true });
 }
@@ -2433,15 +2434,22 @@ function idleFilm() {
 
 /* ====== AUTO-MISS WHIFFS ======
    Jimmy: the pause stance is gone — the stand-still never loops.
-   ONE watcher on its own pause-frozen clock ACCUMULATES hold
+   ONE watcher on its own pause-frozen WALL clock ACCUMULATES hold
    time per seat and latches. (Old triggers never fired: the boss
    seat gated on isOneShotPlayingOnFilm(), which counts a PAUSED
    non-loop film as playing; the horde seat needed one fully-
    aligned poll.) BOSS: accumulate while
    the film sits paused/ended on the hold in choosing/waiting; at
-   ~2.6s fire + reset. HORDE: accumulate while the center idle loop
-   shows; at the idle's beat (duration-0.35, else ~5.65s) the whiff
-   latches DUE, firing once the back layer is free. Any real film,
+   ~2.6s fire + reset. HORDE: PURE WALL-CLOCK — accumulate while
+   the horde hold lasts (samurai on screen in horde play, choosing/
+   waiting, no modal, no boss, no dimension); at a gap rolled fresh
+   after each whiff (4.5–5.5s of accumulated hold) the whiff
+   latches DUE, firing once the back layer is free. The horde
+   trigger reads NO video element clock (no currentTime/duration
+   anywhere in its path): the v98 latch keyed off the center idle
+   element's own duration, and on Jimmy's iOS viewer <video> clock
+   reads are unreliable — the stand-still kept looping on his
+   phone while the boss seat (wall-clock) worked. Any real film,
    phase change, modal, pause or death resets accumulation (and
    latch). A whiff is a move film like doPlayerMove — angle
    roll, playClip shape, swing sound only (scheduleSwipe, cancelled
@@ -2453,6 +2461,7 @@ var whiffBusy = false;
 var whiffBossAcc = 0;
 var whiffHordeAcc = 0;
 var whiffHordeDue = false;
+var whiffHordeGap = 4500 + Math.random() * 1000; /* next horde whiff gap (ms of hold); re-rolled after each whiff */
 var whiffLastTick = 0;
 function whiffSeatLive(inBoss) {
   if (!S || S.paused || S.hp <= 0 || bossDeathSeq) return false;
@@ -2499,16 +2508,31 @@ setInterval(function () {
     return;
   }
   whiffBossAcc = 0;
-  var idleHold = !whiffBusy && whiffSeatLive(false) && hordePlayActive() && samLogical === CLIPS.idle && samEl.loop && samEl.style.display !== "none";
+  /* HORDE HOLD (pure wall-clock): the samurai stands in horde play
+     with no real film owning the stage. The hold spans choosing/
+     waiting AND an open shield window (defense): a horde rhythm
+     strike's window runs OVER the turn — he idles beneath it, no
+     film owns the stage, and gating the hold on the phase alone
+     reset the clock at every strike (rig census: defense ate a
+     third of a parked fight, stretches died at ~2–4s, one fire in
+     35s). The center layer's own state (which clip the idle
+     element shows, its loop flag, above all its clock) is
+     deliberately NOT consulted: that dependence is what kept this
+     seat from ever firing on Jimmy's iPhone. A transient hurt clip
+     from a hesitation slap does not break the hold either — he is
+     still standing in the same presentation. */
+  var hordeHoldLive = S.hp > 0 && !bossDeathSeq && !(S.dim && S.dim.active) &&
+    (S.phase === "choosing" || S.phase === "waiting" || S.phase === "defense") &&
+    MODAL_PHASES.indexOf(S.phase) < 0 &&
+    !moveFilmActive && !comboMontageActive && !bossComboMontageActive;
+  var idleHold = !whiffBusy && hordeHoldLive && samEl.style.display !== "none";
   if (!idleHold) { whiffHordeAcc = 0; whiffHordeDue = false; return; }
   if (!whiffHordeDue) {
     whiffHordeAcc += dt;
-    var dur = samEl.duration;
-    var beat = (typeof dur === "number" && isFinite(dur) && dur > 0) ? (dur - 0.35) * 1000 : 5650;
-    if (whiffHordeAcc >= beat) whiffHordeDue = true;
+    if (whiffHordeAcc >= whiffHordeGap) whiffHordeDue = true;
   }
-  if (whiffHordeDue && filmLogical === CLIPS.hordeIdle && !isOneShotPlayingOnFilm() && !moveFilmActive && !comboMontageActive && !bossComboMontageActive) {
-    whiffHordeDue = false; whiffHordeAcc = 0; fireWhiff(false);
+  if (whiffHordeDue && filmLogical === CLIPS.hordeIdle && !isOneShotPlayingOnFilm() && !moveFilmActive && !comboMontageActive && !bossComboMontageActive && !starBusy) {
+    whiffHordeDue = false; whiffHordeAcc = 0; whiffHordeGap = 4500 + Math.random() * 1000; fireWhiff(false);
   }
 }, 100);
 
@@ -5689,6 +5713,7 @@ var starFilmPopped = false; /* the current/last event's window was opened via th
 var starPopAtMs = -1; /* host element currentTime (ms) at the instant the pop fired, or -1 */
 var starFilmHold = false; /* WE set moveFilmActive for the running film (back-layer host only — the center layer is never claimed) */
 var starFilmHost = null; /* "film" | "sam" | null — which element hosts the running star film */
+var starHidSam = false; /* the star film (back-layer host) hid the center samurai so the clip is VISIBLE — the opaque #samCenter otherwise covers the whole film and the event reads only through the shield pop (Jimmy: "I don't see the ninja star film"). Restored when the event resolves */
 var starFilmPopDue = false; /* the pop is owed (clock hit 2.40s, or the film ended without ever reporting) */
 var starFilmDone = false; /* the film's play promise has resolved */
 /* CATCH FX: a brief metallic spark burst AT THE SHIELD — small bright
@@ -5735,6 +5760,13 @@ function starOpenWindow(resumePhase) {
     hordeWindowOverTurn = false;
     if (!S) return;
     if (S.phase === "defense") S.phase = resumePhase;
+    /* the event has resolved (catch or hit): the center samurai
+       comes back — unless another film flow owns the stage now, in
+       which case that flow's own ending restores him */
+    if (starHidSam) {
+      starHidSam = false;
+      if (!S.boss && S.hp > 0 && !moveFilmActive && !comboMontageActive && !bossComboMontageActive && !(S.dim && S.dim.active) && samEl.style.display === "none") samIdleShow();
+    }
     if (S.hp <= 0) checkDeath();
   });
 }
@@ -5800,6 +5832,7 @@ function launchStarFilm(resumePhase, host) {
   } else {
     starFilmHold = true;
     moveFilmActive = true; /* the star film owns #film: strike/hurt films route to the center layer, as during a choice's film */
+    starHidSam = true; hideSam(); /* the center samurai YIELDS for the whole film — the film's own last beats show the star landing on the samurai, so the film's samurai carries these 4 seconds; restored when the event resolves */
     filmPromise = playClip(starFilmCurSrc, { ms: STAR_FILM_MS });
   }
   filmPromise.then(function () { starFilmOnEnded(token, resumePhase); });
@@ -5880,6 +5913,7 @@ function cancelStarFilm(token) {
   if (token !== starFilmSeq) return;
   starFilmSeq++; /* the pending promise/poll handlers die on the mismatch */
   starFilmPlaying = false;
+  starHidSam = false; /* the flow that ended the event (boss entrance, death, dimension) owns the center layer now */
   if (starFilmHost === "film" && starFilmHold && filmLogical === starFilmCurSrc) moveFilmActive = false;
   starFilmHold = false;
   starFilmHost = null;
@@ -6457,7 +6491,7 @@ function newRun(fromDeath) {
   var nbv = $("bossHitVignette"); if (nbv) nbv.classList.remove("pulse");
   film.classList.remove("shake2", "shake3", "shake4", "shakeHeavy");
   clearShieldFx(); shieldGestureTarget = null; /* a fresh run never inherits a flying shield or shards */
-  stopBleed(); starBusy = false; starNextAt = 0; /* a fresh run never inherits a bleed or a star event */
+  stopBleed(); starBusy = false; starNextAt = 0; starHidSam = false; /* a fresh run never inherits a bleed or a star event */
   hideBlurTransition(); /* a fresh run never inherits a blur transition */
   /* the dimension strikes EXACTLY ONCE per run, at a slot rolled here:
      1–4 = at the arch transition after Dungeon 1/2/3/4 (entering Dungeon
@@ -7687,7 +7721,7 @@ window.SB_DEBUG = {
   yourMove: function () { var el = yourMoveElCache; return { plays: yourMovePlays, exists: !!el, src: el ? (el.getAttribute("src") || el.src || "") : null, paused: el ? !!el.paused : true, currentTime: el ? (el.currentTime || 0) : 0, volume: YOURMOVE_VOL }; },
   yourMoveLabel: function () { var el = $("yourMoveLabel"); return { visible: !!(el && el.classList.contains("on")), text: el ? (el.textContent || "") : "" }; },
   starFly: function () { var el = starFlyElCache; return { plays: starFlyPlays, currentTime: el ? (el.currentTime || 0) : -1, src: el ? (el.getAttribute("src") || el.src || "") : "star-fly.mp3" }; },
-  whiff: function () { return { fired: whiffFired, lastMove: whiffLastMove }; },
+  whiff: function () { return { fired: whiffFired, lastMove: whiffLastMove, hordeAcc: whiffHordeAcc, hordeGap: Math.round(whiffHordeGap), hordeDue: whiffHordeDue, bossAcc: whiffBossAcc, busy: whiffBusy }; },
   rise: function () { var el = riseElCache; return { plays: risePlays, currentTime: el ? (el.currentTime || 0) : -1 }; },
   swap: function () { return { armed: swapArmedKey, loaded: S ? (S.stolenLoaded || []).slice() : [] }; },
   karate: function () { var f = []; for (var i = 0; i < 4; i++) if (karateFailed[i]) f.push(KARATE_FILES[i]); return { plays: SFXC.karate, last: karateLast, failed: f }; },
