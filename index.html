@@ -1867,6 +1867,60 @@ function playMysticVoice() {
   src.connect(g); g.connect(c.destination); src.start();
   SFXC.mysticVoice++;
 }
+
+/* ================= MYSTIC SHADOW LAUGH (one-shot streamed cackle) =================
+   Jimmy's order: when the Mystic Shadow's image pops up to teleport
+   you, she gives a scary screeching witch laugh. A one-shot <audio>
+   element streaming the plain relative URL "mystic-laugh.mp3" (a
+   3.28s REAL CC0 witch-laugh recording — NikoMyth, Freesound #348142:
+   a ~900Hz screech opening into pulsed cackles, lightly echo-treated;
+   provenance in ~/workspace/mystic-laugh/README.md — the file sits
+   BESIDE the page like boss-growl.mp3: never inlined, never under
+   assets/), modeled on the growl/your-move element pattern: lazy
+   creation, errors swallowed, a rejected play() caught — a missing or
+   failed file never breaks the run.
+   FIRES exactly once per Mystic moment, at the poster pop in
+   mysticShadowSequence — the laugh lands WITH the pop-up, and her
+   spoken name is sequenced 1.4s later over the laugh's tail (the
+   moment's ~3.5s shape is unchanged). Governed by the SOUND toggle
+   exactly like her voice: mysticLaughPlay refuses while muted, and
+   mysticLaughStop() (from musicMuteSync) cuts it mid-laugh the moment
+   SOUND is toggled OFF. mysticLaughPreload() warms the element at run
+   start (newRun, beside the other preloads) so the first pop screeches
+   instantly. mysticLaughPlays counts actual plays for the test rig
+   (SB_DEBUG.mysticLaugh). */
+var MYSTIC_LAUGH_VOL = 0.85;
+var mysticLaughElCache = null;
+var mysticLaughPlays = 0;
+var mysticLaughFailed = false;
+function mysticLaughElFn() {
+  if (!mysticLaughElCache) {
+    var el = new Audio();
+    el.src = "mystic-laugh.mp3";
+    el.loop = false;
+    el.preload = "auto";
+    el.volume = MYSTIC_LAUGH_VOL;
+    el.addEventListener("error", function () { mysticLaughFailed = true; /* stream failed: stay silent, game plays on */ });
+    mysticLaughElCache = el;
+  }
+  return mysticLaughElCache;
+}
+function mysticLaughPreload() {
+  try { var el = mysticLaughElFn(); if (el.load) el.load(); } catch (e) {}
+}
+function mysticLaughPlay() {
+  if (!S || S.muted) return;
+  var el = mysticLaughElFn();
+  try { el.pause(); } catch (e) {}
+  try { el.currentTime = 0; } catch (e) {}
+  mysticLaughPlays++;
+  try { var p = el.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {}
+}
+function mysticLaughStop() {
+  if (!mysticLaughElCache) return;
+  try { mysticLaughElCache.pause(); } catch (e) {}
+  try { mysticLaughElCache.currentTime = 0; } catch (e) {}
+}
 /* blade whoosh: filtered noise sweep; width/pitch vary per move, long slash sharpest */
 function whooshSound(kind) {
   if (!S || S.muted) return; var c = ac(); if (!c) return;
@@ -2161,6 +2215,7 @@ function musicMuteSync() {
   if (S && S.muted) yourMoveStop(); /* SOUND OFF silences the samurai voice mid-line too */
   if (S && S.muted) { starFlyStop(); hurtGruntStop(); } /* SOUND OFF silences the star's flight sound and the hurt grunt mid-play too */
   if (S && S.muted) riseStop(); /* SOUND OFF silences the boss ground-rise sound too */
+  if (S && S.muted) mysticLaughStop(); /* SOUND OFF silences the Mystic Shadow's laugh mid-cackle too */
   if (S && S.muted) karateStop();
   if (!musicCur) return;
   var el = musicEl(musicCur);
@@ -8083,6 +8138,7 @@ function newRun(fromDeath) {
   radarReset(); /* …nor the last run's radar picture */
   preloadStarFilm(); /* resets the star-event state for the fresh run (the film itself is an inlined asset, always ready) */
   yourMovePreload(); /* the samurai voice clip warms up at run start too, so the first call fires instantly */
+  mysticLaughPreload(); /* the Mystic Shadow's laugh warms at run start too, so her first pop-up screeches instantly */
   starFlyPreload(); /* the star-fly clip warms up at run start too, so the film path's flight sound fires instantly */
   hurtGruntPreload(); /* the hurt grunt warms up with it, so the first landed hit cries instantly */
   karatePreload(); /* karate clips warm at run start too */
@@ -8400,7 +8456,8 @@ async function mysticShadowSequence() {
   S.pickArmed = false;
   $("mysticLayer").style.display = "block";
   SFX.sting();
-  playMysticVoice(); /* her voice speaks her name as she appears */
+  mysticLaughPlay(); /* her screeching witch laugh lands WITH the pop-up */
+  pTimeout(function () { playMysticVoice(); }, 1400); /* then her voice speaks her name over the laugh's tail */
   await waitMs(3500);
   $("mysticLayer").style.display = "none";
   /* TELEPORT OUT: violet flash + the film dissolves away, then a short
@@ -9472,6 +9529,7 @@ window.SB_DEBUG = {
   zombieSnarl: function () { return { buffers: ZOMBIE_BUFFERS.launch.length, duration: ZOMBIE_BUFFERS.launch[0] ? ZOMBIE_BUFFERS.launch[0].duration : 0, plays: SFXC.snarl, groans: SFXC.groan }; },
   shoutSample: function () { return { decoded: !!SHOUT_SAMPLE_BUFFER, duration: SHOUT_SAMPLE_BUFFER ? SHOUT_SAMPLE_BUFFER.duration : 0, plays: SFXC.shout }; },
   mysticVoice: function () { return { decoded: !!MYSTIC_VOICE_BUFFER, duration: MYSTIC_VOICE_BUFFER ? MYSTIC_VOICE_BUFFER.duration : 0, plays: SFXC.mysticVoice }; },
+  mysticLaugh: function () { var el = mysticLaughElCache; return { plays: mysticLaughPlays, failed: mysticLaughFailed, exists: !!el, src: el ? (el.getAttribute("src") || el.src || "") : null, paused: el ? !!el.paused : true, currentTime: el ? (el.currentTime || 0) : 0, volume: el ? el.volume : MYSTIC_LAUGH_VOL }; },
   shieldFx: function () { return { flying: shieldFxFlying(), shards: shieldFxShardCount(), lastActivate: shieldFxState.lastActivate, lastVx: shieldFxState.lastVx, lastVy: shieldFxState.lastVy, shatters: SFXC.shatter }; },
   swipeOffsets: function () { return JSON.parse(JSON.stringify(SWIPE_OFFSETS)); },
   lastSwipe: function () { return lastSwipeInfo ? { move: lastSwipeInfo.move, duel: lastSwipeInfo.duel, offset: lastSwipeInfo.offset, filmTime: lastSwipeInfo.filmTime, via: lastSwipeInfo.via } : null; },
