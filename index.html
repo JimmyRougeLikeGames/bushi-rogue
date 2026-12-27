@@ -22,6 +22,28 @@
     background: #0a0908;
     filter: brightness(1.09) contrast(1.07) saturate(1.05);
   }
+  /* SOLO SCREEN (Jimmy's prescription, 2026-12-27): a boss-fight stolen
+     special CUTS AWAY from the duel staging to this dedicated full-screen
+     layer — its OWN video element (#soloFilm), nothing shared with the
+     fight's #film — the samurai's solo plays here alone, then the screen
+     cuts back and the damage lands. Plain DOM only: no CSS filters or
+     backdrop effects OVER the video (iOS drops those in his viewer);
+     the element's own grade matches #film's so the scene reads as the
+     same world. z 45: above every fight layer, the HUD and the cards;
+     the pause button (z 48) and the screens (z 50) stay above it, and
+     pointer-events none keeps every control live. */
+  #soloScreen { position: absolute; inset: 0; z-index: 45; display: none; background: #0a0908; pointer-events: none; }
+  #soloFilm {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; object-position: center center;
+    background: #0a0908;
+    filter: brightness(1.09) contrast(1.07) saturate(1.05);
+  }
+  #soloCaption {
+    position: absolute; left: 0; right: 0; top: calc(env(safe-area-inset-top, 0px) + 58px);
+    text-align: center; font-size: 25px; font-weight: 900; letter-spacing: .14em;
+    text-shadow: 0 2px 16px rgba(0,0,0,.9), 0 0 26px rgba(0,0,0,.65); pointer-events: none;
+  }
   /* center samurai layer (horde phase): feathered into the back layer so he reads as part of the one scene */
   #samCenter {
     position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%);
@@ -535,12 +557,16 @@
     font-size: 12px; font-weight: 700; letter-spacing: .12em; color: rgba(240,235,255,.85); text-shadow: 0 1px 5px #000; }
   /* stolen-special chips inside the dimension: DOM above the canvas, so a
      tap on a chip fires the special and never starts a canvas drag */
-  #dimChips { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; margin-top: 7px; pointer-events: none; }
-  .dimChip { pointer-events: auto; font-size: 11px; font-weight: 800; letter-spacing: .03em;
-    background: rgba(10,10,14,.85); border: 1.5px solid rgba(255,255,255,.5); border-radius: 999px;
-    padding: 6px 10px; min-height: 32px; cursor: pointer; color: #f2ede4; text-shadow: 0 1px 2px #000; }
-  .dimChip.ready { border-color: #ffd34d; color: #ffd34d; }
-  .dimChip.cooling { opacity: .55; cursor: default; }
+  #dimChips { display: flex; flex-wrap: wrap; gap: 7px; justify-content: center; margin-top: 8px; pointer-events: none; }
+  /* READABLE AT A GLANCE (Jimmy: "I don't see the chip?"): big thumb-size
+     pills, bright text; READY is gold and glowing like the realm's
+     acquired row, charging is dimmed with its seconds showing */
+  .dimChip { pointer-events: auto; font-size: 15px; font-weight: 900; letter-spacing: .05em;
+    background: rgba(8,8,12,.94); border: 2px solid rgba(255,255,255,.5); border-radius: 999px;
+    padding: 10px 16px; min-height: 44px; cursor: pointer; color: #ffffff; text-shadow: 0 1px 3px #000; }
+  .dimChip.ready { border-color: #ffd34d; color: #ffd34d; background: rgba(46,34,4,.95);
+    box-shadow: 0 0 12px rgba(255,211,77,.65), inset 0 0 8px rgba(255,211,77,.25); }
+  .dimChip.cooling { opacity: .6; color: #d8d2c4; cursor: default; }
   /* DIMENSION rogue ability chips: this visit's own draft picks, shown
      under the stolen-special chips — display only, never interactive */
   #dimAbChips { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; margin-top: 5px; }
@@ -652,6 +678,11 @@
   <div class="letterBar" id="letterTop" aria-hidden="true"></div>
   <div class="letterBar" id="letterBot" aria-hidden="true"></div>
   <div id="bossTitle" aria-hidden="true"><div id="bossTitleMain"></div><div id="bossTitleSub"></div></div>
+
+  <div id="soloScreen" aria-hidden="true">
+    <video id="soloFilm" playsinline muted preload="auto"></video>
+    <div id="soloCaption"></div>
+  </div>
 
   <div id="hud">
     <div id="hudTL">
@@ -888,7 +919,15 @@ var SOLO_SPECIAL_FILMS = {
    swaps the element — the solo keeps painting through the hold.
    No readiness gates, no video-clock polling: the wall clock alone
    guarantees the screen time. Durations measured off the shipped
-   encodes (all six solos are exactly 6.000s). */
+   encodes (all six solos are exactly 6.000s).
+   SUCCESSION (later the same day): the hold alone still did not put
+   the solo on Jimmy's phone, and he prescribed the cure himself —
+   "have to separate the scene, the player uses special in solo
+   screen." The solo now plays on the dedicated SOLO SCREEN (see
+   playSoloClip / #soloScreen): its own full-screen layer and its own
+   video element, cut away from the duel stage entirely. The hold
+   survives as that scene's floor — the cutaway cannot be left before
+   the film's full length has elapsed. */
 var SOLO_SPECIAL_MS = {
   "Storm Step": 6000,
   "Blink Counter": 6000,
@@ -1103,6 +1142,9 @@ function waitMs(ms) { return new Promise(function (res) { pTimeout(res, ms); });
 function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
 
 var film = $("film");
+var soloScreenEl = $("soloScreen");
+var soloEl = $("soloFilm");
+var soloCaptionEl = $("soloCaption");
 var S = null; /* live state, exposed as window.SB */
 
 function freshState(best) {
@@ -1116,7 +1158,7 @@ function freshState(best) {
     dungeon: 1, bossNumber: 0, bossesKilled: 0, lastKind: null,
     cycleTime: 0, cycleEvent: null,
     /* RUN POOL (assigned in newRun): dungAllot = THIS LEVEL's zombie
-       count (150 + 30 per run number past 1 — every level of Run N
+       count (200 + 50 per run number past 1 — every level of Run N
        starts at the same count); runTotal = 5 × dungAllot, kept for
        the record only. THE LEDGER IS SPECULATIVE (Jimmy's fun-first
        ruling): dungKilled / poolKilled advance ONLY through specRoll
@@ -1266,7 +1308,7 @@ function shiftPauseDeadlines(dur) {
 }
 var pauseCountingIn = false;
 var pauseEpoch = 0;
-var pauseFilmResume = false, pauseSamResume = false, pauseMusicResume = false, pauseACResume = false;
+var pauseFilmResume = false, pauseSamResume = false, pauseSoloResume = false, pauseMusicResume = false, pauseACResume = false;
 function pauseEligible() {
   if (!S || S.paused || pauseCountingIn) return false;
   if (S.hp <= 0) return false;
@@ -1285,8 +1327,10 @@ function pauseGame() {
   _pFreezeTimers();
   pauseFilmResume = !!(film && !film.paused && !film.ended && film.getAttribute("src"));
   pauseSamResume = !!(samEl && !samEl.paused && !samEl.ended && samEl.getAttribute("src") && samEl.style.display !== "none");
+  pauseSoloResume = !!(soloEl && soloScreenEl && soloScreenEl.style.display !== "none" && !soloEl.paused && !soloEl.ended && soloEl.getAttribute("src"));
   try { film.pause(); } catch (e) {}
   try { samEl.pause(); } catch (e) {}
+  try { soloEl.pause(); } catch (e) {} /* a pause mid-solo freezes the cutaway scene with everything else */
   pauseMusicResume = false;
   if (typeof musicCur !== "undefined" && musicCur && typeof musicEls !== "undefined" && musicEls[musicCur]) {
     pauseMusicResume = !musicEls[musicCur].paused;
@@ -1344,7 +1388,8 @@ function finishResume() {
   _pThawTimers();
   if (pauseFilmResume) { try { var pf = film.play(); if (pf && pf.catch) pf.catch(function () {}); } catch (e) {} }
   if (pauseSamResume) { try { var ps = samEl.play(); if (ps && ps.catch) ps.catch(function () {}); } catch (e) {} }
-  pauseFilmResume = false; pauseSamResume = false;
+  if (pauseSoloResume) { try { var pso = soloEl.play(); if (pso && pso.catch) pso.catch(function () {}); } catch (e) {} }
+  pauseFilmResume = false; pauseSamResume = false; pauseSoloResume = false;
   if (AC && pauseACResume) { try { var pr = AC.resume(); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {} }
   pauseACResume = false;
   if (pauseMusicResume && !S.muted && musicCur && musicEls[musicCur]) { try { var pm = musicEls[musicCur].play(); if (pm && pm.catch) pm.catch(function () {}); } catch (e) {} }
@@ -1372,7 +1417,10 @@ function quitToTitle() {
      promises die with the old elements and can never fire into the title */
   var nf = film.cloneNode(false); if (film.parentNode) film.parentNode.replaceChild(nf, film); film = nf;
   var ns = samEl.cloneNode(false); if (samEl.parentNode) samEl.parentNode.replaceChild(ns, samEl); samEl = ns;
-  filmPendingCall = null; samPendingCall = null; filmLogical = null; samLogical = null;
+  var nso = soloEl.cloneNode(false); if (soloEl.parentNode) soloEl.parentNode.replaceChild(nso, soloEl); soloEl = nso;
+  filmPendingCall = null; samPendingCall = null; soloPendingCall = null; filmLogical = null; samLogical = null;
+  if (soloScreenEl) soloScreenEl.style.display = "none"; /* no solo cutaway survives a quit to title */
+  if (lastSoloScreen && !lastSoloScreen.hiddenAt) lastSoloScreen.hiddenAt = Date.now();
   moveFilmActive = false; blurActive = false;
   bossComboMontageActive = false; cancelBossCombo(); /* no boss pop-up chain or montage survives a quit to title */
   defenseInterrupt = null; defenseCancel = null; defenseTurnBound = false; hordeWindowOverTurn = false; defenseHoldDeadline = 0;
@@ -2770,6 +2818,100 @@ function playClip(src, opts) {
     }
   });
 }
+/* ================= SOLO SCREEN (boss-fight special cutaway) =================
+   Jimmy's prescription after the in-place solos STILL never showed on
+   his phone (?b=3043 report): "have to separate the scene — the player
+   uses special in solo screen." So a boss-seat stolen special no longer
+   plays on the duel stage's shared #film at all: doStolenActive CUTS
+   AWAY to #soloScreen — a dedicated full-screen layer carrying its OWN
+   video element (#soloFilm) — the solo plays there, alone, full-screen;
+   when the film finishes (its promise AND the SOLO_SPECIAL_MS
+   wall-clock hold, which stays as the scene's floor), the screen cuts
+   back to the boss fight and the special's damage/effects land in the
+   branches below, exactly as they always have. The duel stage's #film
+   is never touched by a solo any more: nothing can preempt, swap or
+   paint over the scene, because nothing else in the game knows this
+   element exists. The solo's soundtrack (SPEC_FILM_SFX_SOLO — the
+   signature sounds and the Flame Rush boom) is scheduled on #soloFilm
+   itself, same dual-path discipline. Pause freezes the element with
+   everything else (pauseGame/finishResume carry it); SOUND OFF gates
+   its sounds through the same SFX path as every film sound. */
+var soloPendingCall = null;
+var lastSoloScreen = null; /* { key, src, shownAt, hiddenAt } — the last cutaway (test rig) */
+function showSoloScreen(key, name, color) {
+  if (!soloScreenEl) return;
+  if (soloCaptionEl) {
+    soloCaptionEl.textContent = name || "";
+    soloCaptionEl.style.color = color || "#f2ede4";
+  }
+  soloScreenEl.style.display = "block";
+  lastSoloScreen = { key: key, src: null, shownAt: Date.now(), hiddenAt: 0 };
+}
+function hideSoloScreen() {
+  if (!soloScreenEl) return;
+  soloScreenEl.style.display = "none";
+  if (soloEl) { try { soloEl.pause(); } catch (e) {} }
+  if (lastSoloScreen && !lastSoloScreen.hiddenAt) lastSoloScreen.hiddenAt = Date.now();
+}
+/* playClip's twin, bound to the solo element: same 'ended'-first
+   resolution with the same stale-position-guarded duration cap and
+   hard-timer fallback, on its own pending-call registry. No
+   bossDeathSeq guard — a stolen special is a player action and can
+   never fire during the death sequence. */
+function playSoloClip(src, opts) {
+  opts = opts || {};
+  if (soloPendingCall) { var prevSoloCall = soloPendingCall; soloPendingCall = null; prevSoloCall.resolveNow(); }
+  if (lastSoloScreen) lastSoloScreen.src = src;
+  return new Promise(function (res) {
+    var ms = opts.ms || 2600;
+    var rate = opts.rate || 1;
+    var callStart = Date.now();
+    var done = false;
+    var hardTimer = null;
+    var capTimer = null;
+    var capArmed = false;
+    var call = null;
+    function cleanup() {
+      if (hardTimer) { pClearTimeout(hardTimer); hardTimer = null; }
+      if (capTimer) { pClearTimeout(capTimer); capTimer = null; }
+      soloEl.removeEventListener("ended", fin);
+      soloEl.removeEventListener("playing", onPlaying);
+      if (soloPendingCall === call) soloPendingCall = null;
+    }
+    function fin() { if (done) return; done = true; cleanup(); res(); }
+    function onPlaying() {
+      if (done || capArmed) return;
+      capArmed = true;
+      if (hardTimer) { pClearTimeout(hardTimer); hardTimer = null; }
+      var capMs;
+      var dur = soloEl.duration;
+      var pr = soloEl.playbackRate || rate;
+      if (typeof dur === "number" && isFinite(dur) && dur > 0) {
+        var ct = soloEl.currentTime || 0;
+        if (Date.now() - callStart < 1500 && ct > dur * 0.6) ct = 0; /* same stale-end-position guard as playClip */
+        var remaining = dur - ct;
+        if (remaining < 0) remaining = 0;
+        capMs = (remaining / pr) * 1000 + 900;
+      } else {
+        capMs = (ms / rate) + 1500;
+      }
+      capTimer = pTimeout(fin, capMs);
+    }
+    call = { resolveNow: fin };
+    soloPendingCall = call;
+    soloEl.addEventListener("ended", fin);
+    soloEl.addEventListener("playing", onPlaying);
+    soloEl.loop = false;
+    if (soloEl.getAttribute("src") !== src) soloEl.src = src;
+    soloEl.playbackRate = rate;
+    try { soloEl.currentTime = 0; } catch (e) {}
+    var p = soloEl.play(); if (p && p.catch) p.catch(function () {});
+    if (!soloEl.paused && soloEl.readyState >= 2) onPlaying();
+    if (!capArmed) {
+      hardTimer = pTimeout(fin, (ms / rate) + 4000);
+    }
+  });
+}
 /* ---- center samurai layer: during the horde phase he never leaves the screen ---- */
 var samEl = $("samCenter");
 var samLogical = null; /* the logical (unblurred) src last set on #samCenter */
@@ -4053,21 +4195,24 @@ function loadBest() { try { return parseInt(localStorage.getItem("sleeveBladeBes
    real-kill calls so nothing double-counts. Boss fights and the
    dimension never roll: her zombies are not the pool's, and a boss
    is one dot.
-   ROLL TABLE (rescaled for the 150-per-level pool, 2026-12-27):
-   sized so a level is a solid fight that clears in roughly 15–25
-   player actions when played well — a normal move pick 4–11 (avg
-   7.5, so ~20 move-only actions drain 150), the COMBO 12–22, a
-   stolen special's area blast 15–28, Poison Fog 10–19, area-zone
-   ticks dripping 2–5. A real mixed level (moves + a special + a
-   combo + zone drips) lands at the fast end of the band. */
-var SPEC_RANGES = { move: [4, 11], combo: [12, 22], special: [15, 28], fog: [10, 19], zone: [2, 5] };
+   ROLL TABLE (rescaled for the 200-per-level pool, 2026-12-27 —
+   Jimmy's "200 then every run after 50 plus" ruling): sized so a
+   200 level is a solid fight that drains in roughly 20–30 player
+   actions — a normal move pick 5–14 (avg 9.5, so ~21 move-only
+   actions drain 200), the COMBO 16–29, a stolen special's area
+   blast 20–37, Poison Fog 13–25, area-zone ticks dripping 3–7.
+   A real mixed level (moves + a special + a combo + zone drips)
+   lands at the fast end of the band. (The 150-pool table it
+   replaced: move 4–11, combo 12–22, special 15–28, fog 10–19,
+   zone 2–5.) */
+var SPEC_RANGES = { move: [5, 14], combo: [16, 29], special: [20, 37], fog: [13, 25], zone: [3, 7] };
 function specRoll(kind, rolled) {
   if (!S || S.boss) return 0;
   if (S.dim && S.dim.active) return 0;
   if (!S.runNumber || !S.dungAllot) return 0;
   var range = SPEC_RANGES[kind];
   var r = (rolled != null) ? Math.max(0, Math.round(rolled)) : (range ? rnd(range[0], range[1]) : 0);
-  /* ARMORED LEVEL: the move ledger roll halves too (4–11 → 2–5) — the
+  /* ARMORED LEVEL: the move ledger roll halves too (5–14 → 2–7) — the
      whole kill economy runs at half speed against their hides, so
      the boss takes roughly twice the strikes to reach. Only the
      natural move roll (killZombies' default) halves; explicit rolls
@@ -4758,19 +4903,21 @@ async function doStolenActive(key, t) {
   /* BOSS SEAT ONLY (Jimmy's order): when a boss is up and the special
      has a SOLO film, the fire shows the samurai ALONE with his effect —
      the solo clip (a CLIPS entry, via SOLO_SPECIAL_FILMS) and its own
-     SPEC_FILM_SFX_SOLO soundtrack. No readiness gate: the clip is
-     selected exactly like a duel film. ALL SIX actives now carry a
-     solo (Flame Rush and Frost Snap were filmed last, on Jimmy's
-     "all the zombie bosses" ruling), so in the boss seat every stolen
-     fire plays its solo — for those two the solo is their ONLY film:
-     they have no two-figure own film, so playSrc below keys off the
-     SELECTED film (solo in the boss seat, own film elsewhere), not
+     SPEC_FILM_SFX_SOLO soundtrack. No readiness gate. ALL SIX actives
+     now carry a solo (Flame Rush and Frost Snap were filmed last, on
+     Jimmy's "all the zombie bosses" ruling), so in the boss seat every
+     stolen fire plays its solo — for those two the solo is their ONLY
+     film: they have no two-figure own film, so playSrc below keys off
+     the SELECTED film (solo in the boss seat, own film elsewhere), not
      off BOSS_SPECIAL_FILMS alone. A key with no solo in the table
      falls back to the two-figure own film and SPEC_FILM_SFX exactly
-     as before. The chosen src is the one handed to armBlurSnap,
-     playClip and fireMoveBlurTransition, so the blur transition keys
-     off the film actually played. Horde fires never take this branch:
-     there playSrc is the own film or nothing, exactly as before. */
+     as before. THE SOLO'S STAGE (Jimmy's prescription): the solo does
+     NOT play on the duel stage — the fire cuts away to the SOLO
+     SCREEN (its own layer + element, playSoloClip), so armBlurSnap /
+     playClip / fireMoveBlurTransition only ever see the non-solo
+     path; the blur transition keys off the film actually played
+     there. Horde fires never take either solo branch: there playSrc
+     is the own film or nothing, exactly as before. */
   var ownFilm = BOSS_SPECIAL_FILMS[key] || null;
   var soloFilm = (S.boss && SOLO_SPECIAL_FILMS[key]) ? SOLO_SPECIAL_FILMS[key] : null;
   var playSrc = soloFilm || ownFilm;
@@ -4785,27 +4932,39 @@ async function doStolenActive(key, t) {
   moveFilmActive = true;
   if (!S.boss) hordeSpecialFx(key, t); /* horde only: the special's own kind effects ride its own film */
   if (playSrc) {
-    armBlurSnap(playSrc);
-    var specPromise = playClip(playSrc, { ms: 6000 }); /* playClip resolves on the film's own 'ended' — the turn waits for the full clip */
-    scheduleFilmSfx(film, playSfx, key); /* shout/swing/connect ride the film's own clock (film path + wall-clock path, deduped) */
+    var specPromise = null;
     /* SOLO HOLD (see SOLO_SPECIAL_MS): a boss-seat solo ALSO starts
        its wall-clock hold at this same instant — the fire's actual
        start — and the sequence below (damage, the boss's answer,
        the next film) may not begin until the hold has elapsed, even
-       if playClip's promise resolved early on a stale duration read.
-       The film element is left completely alone during the hold, so
-       a slow-decoding solo paints and plays out inside it. */
+       if the film promise resolved early on a stale duration read.
+       The hold is the SOLO SCREEN scene's floor: the cutaway cannot
+       be left early. */
     var soloHold = null, soloHoldT0 = 0;
     if (soloFilm) {
       soloHoldT0 = Date.now();
       soloHold = waitMs((SOLO_SPECIAL_MS[key] || 6000) + 900);
+      /* SOLO SCREEN: the cut away from the fight — the solo plays on
+         its own screen and its own element (playSoloClip), the
+         soundtrack scheduled on THAT element. The duel stage's #film
+         is not touched, and the blur transition stands down: the cut
+         IS the transition. */
+      showSoloScreen(key, sp.def.name.toUpperCase(), KINDS[sp.def.kind].color);
+      specPromise = playSoloClip(soloFilm, { ms: 6000 });
+      scheduleFilmSfx(soloEl, playSfx, key);
+    } else {
+      armBlurSnap(playSrc);
+      specPromise = playClip(playSrc, { ms: 6000 }); /* playClip resolves on the film's own 'ended' — the turn waits for the full clip */
+      scheduleFilmSfx(film, playSfx, key); /* shout/swing/connect ride the film's own clock (film path + wall-clock path, deduped) */
     }
     await specPromise;
     if (soloHold) {
       await soloHold;
       lastSoloHold = { key: key, holdMs: (SOLO_SPECIAL_MS[key] || 6000) + 900, waitedMs: Date.now() - soloHoldT0 };
+      hideSoloScreen(); /* cut back to the boss fight — the special's damage/effects land now, in the branches below */
+    } else {
+      fireMoveBlurTransition(playSrc);
     }
-    fireMoveBlurTransition(playSrc);
   }
   moveFilmActive = false;
   S.turnPendingEffect = false;
@@ -4846,7 +5005,7 @@ async function doStolenActive(key, t) {
       bossKindBurst("POISON", "Venom Spit");
       centerMsg("VENOM EDGE", 1300, "#7dd87d");
       killZombies(venomKills, false, false, "none");
-      specRoll("special"); /* SPEC LEDGER: one area-blast roll (15–28) for the whole burst */
+      specRoll("special"); /* SPEC LEDGER: one area-blast roll (20–37) for the whole burst */
       /* AREA IMPACT + AREA EFFECT: the burst lands as a blast over
          the horde and leaves its POISON POOL standing — the pool
          keeps ticking kills while it lasts */
@@ -4893,7 +5052,7 @@ async function doStolenActive(key, t) {
          combo charge and draft progress all credit as normal kills. */
       var kk = (currentAttackers() + 2) + rnd(3, 6);
       killZombies(kk, false, false, "none");
-      specRoll("special"); /* SPEC LEDGER: one area-blast roll (15–28) for the whole fire */
+      specRoll("special"); /* SPEC LEDGER: one area-blast roll (20–37) for the whole fire */
       /* AREA IMPACT + AREA EFFECT: the fire lands as a blast in its
          kind's color and leaves its zone standing (Storm Step's
          electric field, Blink Counter's violet rift) */
@@ -4921,7 +5080,7 @@ async function doStolenActive(key, t) {
    for as long as it lasts, and its kills route through
    killZombies, so score, combo charge and draft progress credit
    exactly like any other kill — while the radar's pool drains by
-   the zone tick's own speculative drip (2–5, specRoll "zone"). Boss
+   the zone tick's own speculative drip (3–7, specRoll "zone"). Boss
    fights never see a zone: startBoss burns them off, the tick
    stands down while a boss lives, and boss-side special resolution
    is untouched. The dimension never routes through here —
@@ -5036,7 +5195,7 @@ var radarPops = []; /* {x, y, at} kill flashes */
 var radarBlooms = []; /* {rgb, xPct|null, at} — a stolen special's FIRE moment, blooming in its own color */
 var radarCtx = null;
 var radarCrowdKey = ""; /* runNumber:dungeon the crowd was seeded for */
-var radarCrowdBase = 0; /* this level's full-count crowd size: ~the level's zombie count (140–150 dots for a 150 level, capped at 150 on screen — the counter carries the true number past that) */
+var radarCrowdBase = 0; /* this level's full-count crowd size: ~the level's zombie count (190–200 dots for a 200 level, capped at 200 on screen — the counter carries the true number past that) */
 function radarReset() { radarDots = []; radarPops = []; radarBlooms = []; radarCrowdKey = ""; radarCrowdBase = 0; }
 /* SPECIALS ON THE RADAR (Jimmy's add): when a stolen special FIRES,
    the scope shows THAT special in action, in its own color identity —
@@ -5097,17 +5256,17 @@ function radarCrowdTarget() {
   if (S.poolCleared && S.phase !== "arch") return 0;
   var frac = S.phase === "arch" ? 1 : Math.max(0, (S.dungAllot - (S.dungKilled || 0)) / S.dungAllot);
   if (frac <= 0) return 0;
-  var base = radarCrowdBase > 0 ? radarCrowdBase : 140;
+  var base = radarCrowdBase > 0 ? radarCrowdBase : 190;
   return Math.max(3, Math.round(base * Math.pow(frac, 0.7)));
 }
 /* a new dungeon (or a new run) re-seeds the crowd PACKED, so the
    scope looks like the films from its first visible second */
 function radarCrowdReseed() {
   radarCrowdKey = (S ? S.runNumber : 0) + ":" + (S ? S.dungeon : 0);
-  /* the opening crowd IS the level's horde: ~dungAllot dots (a 150
-     level opens with 140–150 on the scope), capped at 150 so later
+  /* the opening crowd IS the level's horde: ~dungAllot dots (a 200
+     level opens with 190–200 on the scope), capped at 200 so later
      runs' bigger levels stay drawable — the counter stays exact */
-  radarCrowdBase = Math.max(20, Math.min(150, (S && S.dungAllot) || 150) - rnd(0, 10));
+  radarCrowdBase = Math.max(20, Math.min(200, (S && S.dungAllot) || 200) - rnd(0, 10));
   radarDots = [];
   radarPops = [];
   var n = radarCrowdTarget();
@@ -5160,10 +5319,10 @@ function radarTick() {
        dots off, fresh zombies drift in at the edges while the share
        is plentiful, and an over-target crowd sheds as the share runs
        dry. Convergence closes a fifth of the gap per tick (the
-       one-dot-a-tick drift was sized for a 20-dot scope; a 150
+       one-dot-a-tick drift was sized for a 20-dot scope; a 200
        crowd would take half a minute to thin at that rate). Dots
-       draw a touch smaller than the old 20-dot scope's, so a packed
-       150 reads as a horde of dots, not a solid mass. */
+       draw a touch smaller again than the 150-pool scope's, so a
+       packed 200 reads as a horde of dots, not a solid mass. */
     var target = radarCrowdTarget();
     var gapN = target - radarDots.length;
     if (gapN > 0) { var addN = Math.max(1, Math.ceil(gapN / 5)); for (var ai = 0; ai < addN; ai++) radarDots.push(radarDot(true)); }
@@ -5175,7 +5334,7 @@ function radarTick() {
       d.y += (ay - d.y) * 0.045;
       var jx = Math.sin(now / 620 + d.seed) * 0.008, jy = Math.cos(now / 540 + d.seed) * 0.010;
       ctx.fillStyle = "#e8e3d3";
-      ctx.beginPath(); ctx.arc((d.x + jx) * W, (d.y + jy) * H, 3.4, 0, 6.284); ctx.fill();
+      ctx.beginPath(); ctx.arc((d.x + jx) * W, (d.y + jy) * H, 2.9, 0, 6.284); ctx.fill();
     });
     /* kill pops: a dot that dies flashes off the scope */
     for (var i = radarPops.length - 1; i >= 0; i--) {
@@ -7315,7 +7474,7 @@ function bossDue() { return !!S && !S.boss && ((S.poolCleared && S.theme !== "re
 function startCycle() {
   S.cycleTime = 0;
   /* RUN POOL: every dungeon starts on its own full level count
-     (dungAllot — 150 + 30×(run−1), the same for all five dungeons of
+     (dungAllot — 200 + 50×(run−1), the same for all five dungeons of
      a run) and a clean slate of area-effect zones */
   S.dungKilled = 0; S.poolCleared = false; S.flameStripUsed = false;
   S.poolDungBase = S.poolKilled; /* this dungeon's drained-share baseline (failsafe + REBORN cap) */
@@ -7368,29 +7527,32 @@ function newRun(fromDeath) {
   growlStop(); pauseGrowlResume = false; /* a fresh run never inherits a growl either */
   /* tear down any dimension state so a new run always starts in the realm */
   if (dimRaf) { cancelAnimationFrame(dimRaf); dimRaf = 0; }
+  hideSoloScreen(); /* a fresh run never inherits a solo cutaway */
   $("dimLayer").style.display = "none";
   $("mysticLayer").style.display = "none";
   $("teleFlash").style.display = "none";
   film.style.opacity = ""; film.style.transform = ""; film.style.transition = "";
   S = freshState(best);
   window.SB = S;
-  /* RUN POOL (Jimmy's ruling; RESHAPED 2026-12-27): runs are counted
-     and the count is persistent — and the pool is PER LEVEL now, not
-     a run total split five ways: EVERY dungeon level starts at
-     150 + 30×(N−1) zombies (Run 1: 150 a level, Run 2: 180, Run 3:
-     210…), the level's boss clear-trigger drains that level's count,
-     and the radar's LEFT / KILLED read THIS level's numbers. EVERY
-     new run advances the count, death or completion alike: the next
-     run is always +30 a level. The counter is stored the moment the
-     run starts, so a run that has begun is never free. runTotal is
-     kept only as the run's arithmetic total (5 × the level count)
-     for the record; nothing displays it. */
+  /* RUN POOL (Jimmy's ruling; RESHAPED 2026-12-27, then RE-NUMBERED
+     by his ruling later the same day — "200 then every run after 50
+     plus"): runs are counted and the count is persistent — and the
+     pool is PER LEVEL now, not a run total split five ways: EVERY
+     dungeon level starts at 200 + 50×(N−1) zombies (Run 1: 200 a
+     level, Run 2: 250, Run 3: 300…), the level's boss clear-trigger
+     drains that level's count, and the radar's LEFT / KILLED read
+     THIS level's numbers. EVERY new run advances the count, death
+     or completion alike: the next run is always +50 a level. The
+     counter is stored the moment the run starts, so a run that has
+     begun is never free. runTotal is kept only as the run's
+     arithmetic total (5 × the level count) for the record; nothing
+     displays it. */
   var runNo = 0;
   try { runNo = parseInt(localStorage.getItem("sleeveBladeRun") || "0", 10) || 0; } catch (e) {}
   runNo += 1;
   try { localStorage.setItem("sleeveBladeRun", String(runNo)); } catch (e) {}
   S.runNumber = runNo;
-  S.dungAllot = 150 + 30 * (runNo - 1);
+  S.dungAllot = 200 + 50 * (runNo - 1);
   S.runTotal = S.dungAllot * 5;
   clearHordeZones(); /* a fresh run never inherits a burning battlefield */
   radarReset(); /* …nor the last run's radar picture */
@@ -7469,6 +7631,7 @@ async function doDeath() {
   S.hasDied = true;
   hideChoices();
   hideSam();
+  hideSoloScreen(); /* death closes the solo cutaway too — the death film owns the stage now */
   $("blockBtn").style.display = "none";
   /* death closes every other screen: no CONTINUE (steal) or draft card
      is left standing under the RUN OVER screen for a stray press to hit */
@@ -7768,6 +7931,14 @@ function enterDimension(attempt, prevRoll) {
   var d = S.dim;
   d.px = d.W / 2; d.py = d.H / 2;
   dimBuildFloor(d);
+  /* READY ON ENTRY (Jimmy's ruling): the loaded stolen specials are
+     READY the moment the dimension starts — their shared countdowns
+     are cleared here, on every entry (a fresh visit and every attempt
+     retry alike). A fire inside restarts the normal countdown from
+     the fire (dimFireSpecial), and leaving without firing keeps them
+     ready: the timestamps are shared realm state, so the ready state
+     simply persists back in the realm. */
+  (S.stolenLoaded || []).forEach(function (nm) { if (S.specialReadyAt) S.specialReadyAt[nm] = 0; });
   dimRenderChips();
   /* SECOND WIND charges refill to the ability level every attempt */
   d.windLeft = dimAbLvl("wind");
@@ -7868,8 +8039,9 @@ function dimUpdateChips() {
   for (var i = 0; i < wrap.children.length; i++) {
     var b = wrap.children[i], name = b.dataset.name;
     var remain = Math.ceil(((S.specialReadyAt[name] || 0) - now) / 1000);
-    if (remain <= 0) { b.textContent = name + " — READY"; b.className = "dimChip ready"; }
-    else { b.textContent = name + " — " + remain + "s"; b.className = "dimChip cooling"; }
+    var spU = S.stolenOwned[name];
+    if (remain <= 0) { b.textContent = name + " — READY"; b.className = "dimChip ready"; b.style.borderColor = "#ffd34d"; }
+    else { b.textContent = name + " — " + remain + "s"; b.className = "dimChip cooling"; if (spU) b.style.borderColor = KINDS[spU.def.kind].color; }
   }
 }
 /* ---- dimension ability chips: this visit's picks, name + Lv (SECOND
@@ -7977,8 +8149,26 @@ function dimFireSpecial(name) {
     z._dist = dist;
     if (dist <= radius + z.size * 0.5) inR.push(z); else outR.push(z);
   });
-  /* burst visual: flash in the technique's kind color */
-  d.fx.push({ x: d.px, y: d.py, r: radius, color: KINDS[def.kind].color, life: 0.3, max: 0.3 });
+  /* burst visual — MORE SPLASH (Jimmy's ruling): a bigger, more
+     dramatic burst than the old single modest dome. The OUTER dome
+     (1.8x) and the rim pops are VISUAL ONLY — damage and kills stay
+     exactly on the inner radius computed above. Plus a white-hot
+     core, a spray of kind-colored particles and the technique's name
+     as a floater over the burst. */
+  var splashColor = KINDS[def.kind].color;
+  d.fx.push({ x: d.px, y: d.py, r: radius, color: splashColor, life: 0.3, max: 0.3 });
+  d.fx.push({ x: d.px, y: d.py, r: radius * 1.8, color: splashColor, life: 0.5, max: 0.5 });
+  d.fx.push({ x: d.px, y: d.py, r: radius * 0.45, color: "#ffffff", life: 0.22, max: 0.22 });
+  for (var rp = 0; rp < 8; rp++) {
+    var ra = rp / 8 * 6.283 + Math.random() * 0.4;
+    d.fx.push({ x: d.px + Math.cos(ra) * radius * 1.3, y: d.py + Math.sin(ra) * radius * 1.3, r: 15, color: splashColor, life: 0.28 + Math.random() * 0.15, max: 0.4 });
+  }
+  for (var pp = 0; pp < 30; pp++) {
+    var pa = Math.random() * 6.283, pv = 40 + Math.random() * 90;
+    d.parts.push({ x: d.px, y: d.py, vx: Math.cos(pa) * pv, vy: Math.sin(pa) * pv - 20, life: 0.5 + Math.random() * 0.35, c: pp % 3 ? splashColor : "#ffffff" });
+  }
+  d.floaters.push({ x: d.px, y: d.py - radius * 0.7, txt: name.toUpperCase(), color: splashColor, life: 1.0, max: 1.0 });
+  if (d.floaters.length > 60) d.floaters.splice(0, d.floaters.length - 60);
   if (dmg > 0) inR.forEach(function (z) { dimDamage(d, z, dmg, false); });
   var survivors = inR.filter(function (z) { return z.hp > 0; });
   /* riders, keyed by the ORIGINAL boss technique (sp.tech) */
@@ -8784,6 +8974,20 @@ window.SB_DEBUG = {
   soloState: function () { var m = {}; for (var k in SOLO_SPECIAL_FILMS) m[k] = !!SOLO_SPECIAL_FILMS[k]; return m; },
   /* SOLO HOLD (test rig): the last boss-seat solo fire's wall-clock hold */
   soloHold: function () { return lastSoloHold ? { key: lastSoloHold.key, holdMs: lastSoloHold.holdMs, waitedMs: lastSoloHold.waitedMs } : null; },
+  /* SOLO SCREEN (test rig): the cutaway's live state — whether the
+     screen is up, which key/src it carries, and proof of which element
+     holds the solo (soloEl) versus the duel stage (film) */
+  soloScreen: function () {
+    return {
+      active: !!(soloScreenEl && soloScreenEl.style.display !== "none"),
+      last: lastSoloScreen ? { key: lastSoloScreen.key, src: lastSoloScreen.src, shownAt: lastSoloScreen.shownAt, hiddenAt: lastSoloScreen.hiddenAt } : null,
+      soloElSrc: soloEl ? soloEl.getAttribute("src") : null,
+      soloElTime: soloEl ? soloEl.currentTime : null,
+      soloElPaused: soloEl ? soloEl.paused : null,
+      filmSrc: film ? film.getAttribute("src") : null,
+      caption: soloCaptionEl ? soloCaptionEl.textContent : null
+    };
+  },
   killBoss: function () {
     if (S.boss) { S.boss.hp = 0; bossDies(); }
     else { S.cycleTime = CYCLE_SECONDS; startBoss().then(function () { if (S.boss) { S.boss.hp = 0; bossDies(); } }); }
