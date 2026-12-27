@@ -955,10 +955,10 @@ var CONVERT = {
   "Thunder Clap":    { name: "Thunder Palm", kind: "ELECTRIC", type: "passive", dmg: 0, note: "20% chance your hit stuns \u2014 his next attack cancels" },
   "Ember Burst":     { name: "Ember Heart", kind: "FIRE", type: "passive", dmg: 6, note: "20% chance your hit bursts +6 fire" },
   "Burning Ground":  { name: "Scorched Floor", kind: "FIRE", type: "passive", dmg: 3, note: "Boss takes 3/round \u00D7 3 rounds after your first hit" },
-  "Flame Charge":    { name: "Flame Rush", kind: "FIRE", type: "passive", dmg: 0, note: "Your first move each boss fight hits twice" },
+  "Flame Charge":    { name: "Flame Rush", kind: "FIRE", type: "active", dmg: 10, note: "Fire: rush him \u2014 10 + 10, two hits" },
   "Chill Aura":      { name: "Frost Guard", kind: "FROST", type: "passive", dmg: 0, note: "After your BLOCK, his next attack hits 20% softer" },
   "Ice Armor":       { name: "Ice Skin", kind: "FROST", type: "passive", dmg: 0, note: "First hit you take each boss fight is halved" },
-  "Freeze Snap":     { name: "Frost Snap", kind: "FROST", type: "passive", dmg: 0, note: "20% chance your hit halves his next attack" },
+  "Freeze Snap":     { name: "Frost Snap", kind: "FROST", type: "active", dmg: 14, note: "Fire: snap freeze \u2014 14 damage, his next attack halved" },
   "Shadow Decoys":   { name: "Shadow Double", kind: "SHADOW", type: "passive", dmg: 0, note: "15% chance his attack hits your decoy and misses" },
   "Blink Strike":    { name: "Blink Counter", kind: "SHADOW", type: "active", dmg: 12, note: "Fire: vanishing counter-strike for 12" },
   "Dark Veil":       { name: "Veil Step", kind: "SHADOW", type: "active", dmg: 0, note: "Fire: shroud \u2014 his next attack misses completely" }
@@ -4099,7 +4099,9 @@ function damageBoss(amount, opts) {
   if (stolenPct("Chain Brand", 0.25)) { b.hp -= Math.round(8 * bossDamageMult(S.stolenOwned["Chain Brand"])); effectFlash("#3f7fe0"); centerMsg("CHAIN BRAND +8", 1000, "#7fb2ff"); }
   if (stolenPct("Ember Heart", 0.20)) { b.hp -= Math.round(6 * bossDamageMult(S.stolenOwned["Ember Heart"])); effectFlash("#e07b2a"); centerMsg("EMBER HEART +6", 1000, "#ffb066"); }
   if (stolenPct("Thunder Palm", 0.20)) { S.bossStunned = true; centerMsg("THUNDER PALM \u2014 STUNNED", 1200, "#7fb2ff"); }
-  if (stolenPct("Frost Snap", 0.20)) { S.bossNextHalf = true; centerMsg("FROST SNAP", 1000, "#bfe3ec"); }
+  /* FROST SNAP is a fireable ACTIVE now (Jimmy's guarantee law): no
+     passive proc here \u2014 its halving rides the fired card in
+     doStolenActive. */
   if (hasStolen("Scorched Floor") && S.scorchedRounds === 0 && !S._scorchStarted) { S.scorchedRounds = 3; S._scorchStarted = true; }
   if (b.techs.indexOf("Acid Splash") >= 0 && !S.acidSplashUsed && b.hp <= b.maxHp / 2 && b.hp > 0) {
     S.acidSplashUsed = true; S.playerNextHalf = true; centerMsg("ACID SPLASH \u2014 NEXT ATTACK HALVED", 1400, "#7dd87d");
@@ -4269,8 +4271,10 @@ async function doStolenActive(key, t) {
      below stands down: every strike is heard exactly once, at the
      moment it lands on screen. The old horde schedules — the
      HORDE_BLINK_SFX ride on the borrowed blink film and the generic
-     start whoosh — are gone for these fires; the whoosh below survives
-     only if a key ever has no own film (none does today). */
+     start whoosh — are gone for these fires; the whoosh below serves
+     the two actives that have no film of their own (Flame Rush and
+     Frost Snap, actives under Jimmy's guarantee law): their fires
+     land as instant effects on the whoosh, exactly on this path. */
   /* BOTH SEATS (Jimmy's law): firing a stolen special plays its own
      samurai film (BOSS_SPECIAL_FILMS), full length to the film's own
      'ended', in boss fights AND horde fights alike. The difference is
@@ -4372,6 +4376,18 @@ async function doStolenActive(key, t) {
     var dmg = Math.round(sp.def.dmg * bossDamageMult(sp));
     if (S.boss) {
       S.boss.hp -= dmg; if (!filmTimed) SFX.connect(1); updateHUD(); /* filmTimed: the slice connect already fired at the film's contact moment */
+      /* FLAME RUSH (active): the charge hits TWICE — a second helping
+         of the same damage while he's still standing */
+      if (key === "Flame Rush" && S.boss.hp > 0) {
+        S.boss.hp -= dmg; SFX.connect(1); updateHUD();
+        centerMsg("FLAME RUSH \u2014 HIT TWICE", 1200, "#ffb066");
+      }
+      /* FROST SNAP (active): the snap lands and his next attack comes
+         at half strength (the bossNextHalf flag damagePlayer honors) */
+      if (key === "Frost Snap") {
+        S.bossNextHalf = true;
+        centerMsg("FROST SNAP \u2014 NEXT ATTACK HALVED", 1200, "#bfe3ec");
+      }
       if (await afterPlayerHitBoss()) return;
       if (!turnAlive(t)) { finishConclusion(); return; }
       bossAnswer(t); return;
@@ -5080,11 +5096,9 @@ async function doPlayerMove(mv, isSecond, t, missed) {
     var dmg = mv.bossDmg + abLvl("heavy") * 4 + (mv.id === "slash" ? abLvl("bane") * 8 : 0);
     var dealt = damageBoss(dmg);
     if (dealt > 0) { centerMsg(dealt + " DAMAGE", 900); bladeConnect(mv, 1, flip, karateClaim); }
-    if (hasStolen("Flame Rush") && !S.flameRushUsed) {
-      S.flameRushUsed = true;
-      var d2 = damageBoss(dmg);
-      if (d2 > 0) { centerMsg("FLAME RUSH \u2014 HIT TWICE", 1100, "#ffb066"); bladeConnect(mv, 1, flip, karateClaim); }
-    }
+    /* FLAME RUSH is a fireable ACTIVE now (Jimmy's guarantee law): the
+       old first-move-hits-twice passive is gone \u2014 its two hits ride
+       the fired card in doStolenActive. */
     if (await afterPlayerHitBoss()) return;
     bossAnswer(t);
   } else {
@@ -5096,25 +5110,10 @@ async function doPlayerMove(mv, isSecond, t, missed) {
     if (mv.push) S.pushbackNext = true;
     S.crumbleAlt = !S.crumbleAlt;
     centerMsg(kills + " KILLED", 900);
-    /* FLAME RUSH (stolen passive) against the horde: the same
-       per-fight first-move identity it carries against bosses — the
-       first landed move of the dungeon leaves its BURNING STRIP
-       standing on the horde's ground */
-    if (hasStolen("Flame Rush") && !S.flameStripUsed) {
-      S.flameStripUsed = true;
-      var flameZone = spawnHordeZone("Flame Rush");
-      areaBlast("FIRE", flameZone ? flameZone.xPct : 50);
-      centerMsg("FLAME RUSH \u2014 BURNING STRIP", 1200, "#ffb066");
-    }
-    /* FROST SNAP (stolen passive) against the horde: the same 20%
-       proc it rolls on a landed hit against a boss can freeze a
-       patch of the horde's ground — while it lasts the horde crawls
-       (the scheduler hook) */
-    if (stolenPct("Frost Snap", 0.20)) {
-      var frostZone = spawnHordeZone("Frost Snap");
-      areaBlast("FROST", frostZone ? frostZone.xPct : 50);
-      centerMsg("FROST SNAP \u2014 FROZEN GROUND", 1200, "#bfe3ec");
-    }
+    /* FLAME RUSH / FROST SNAP are fireable ACTIVES now (Jimmy's
+       guarantee law): their old horde procs (first-hit burning strip,
+       20% frozen patch) are gone — the blast and the zone ride the
+       fired cards in doStolenActive's generic horde branch. */
     if (await maybeDraft()) return; /* an earned draft opens now, before the deadline can conclude the turn */
     /* kills crumble on the back layer (non-blocking) while he stands center;
        the horde's strike is already winding up over it */
@@ -6280,8 +6279,22 @@ async function startBoss() {
   var n = S.bossNumber;
   var kind = rollKind();
   var count = Math.min(n, 4);
-  var pool = shuffle(KINDS[kind].techs.slice());
-  var techs = pool.slice(0, Math.min(3, count));
+  /* THE GUARANTEE (Jimmy's law — "the special attack stolen from the
+     zombie boss, period, no compromises" — overriding his earlier
+     "leave the roll as it is"): every boss's carried set ALWAYS
+     includes his own kind's fireable special attack, so a steal can
+     never come up passive-only. POISON → Venom Spit (Venom Edge),
+     ELECTRIC → Storm Blink (Storm Step), FIRE → Flame Charge (Flame
+     Rush), FROST → Freeze Snap (Frost Snap); SHADOW rolls one of his
+     two (Blink Strike → Blink Counter / Dark Veil → Veil Step). The
+     rest of the set fills from his remaining techniques as before,
+     and the hybrid branch below carries all three of his own, so the
+     guarantee holds at every slot. Boss 1 carries exactly one
+     technique: it is now always this one. */
+  var GUARANTEE_TECH = { POISON: "Venom Spit", ELECTRIC: "Storm Blink", FIRE: "Flame Charge", FROST: "Freeze Snap" };
+  var mustTech = kind === "SHADOW" ? pick(["Blink Strike", "Dark Veil"]) : GUARANTEE_TECH[kind];
+  var restPool = shuffle(KINDS[kind].techs.filter(function (t) { return t !== mustTech; }));
+  var techs = [mustTech].concat(restPool.slice(0, Math.min(3, count) - 1));
   if (count >= 4) {
     var others = KIND_NAMES.filter(function (k) { return k !== kind; });
     var borrowed = pick(KINDS[pick(others)].techs);
