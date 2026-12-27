@@ -325,7 +325,7 @@
      NOT travel and does NOT blink. The whole time it is the player's
      turn it stays exactly where it sits and softly PULSES — a gentle
      gold glow breathing in and out on a slow ~2.4s sine. JS-DRIVEN by
-     the same arrowAnim rAF driver as the catch arrow, which writes
+     the arrowAnim rAF driver, which writes
      the glow as an inline text-shadow every frame (the mechanism
      family that demonstrably animates on Jimmy's iPhone; no
      keyframes here on purpose). No transform, no opacity, no scale —
@@ -480,27 +480,18 @@
   #blockBtn .blockLbl { position: absolute; z-index: 2; left: 0; right: 0; bottom: 2px; text-align: center;
     font-size: 19px; font-weight: 900; letter-spacing: .22em; color: #eef2ff; text-shadow: 0 1px 4px #000, 0 0 8px rgba(0,0,0,.85); }
   /* gold arrow pointing at the BLOCK shield while a window is open —
-     Jimmy: it TRAVELS toward the shield (a short hop glued to the
-     shield's neighborhood: it starts ~26px short, dives that distance
-     until its bottom edge rests 4px above the shield's top, holds a
-     beat, then snaps back and repeats, ~0.9s loop) and it BLINKS hard
-     on/off (~2.5/sec) the whole time — as a VISIBILITY toggle
-     (visible/hidden hard cuts, ~70% visible), NOT an opacity cut:
-     Jimmy saw the hop land on his phone but never the opacity blink
-     ("I didn't see the arrow blinking for the shield"), while plain
-     appear/disappear is a family his viewer honors. (The hop was
-     ~70px at first; Jimmy: "The arrow is too far from the shield's
-     block" — tightened to ~26px so it never reads as detached from
-     the shield.) The motion is JS-DRIVEN (the
-     arrowAnim rAF driver writes transform + visibility inline every
-     frame — the same mechanism family as the shield clone fling and
-     the floaters, which demonstrably animate on Jimmy's iPhone; the
-     CSS-keyframe version of this arrow passed the desktop rig but
-     did NOT land on his phone, so there are NO keyframes here on
-     purpose). The lifecycle is untouched: JS shows it with the window
-     and hides it the instant the shield is caught or shatters. */
+     FULLY STATIC (Jimmy's final word, 2026-12-27: "It's still not
+     animated the Arrow I give up on that one"): after the CSS-keyframe
+     version, the JS travel+blink rebuild and the tightened hop all
+     failed to land on his iPhone the way he wanted, the arrow does
+     NOT travel, hop or blink at all. It is a plain still arrow parked
+     with its bottom edge exactly 4px above the shield's top for the
+     whole window — filmMotionBlur sets left/top once at window open
+     and nothing ever writes its transform, visibility or opacity.
+     The lifecycle is untouched: JS shows it with the window and hides
+     it the instant the shield is caught or shatters. */
   #blockArrow { position: absolute; z-index: 49; width: 58px; height: 64px; display: none; pointer-events: none;
-    filter: drop-shadow(0 2px 4px rgba(0,0,0,.6)); will-change: transform, visibility; }
+    filter: drop-shadow(0 2px 4px rgba(0,0,0,.6)); }
   #blockArrow svg { display: block; width: 100%; height: 100%; }
   /* flying shield clone + shatter shards (tap/fling block): plain DOM
      elements animated by the shieldFx rAF integrator — no filters on the
@@ -1299,6 +1290,14 @@ function freshState(best) {
     choiceShownAt: 0, turnId: 0, turnDeadline: 0, turnConcluded: false, turnPendingEffect: false, fogClockStarted: false,
     greyKey: null, greyStartAt: 0, greyEndAt: 0,
     blockedKeys: [], revealedBlocked: {},
+    /* BLOCKED ROTATION (Jimmy, 2026-12-27: "The choices rotate which
+       ones get blocked not just one"): blockCycle = the move cards in
+       a shuffled order, drawn down one (or two) per presentation by
+       rollBlocked and reshuffled when it empties, so the blocked card
+       walks through every move in turn instead of landing by chance.
+       It persists across presentations for the whole run; a fresh run
+       starts a fresh cycle. */
+    blockCycle: [],
     /* FROST BOSS CHOICE FREEZE: frozenCardKey / frozenCardUntil = the
        one iced choice card and its thaw timestamp (a wall-clock fight
        clock, shifted by pause); pendingCardFreeze = a freeze rolled
@@ -1315,15 +1314,21 @@ function freshState(best) {
     pickArmed: false, pickActive: false, pickRemainMs: 3000, pickDeadlineAt: 0,
     moveStreakId: null, moveStreakN: 0,
     dim: null, dimSurvived: false, dimReturn: "finale",
-    /* DIMENSION STRIKE (Jimmy's ruling, 2026-12-27): the dimension
-       strikes exactly ONCE per run, at a random moment INSIDE one
-       dungeon — dimDungeon (1–5) and dimStrikeAt (a level-kill count
-       at 10%–60% of that dungeon's allotment) are rolled in newRun.
-       dimStrikeReady latches the crossing until a clean horde beat
-       lets the strike fire; dimFired = the Mystic moment has fired
-       this run; dimStrikeDue = the FAILSAFE is owed (the rolled
-       dungeon's boss door opened before the strike landed — fire
-       right after that boss's steal sequence, before the arch walk);
+    /* DIMENSION STRIKE (Jimmy's ruling, 2026-12-27 — SUPERSEDES his
+       earlier once-per-run pick): the dimension strikes ONCE IN
+       EVERY DUNGEON (1–5), each time at a random moment INSIDE that
+       dungeon. All of this state is PER-DUNGEON: dimStrikeAt (a
+       level-kill count at 10%–60% of the current dungeon's
+       allotment) is rolled and the flags reset in startCycle, where
+       every dungeon's horde phase begins. dimStrikeReady latches the
+       crossing until a clean horde beat lets the strike fire;
+       dimFired = the Mystic moment has fired in THIS dungeon;
+       dimSurvived = THIS dungeon's visit has been survived;
+       dimStrikeDue = the FAILSAFE is owed (this dungeon's boss door
+       opened before the strike landed — fire right after that boss's
+       steal sequence, before the arch walk); dimDungeon is a
+       read-only mirror of the current dungeon for the debug surface
+       (the strike always belongs to the dungeon he is standing in);
        dimVisitStartAt = the wall-clock stamp of the strike, used on
        survive-out to hand the realm's zone clocks back their visit
        time exactly as a pause does. */
@@ -3991,28 +3996,58 @@ function flashBlocked(ms) {
   blockedFlashTimer = pTimeout(function () { f.style.opacity = 0; }, ms || 1000);
 }
 function rollBlocked() {
-  /* THE ROLL, fresh at every presentation: the pool is every MAIN-row
-     card pickable right now — every move present, plus Fog ONLY while
-     it is ready (a counting-down Fog can never be double-blocked).
-     1–2 blocked (coin flip), capped so at least 2 pool cards always
-     stay pickable. Blocked state never persists between presentations.
-     HIDDEN UNTIL PRESSED (Jimmy): the roll marks NOTHING on the cards —
-     no .blocked class, no overlay, no dimming, and no screen flash at
-     open — so a blocked card is indistinguishable from a normal one
-     until the player presses it (handleBlockedTap reveals it). The
-     revealed set resets with every presentation. */
+  /* THE ROLL, fresh at every presentation — a ROTATION, not a dice
+     roll (Jimmy, 2026-12-27: "The choices rotate which ones get
+     blocked not just one"): S.blockCycle holds the MOVE cards in a
+     shuffled order; each presentation takes the NEXT card in the
+     cycle as its blocked card, and when the cycle empties it is
+     reshuffled fresh. Over every full cycle the blocked card
+     therefore walks through ALL the moves in turn — each move blocked
+     exactly once per cycle — instead of pure chance, which could keep
+     hitting the same card twice running or starve one for a whole
+     fight. 1–2 blocked (coin flip, as before): a 2-block presentation
+     consumes the next TWO cycle slots. The count is capped so at
+     least 2 pickable cards always stay open (the pickable set is the
+     moves plus Fog while Fog is ready). MOVE CARDS ONLY: Fog is a
+     SPECIAL, and the acquired-row specials and the combo never enter
+     the cycle. Blocked state never persists between presentations
+     (the CYCLE persists — that is the rotation). HIDDEN UNTIL PRESSED
+     (Jimmy): the roll marks NOTHING on the cards — no .blocked class,
+     no overlay, no dimming, and no screen flash at open — so a blocked
+     card is indistinguishable from a normal one until the player
+     presses it (handleBlockedTap reveals it). The revealed set resets
+     with every presentation. */
   S.blockedKeys = [];
   S.revealedBlocked = {};
   var now = Date.now();
-  var pool = [];
+  var moves = [];
+  var fogReady = false;
   mainCardEntries().forEach(function (c) {
-    if (c.key === "fog") { if (now >= liveReadyAt("fog")) pool.push("fog"); return; }
-    pool.push(c.key);
+    if (c.key === "fog") { fogReady = now >= liveReadyAt("fog"); return; }
+    moves.push(c.key);
   });
   var rolled = Math.random() < 0.5 ? 1 : 2;
-  var nBlocked = Math.max(0, Math.min(rolled, pool.length - 2));
-  var shuffled = shuffle(pool.slice());
-  S.blockedKeys = shuffled.slice(0, nBlocked);
+  var nBlocked = Math.max(0, Math.min(rolled, moves.length + (fogReady ? 1 : 0) - 2));
+  if (!S.blockCycle) S.blockCycle = [];
+  var taken = [];
+  var guard = 0;
+  while (taken.length < nBlocked && guard++ < 16) {
+    if (!S.blockCycle.length) {
+      /* cycle empty: reshuffle a fresh one from the moves present,
+         minus any already taken by THIS presentation, so a refill
+         mid-presentation can never double-block one card */
+      S.blockCycle = shuffle(moves.filter(function (k) { return taken.indexOf(k) < 0; }));
+      if (!S.blockCycle.length) break;
+    }
+    var key = S.blockCycle.shift();
+    /* a slot naming a move that is not in this presentation's row
+       (the cycle was shuffled under a different row — Flurry lives
+       only in boss fights) is spent and skipped; the rotation moves
+       on to the next slot */
+    if (moves.indexOf(key) < 0 || taken.indexOf(key) >= 0) continue;
+    taken.push(key);
+  }
+  S.blockedKeys = taken;
 }
 function handleBlockedTap(key) {
   /* THE REVEAL, in Jimmy's order: (a) the SPARK sound; (b) if this is the
@@ -6218,95 +6253,62 @@ function filmMotionBlur(on) {
       var btn = document.getElementById("blockBtn");
       if (btn) {
         var arrowLeft = btn.offsetLeft + 180 / 2 - 29;
-        /* the arrow starts ~26px SHORT of the shield and the arrowAnim
-           driver hops it the rest of the way down: at full travel its
-           bottom edge rests exactly 4px above the shield's top. On a
-           short screen where the shield sits high, the start clamps to
-           the stage top and the hop shrinks to the room that exists —
-           the landing spot (4px above the shield) never moves. */
-        var travel = 26;
-        var arrowTop = btn.offsetTop - 64 - 4 - travel;
-        if (arrowTop < 2) { travel = Math.max(0, btn.offsetTop - 4 - 64 - 2); arrowTop = 2; }
-        arrowAnim.arrowTravel = travel;
+        /* STATIC (Jimmy's final word, 2026-12-27: "It's still not
+           animated the Arrow I give up on that one"): the arrow is
+           parked ONCE, here, with its bottom edge exactly 4px above
+           the shield's top, and nothing animates it — no travel, no
+           hop, no blink, no driver writes. On a short screen where
+           the shield sits high it clamps to the stage top instead of
+           parking off-screen. It simply appears with the window and
+           vanishes with it (the else branch below). */
+        var arrowTop = btn.offsetTop - 64 - 4;
+        if (arrowTop < 2) arrowTop = 2;
         arrow.style.left = arrowLeft + "px";
         arrow.style.top = arrowTop + "px";
       }
-      arrowAnim.phase = 0; /* every window opens at the top of the journey, lit */
       arrow.style.display = "block";
-      arrowAnimEnsure();
     } else {
       arrow.style.display = "none";
     }
   }
 }
-/* ================= ARROW + LABEL JS MOTION (Jimmy's iPhone rebuild) =================
-   The shield's catch arrow and the "Your Move" label used to ride CSS
-   keyframes: they passed the Chromium rig and still did not land on
-   Jimmy's iPhone ("U still haven't animate both the arrows how i
-   wanted it"). Both are now driven HERE — one rAF loop in the same
-   family as the shield-clone fling integrator and the floaters —
-   writing the motion INLINE every frame, so it lives in the style
-   attribute itself and no compositor can quietly drop it. One shared
-   clock, two different treatments:
-   - THE ARROW (Jimmy: "the shield is great" — the timing and
-     lifecycle are FROZEN, do not soften them; two things moved on
-     his follow-ups: the hop DISTANCE, "The arrow is too far from
-     the shield's block", and the blink MECHANISM, "I didn't see
-     the arrow blinking for the shield"): a ~0.9s hop (ease-in
-     dive, a beat's hold at the bottom, then the loop snap back to
-     the start) with a HARD blink over the whole loop (~2.5
-     cuts/sec, 70% lit) as a VISIBILITY toggle — visible/hidden
-     hard cuts, never an opacity fade, because his viewer drops
-     computed opacity over the film but honors appear/disappear.
-     It hops ~26px from its start down to 4px above the shield
-     (arrowTravel is measured at window open in filmMotionBlur).
-   - THE LABEL (Jimmy, on the travel+blink version: "The Your Move
-     is horrible" — his pick instead: "softly PULSES"): NO travel,
-     NO blink, NO scale, NO opacity cuts. It stays in its fixed spot
-     and breathes a soft gold glow — an inline text-shadow whose
-     blur/alpha ride a slow ~2.4s sine — over its standing black
-     readability shadows, which are restated inline because an inline
-     text-shadow replaces the stylesheet one wholesale.
-   Lifecycles are the existing ones: the arrow exists exactly while
-   its shield window is open, the label exactly while its set is
-   pickable (.on from syncCardPickable); when both are gone the loop
-   clears their inline styles and stops. Pause freezes the phase
+/* ================= LABEL JS MOTION (the arrow is STATIC — not here) =================
+   THE SHIELD'S CATCH ARROW IS FULLY STATIC (Jimmy's final word,
+   2026-12-27: "It's still not animated the Arrow I give up on that
+   one"): it does not travel, hop or blink. filmMotionBlur parks it
+   4px above the shield when the window opens and hides it when the
+   window closes, and nothing writes its transform, visibility or
+   opacity — it is NOT part of this driver, and there is deliberately
+   no arrow code below.
+   THE LABEL (Jimmy, on the travel+blink version: "The Your Move
+   is horrible" — his pick instead: "softly PULSES"): NO travel,
+   NO blink, NO scale, NO opacity cuts. It stays in its fixed spot
+   and breathes a soft gold glow — an inline text-shadow whose
+   blur/alpha ride a slow ~2.4s sine — over its standing black
+   readability shadows, which are restated inline because an inline
+   text-shadow replaces the stylesheet one wholesale. The glow is
+   driven HERE — one rAF loop in the same family as the shield-clone
+   fling integrator and the floaters — writing the glow INLINE every
+   frame, so it lives in the style attribute itself and no compositor
+   can quietly drop it (the CSS-keyframe version passed the Chromium
+   rig and still did not land on Jimmy's iPhone). The label's
+   lifecycle is the existing one: it shows exactly while its set is
+   pickable (.on from syncCardPickable); when it goes off the loop
+   clears its inline style and stops. Pause freezes the phase
    bit-exact with no time debt, exactly like the shield FX sim.
-   prefers-reduced-motion holds the arrow still and lit and the
-   label at a constant gentle glow, matching what the old CSS did
-   under that media query. */
-var arrowAnim = { raf: 0, lastTs: 0, phase: 0, arrowTravel: 26 };
-var ARROW_ANIM_PERIOD = 900;   /* one full journey: dive + hold + snap-back */
-var ARROW_BLINK_PERIOD = 400;  /* ~2.5 hard blinks a second */
-var ARROW_BLINK_ON_MS = 280;   /* lit 70% of each blink, then a full cut to dark */
+   prefers-reduced-motion holds the label at a constant gentle glow,
+   matching what the old CSS did under that media query. */
+var arrowAnim = { raf: 0, lastTs: 0, phase: 0 };
 var LABEL_PULSE_PERIOD = 2400; /* the label's glow breathes on a slow ~2.4s sine */
 function arrowAnimReduced() {
   try { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) { return false; }
 }
 function arrowAnimTargets() {
-  var arrow = document.getElementById("blockArrow");
   var label = document.getElementById("yourMoveLabel");
   return {
-    arrow: arrow, label: label,
-    arrowOn: !!(arrow && arrow.style.display === "block"),
+    label: label,
     labelOn: !!(label && label.classList.contains("on"))
   };
-}
-function arrowAnimTravelY(dist) {
-  var p = (arrowAnim.phase % ARROW_ANIM_PERIOD) / ARROW_ANIM_PERIOD;
-  if (p >= 0.78) return dist; /* arrived — hold at the bottom until the loop snaps back */
-  var q = p / 0.78;
-  return dist * q * q; /* ease-in dive: slow off the mark, fast into the landing */
-}
-function arrowAnimBlinkVis() {
-  /* the arrow's blink is a VISIBILITY toggle, not an opacity cut:
-     Jimmy saw the hop travel land on his phone but never saw the
-     opacity blink ("I didn't see the arrow blinking for the
-     shield") — his viewer honors element appear/disappear (cards
-     puffing away, chips popping in) where it drops computed
-     opacity over the film. Same clock, same ~2.5/sec, same 70%
-     duty — visible 280ms, hidden 120ms, hard cuts both ways. */
-  return (arrowAnim.phase % ARROW_BLINK_PERIOD) < ARROW_BLINK_ON_MS ? "visible" : "hidden";
 }
 /* The label's breathing glow: a soft gold halo whose blur and alpha
    ease in and out on the shared phase clock. The first two layers
@@ -6322,16 +6324,8 @@ function arrowAnimLabelGlow() {
 }
 var LABEL_GLOW_STILL = "0 2px 6px #000, 0 0 12px rgba(0,0,0,.9), 0 0 18px rgba(255,205,110,.5)"; /* reduced motion: a constant gentle glow */
 function arrowAnimPaint(t) {
-  var yA = 0, vis = "visible", glow = LABEL_GLOW_STILL;
-  if (!arrowAnimReduced()) {
-    yA = arrowAnimTravelY(arrowAnim.arrowTravel);
-    vis = arrowAnimBlinkVis();
-    glow = arrowAnimLabelGlow();
-  }
-  if (t.arrow) {
-    if (t.arrowOn) { t.arrow.style.transform = "translateY(" + yA.toFixed(1) + "px)"; t.arrow.style.opacity = ""; t.arrow.style.visibility = vis; }
-    else { t.arrow.style.transform = ""; t.arrow.style.opacity = ""; t.arrow.style.visibility = ""; }
-  }
+  var glow = LABEL_GLOW_STILL;
+  if (!arrowAnimReduced()) glow = arrowAnimLabelGlow();
   if (t.label) {
     if (t.labelOn) { t.label.style.transform = ""; t.label.style.opacity = ""; t.label.style.textShadow = glow; }
     else { t.label.style.transform = ""; t.label.style.opacity = ""; t.label.style.textShadow = ""; }
@@ -6340,7 +6334,7 @@ function arrowAnimPaint(t) {
 function arrowAnimEnsure() {
   if (arrowAnim.raf) return;
   var t = arrowAnimTargets();
-  if (!t.arrowOn && !t.labelOn) return;
+  if (!t.labelOn) return;
   arrowAnim.lastTs = 0;
   arrowAnimPaint(t); /* paint the current frame NOW — never a frame of un-animated rest */
   arrowAnim.raf = requestAnimationFrame(arrowAnimFrame);
@@ -6348,7 +6342,7 @@ function arrowAnimEnsure() {
 function arrowAnimFrame(ts) {
   arrowAnim.raf = 0;
   var t = arrowAnimTargets();
-  if (!t.arrowOn && !t.labelOn) { arrowAnimPaint(t); return; } /* both gone: styles cleared, loop stops */
+  if (!t.labelOn) { arrowAnimPaint(t); return; } /* label gone: style cleared, loop stops */
   arrowAnim.raf = requestAnimationFrame(arrowAnimFrame);
   if (S && S.paused) { arrowAnim.lastTs = ts; return; } /* paused: hold bit-frozen, no phase debt */
   if (!arrowAnim.lastTs) arrowAnim.lastTs = ts;
@@ -7271,24 +7265,26 @@ setInterval(function () {
   if (!starBusy && !hordeAtkBusy && Date.now() >= starNextAt) launchStar();
 }, 100);
 /* ================= DIMENSION STRIKE WATCHER =================
-   Jimmy's ruling (2026-12-27): the dimension stays ONCE PER RUN, but
-   it strikes at a RANDOM MOMENT INSIDE a dungeon instead of at a
-   dungeon door. newRun rolled the dungeon (S.dimDungeon) and the
-   strike point (S.dimStrikeAt, a level-kill count at 10%–60% of
-   that dungeon's allotment). This watcher latches the crossing the
-   moment the level's kill count (S.dungKilled, the ledger count)
-   reaches the strike point, then fires the Mystic moment at the
-   next CLEAN horde beat.
+   Jimmy's ruling (2026-12-27 — supersedes the once-per-run strike):
+   the dimension strikes ONCE IN EVERY DUNGEON (1–5), at a RANDOM
+   MOMENT INSIDE the dungeon instead of at a dungeon door.
+   startCycle rolled THIS dungeon's strike point (S.dimStrikeAt, a
+   level-kill count at 10%–60% of this dungeon's allotment) and
+   reset this dungeon's strike flags. This watcher latches the
+   crossing the moment the level's kill count (S.dungKilled, the
+   ledger count) reaches the strike point, then fires the Mystic
+   moment at the next CLEAN horde beat.
    DEFERRAL (the star-event pattern): the strike never interrupts a
    playing film, an open shield window, a ninja-star event, any
    modal (draft / steal / pick / pause / death), a boss fight or
    the arch walk — it holds and fires when the stage is clean. If
-   the rolled dungeon's boss door opens first (bossDue), the strike
-   stands down for good in that dungeon and the FAILSAFE owns it:
-   startBoss arms S.dimStrikeDue and the strike fires right after
-   that boss's steal sequence completes, before the arch walk
-   (archWalkOrStrike). One strike per run, ever: S.dimFired and
-   S.dimSurvived both bar this watcher permanently. */
+   this dungeon's boss door opens first (bossDue), the strike
+   stands down in this dungeon and the FAILSAFE owns it: startBoss
+   arms S.dimStrikeDue and the strike fires right after that boss's
+   steal sequence completes, before the arch walk
+   (archWalkOrStrike). One strike per DUNGEON: S.dimFired and
+   S.dimSurvived bar this watcher until startCycle resets them for
+   the next dungeon. */
 function dimStrikeClean() {
   if (!S || S.paused || S.hp <= 0 || bossDeathSeq) return false;
   if (S.boss) return false; /* a boss fight is never interrupted — the failsafe owns that case */
@@ -7324,10 +7320,10 @@ setInterval(function () {
      that lands in the same beat as a pause (or any other hold) is
      never lost; the fire below still waits for a clean, unpaused
      horde beat */
-  if (!S.dimSurvived && !S.dimFired && S.dimDungeon && S.dungeon === S.dimDungeon && !S.boss && S.hp > 0 && S.dungKilled >= S.dimStrikeAt) S.dimStrikeReady = true;
+  if (!S.dimSurvived && !S.dimFired && S.dimStrikeAt > 0 && !S.boss && S.hp > 0 && S.dungKilled >= S.dimStrikeAt) S.dimStrikeReady = true;
   if (S.paused) return;
-  if (S.dimSurvived || S.dimFired) return; /* one strike per run, ever */
-  if (!S.dimDungeon || S.dungeon !== S.dimDungeon) return; /* only inside the rolled dungeon */
+  if (S.dimSurvived || S.dimFired) return; /* one strike per dungeon — startCycle re-arms it for the next */
+  if (!S.dimStrikeAt) return; /* no live strike point (pre-cycle / title): nothing to fire */
   if (S.boss || S.hp <= 0) return;
   if (!S.dimStrikeReady) return;
   if (!dimStrikeClean()) return; /* hold for the next clean horde beat */
@@ -7821,14 +7817,14 @@ function rollKind() {
 }
 async function startBoss() {
   if (S.boss || S.hp <= 0) return;
-  /* DIMENSION STRIKE FAILSAFE: this door ends the rolled dungeon's
-     horde phase. If the strike never landed in there (its point was
+  /* DIMENSION STRIKE FAILSAFE: this door ends THIS dungeon's horde
+     phase. If this dungeon's strike never landed (its point was
      never reached, or every clean beat deferred until the door
      opened), the strike is now OWED — armed here, fired by
      archWalkOrStrike right after this boss's steal sequence
      completes, before the arch walk. For Boss 5 there is no steal:
      bossDies' finale branch is the backstop instead. */
-  if (!S.dimSurvived && !S.dimFired && S.dimDungeon && S.dungeon === S.dimDungeon) S.dimStrikeDue = true;
+  if (!S.dimSurvived && !S.dimFired) S.dimStrikeDue = true;
   fetchStarFilm(); /* retired loader call (no-op): the star film is an inlined asset, always ready */
   /* ONLY ONE SHIELD, EVER: a horde-rhythm shield window can still be open at
      the moment the entrance fires (the cycle clock crosses 170s during the
@@ -8036,14 +8032,15 @@ async function bossDies() {
   await playClip(CLIPS.duelStepback, { ms: 4400 });
   bossDeathSeq = false; /* death + step-back films played in full: the steal screen, the Boss-5 Mystic Shadow sequence and the run-complete arch film that follow play their films normally */
   centerMsg("BOSS DOWN +500", 1600, "#ffd34d");
-  /* BOSS 5 DOWN: RUN COMPLETE needs Boss 5 dead AND the dimension
-     survived, in either order. If the strike already landed inside
-     a dungeon and was survived, his death clears the realm outright.
-     If it somehow never landed — its dungeon was 5 and the door
-     opened before its point, or every clean beat deferred — the
-     Mystic Shadow tears the world open now as the backstop, and
-     RUN COMPLETE waits until he survives it. The Mystic Shadow
-     himself is never fought here. */
+  /* BOSS 5 DOWN: RUN COMPLETE needs Boss 5 dead AND Dungeon 5's
+     dimension visit survived (visits 1–4 are already guaranteed
+     survived — no dungeon can be left without its visit). If
+     Dungeon 5's strike already landed mid-dungeon and was survived,
+     his death clears the realm outright. If it somehow never landed
+     — Dungeon 5's door opened before its point, or every clean beat
+     deferred — the Mystic Shadow tears the world open now as the
+     backstop, and RUN COMPLETE waits until he survives it. The
+     Mystic Shadow himself is never fought here. */
   if (b.number === 5) {
     if (!S.dimSurvived) { S.dimFired = true; S.dimStrikeDue = false; S.dimReturn = "finale"; mysticShadowSequence(); return; }
     runComplete(); return;
@@ -8174,13 +8171,13 @@ $("stealBtn").addEventListener("click", function () {
   archWalkOrStrike();
 });
 /* STEAL-SEQUENCE EXIT — the one way out of the steal / pick screens.
-   Normally the arch walk is next. UNLESS the dimension strike is
-   owed: if the rolled dungeon's horde phase ended before the strike
-   landed (its boss door opened first), startBoss armed
+   Normally the arch walk is next. UNLESS this dungeon's dimension
+   strike is owed: if the dungeon's horde phase ended before its
+   strike landed (its boss door opened first), startBoss armed
    S.dimStrikeDue, and the strike fires HERE — right after the steal
-   sequence completes, before the arch walk — so the dimension still
-   happens exactly once that run. On survive-out (dimReturn
-   "postboss") dimSurvive proceeds to the arch walk itself. */
+   sequence completes, before the arch walk — so no dungeon is ever
+   left without its visit. On survive-out (dimReturn "postboss")
+   dimSurvive proceeds to the arch walk itself. */
 function archWalkOrStrike() {
   if (S && S.dimStrikeDue && !S.dimSurvived && !S.dimFired) {
     S.dimStrikeDue = false;
@@ -8203,8 +8200,9 @@ async function archWalk() {
   await playClip(CLIPS.arch, { ms: 3600 });
   $("archText").style.display = "none";
   /* NO dimension check at this door anymore: the strike lives INSIDE
-     a dungeon now (rolled in newRun, fired by the strike watcher at
-     a clean horde beat) — the arch transition is never interrupted. */
+     a dungeon now (rolled per dungeon in startCycle, fired by the
+     strike watcher at a clean horde beat) — the arch transition is
+     never interrupted. */
   startCycle();
 }
 
@@ -8249,6 +8247,19 @@ function resumeCycle() {
 }
 function startCycle() {
   S.cycleTime = 0;
+  /* DIMENSION STRIKE (per-dungeon): THIS dungeon gets its own
+     strike, rolled now as its horde phase begins — a strike point
+     at a random 10%–60% of this dungeon's allotment (dungAllot is
+     assigned just below from the same ladder) — and this dungeon's
+     strike flags start clean: unfired, unlatched, no failsafe owed,
+     not yet survived. dimDungeon mirrors the current dungeon for
+     the debug surface. (resumeCycle deliberately does NOT come
+     through here: a mid-dungeon return keeps this dungeon's fired /
+     survived flags, so the visit can never repeat inside one
+     dungeon.) */
+  S.dimDungeon = S.dungeon;
+  S.dimStrikeAt = Math.max(1, Math.floor((200 + 50 * (S.dungeon - 1)) * (10 + Math.random() * 50) / 100));
+  S.dimStrikeReady = false; S.dimFired = false; S.dimStrikeDue = false; S.dimSurvived = false;
   /* RUN POOL: every dungeon starts on its own full count, and the
      count grows BY DUNGEON inside the run (Jimmy's ruling: "If
      dungeon 1 starts 200, dungeon 2 add 250, dungeon 3 adds 300"):
@@ -8350,19 +8361,16 @@ function newRun(fromDeath) {
   clearShieldFx(); shieldGestureTarget = null; /* a fresh run never inherits a flying shield or shards */
   stopBleed(); stopAcidBurn(); clearBoardBurn(); stopEmberBurn(); starBusy = false; starNextAt = 0; starHidSam = false; /* a fresh run never inherits a bleed, a burn, or a star event */
   hideBlurTransition(); /* a fresh run never inherits a blur transition */
-  /* the dimension strikes EXACTLY ONCE per run, at a random moment
-     INSIDE a dungeon, rolled here: WHICH dungeon (1–5, uniform) and
-     the strike point inside its horde phase — a level-kill count at
-     a random 10%–60% of that dungeon's allotment (200/250/300/350/
-     400). A realm is 6 levels: the 5 dungeons + the dimension, once.
-     (The old door-slot roll — strike at an arch transition, or at
-     the very end after Boss 5 — is GONE. Boss 5's death still
-     backstops a strike that somehow never landed, through the
-     finale branch in bossDies, so RUN COMPLETE always waits for
-     the dimension exactly once.) */
-  S.dimDungeon = rnd(1, 5);
-  var dimAllot = 200 + 50 * (S.dimDungeon - 1);
-  S.dimStrikeAt = Math.max(1, Math.floor(dimAllot * (10 + Math.random() * 50) / 100));
+  /* the dimension strikes ONCE IN EVERY DUNGEON (Jimmy's ruling,
+     2026-12-27, superseding the once-per-run strike): there is NO
+     run-level roll here anymore — each dungeon's strike point is
+     rolled in startCycle when that dungeon's horde phase begins
+     (a level-kill count at a random 10%–60% of that dungeon's
+     allotment), and its strike flags reset there with it. A realm
+     is still 6 levels: the 5 dungeons + the dimension, now visited
+     once per dungeon. Boss 5's death still backstops a Dungeon 5
+     strike that somehow never landed, through the finale branch in
+     bossDies, so RUN COMPLETE always waits for Dungeon 5's visit. */
   /* CHAPTER 1 THEMES: Dungeons 2–5 wear ACID / ARMORED / ELECTRIC /
      REBORN in a fresh-shuffled order every run, never fixed */
   S.themeOrder = shuffle(THEME_KEYS.slice());
@@ -8860,15 +8868,18 @@ function dimRenderAbChips() {
     wrap.appendChild(chip);
   });
 }
-/* ---- the dimension draft: every 15 visit kills, the dimension freezes
+/* ---- the dimension draft: every 25 visit kills (Jimmy's ruling,
+   2026-12-27: "Up it to 25 kills"), the dimension freezes
    (dimFrame early-returns while d.draftOpen, so the field, the spawner
-   AND the survival timer all hold) and 3 unmaxed cards are offered ---- */
+   AND the survival timer all hold) and 3 unmaxed cards are offered.
+   ONLY this draft gate is 25 — ability-internal cadences that use
+   their own kill counts are ability effects, not the draft. ---- */
 function dimPoolOpen(d) {
   return DIM_ABILITIES.filter(function (a) { return ((d.abilities && d.abilities[a.id]) || 0) < 3; });
 }
 function dimMaybeDraft(d) {
   if (!d || d.draftOpen || d.dead || S.phase !== "dimension") return;
-  var earned = Math.floor((d.visitKills || 0) / 15);
+  var earned = Math.floor((d.visitKills || 0) / 25);
   if (earned <= (d.draftsGiven || 0)) return;
   var pool = dimPoolOpen(d);
   if (!pool.length) { d.draftsGiven = earned; return; } /* all maxed: consume the draft silently */
@@ -9100,7 +9111,7 @@ function dimKillZombie(d, z) {
     d.parts.push({ x: z.x + rnd(-5, 5), y: z.y + rnd(-5, 5), vx: rnd(-26, 26), vy: rnd(-34, 6), life: 0.55, c: i % 3 ? "#c9b896" : "#8a7a5c" });
   }
   dimUpdateHUD();
-  /* DIMENSION DRAFT: every 15 visit kills earns a pick from the
+  /* DIMENSION DRAFT: every 25 visit kills earns a pick from the
      dimension's own pool (checked last, so the kill fully lands first) */
   dimMaybeDraft(d);
 }
@@ -9376,7 +9387,7 @@ function dimDie() {
 }
 async function dimSurvive() {
   var d = S.dim; if (!d || d.dead) return;
-  S.dimSurvived = true; /* the run's one dimension is DONE, wherever it struck */
+  S.dimSurvived = true; /* THIS dungeon's dimension visit is DONE — startCycle re-arms the strike for the next dungeon */
   d.dead = true; /* freeze the sim during the shatter */
   S.phase = "dimshatter";
   dimMsgShow("THE DIMENSION SHATTERS", 1200);
@@ -9807,7 +9818,7 @@ window.SB_DEBUG = {
   growl: function () { var el = growlElCache; return { exists: !!el, src: el ? (el.getAttribute("src") || el.src || "") : null, paused: el ? !!el.paused : true, currentTime: el ? (el.currentTime || 0) : 0, volume: el ? el.volume : GROWL_VOL }; },
   yourMove: function () { var el = yourMoveElCache; return { plays: yourMovePlays, exists: !!el, src: el ? (el.getAttribute("src") || el.src || "") : null, paused: el ? !!el.paused : true, currentTime: el ? (el.currentTime || 0) : 0, volume: YOURMOVE_VOL }; },
   yourMoveLabel: function () { var el = $("yourMoveLabel"); return { visible: !!(el && el.classList.contains("on")), text: el ? (el.textContent || "") : "" }; },
-  arrowAnim: function () { var a = $("blockArrow"), l = $("yourMoveLabel"); function ty(el) { var m = el && el.style.transform ? /translateY\((-?[\d.]+)px\)/.exec(el.style.transform) : null; return m ? parseFloat(m[1]) : null; } return { running: !!arrowAnim.raf, phase: Math.round(arrowAnim.phase), arrowTravel: arrowAnim.arrowTravel, arrowShown: !!(a && a.style.display === "block"), arrowY: ty(a), arrowOpacity: a ? a.style.opacity : "", arrowVis: a ? a.style.visibility : "", labelOn: !!(l && l.classList.contains("on")), labelY: ty(l), labelOpacity: l ? l.style.opacity : "", labelShadow: l ? l.style.textShadow : "" }; },
+  arrowAnim: function () { var a = $("blockArrow"), l = $("yourMoveLabel"); function ty(el) { var m = el && el.style.transform ? /translateY\((-?[\d.]+)px\)/.exec(el.style.transform) : null; return m ? parseFloat(m[1]) : null; } return { running: !!arrowAnim.raf, phase: Math.round(arrowAnim.phase), arrowShown: !!(a && a.style.display === "block"), arrowY: ty(a), arrowOpacity: a ? a.style.opacity : "", arrowVis: a ? a.style.visibility : "", labelOn: !!(l && l.classList.contains("on")), labelY: ty(l), labelOpacity: l ? l.style.opacity : "", labelShadow: l ? l.style.textShadow : "" }; },
   starFly: function () { var el = starFlyElCache; return { plays: starFlyPlays, currentTime: el ? (el.currentTime || 0) : -1, src: el ? (el.getAttribute("src") || el.src || "") : "star-fly.mp3" }; },
   whiff: function () { return { fired: whiffFired, lastMove: whiffLastMove, hordeAcc: whiffHordeAcc, hordeGap: Math.round(whiffHordeGap), hordeDue: whiffHordeDue, bossAcc: whiffBossAcc, busy: whiffBusy }; },
   rise: function () { var el = riseElCache; return { plays: risePlays, currentTime: el ? (el.currentTime || 0) : -1 }; },
@@ -9948,16 +9959,22 @@ window.SB_DEBUG = {
       aegisT: d ? Math.round((d.aegisT || 0) * 100) / 100 : null
     };
   },
-  /* DIMENSION STRIKE (test rig): pin the rolled strike dungeon / the
-     strike point (an absolute level-kill count). setDimSlot is the
-     legacy name kept as an alias — the door slot is gone, so it now
-     pins the strike dungeon. setDimStrike is the one-call seed:
-     dungeon + strike point, with the run's strike state reset
-     (unfired, unlatched, no failsafe owed, not yet survived). */
-  setDimDungeon: function (n) { if (S) S.dimDungeon = Math.min(5, Math.max(1, Math.round(Number(n) || 1))); },
+  /* DIMENSION STRIKE (test rig): the strike is PER-DUNGEON now — it
+     always belongs to the dungeon he is standing in, rolled by
+     startCycle. setDimStrikeAt pins the CURRENT dungeon's strike
+     point (an absolute level-kill count). setDimStrike is the
+     one-call seed for the current dungeon: strike point + this
+     dungeon's strike state reset (unfired, unlatched, no failsafe
+     owed, not yet survived); its first argument is accepted for
+     signature compatibility with the old once-per-run probe — the
+     strike follows S.dungeon, so a probe moves him by state surgery
+     first, then seeds. setDimDungeon / setDimSlot are legacy names:
+     dimDungeon is only a mirror of the current dungeon now, so both
+     simply re-sync the mirror. */
+  setDimDungeon: function (n) { if (S) S.dimDungeon = S.dungeon; },
   setDimStrikeAt: function (n) { if (S) { S.dimStrikeAt = Math.max(0, Math.round(Number(n) || 0)); S.dimStrikeReady = false; } },
-  setDimStrike: function (dungeon, at) { if (S) { S.dimDungeon = Math.min(5, Math.max(1, Math.round(Number(dungeon) || 1))); S.dimStrikeAt = Math.max(0, Math.round(Number(at) || 0)); S.dimStrikeReady = false; S.dimFired = false; S.dimStrikeDue = false; S.dimSurvived = false; } },
-  setDimSlot: function (n) { if (S) S.dimDungeon = Math.min(5, Math.max(1, Math.round(Number(n) || 1))); },
+  setDimStrike: function (dungeon, at) { if (S) { S.dimDungeon = S.dungeon; S.dimStrikeAt = Math.max(0, Math.round(Number(at) || 0)); S.dimStrikeReady = false; S.dimFired = false; S.dimStrikeDue = false; S.dimSurvived = false; } },
+  setDimSlot: function (n) { if (S) S.dimDungeon = S.dungeon; },
   dimActive: function () { return !!(S && S.dim && S.dim.active); },
   dimSetTime: function (sec) { if (S && S.dim && S.dim.active) { S.dim.timeLeft = Math.max(0, Number(sec) || 0); dimUpdateHUD(); } },
   dimKill: function () { if (S && S.dim && S.dim.active) { S.dim.hp = 0; dimUpdateHUD(); dimDie(); } },
