@@ -347,20 +347,23 @@
     background: linear-gradient(160deg, rgba(215,242,255,.42) 0%, rgba(140,200,240,.16) 45%, rgba(215,242,255,.34) 100%); }
   #cardStack.frozen #comboBtn { border-color: #bfe3ec; opacity: .72; }
   #cardStack.frozen #yourMoveLabel { color: #bfe3ec; }
-  /* FIRE BOSS — EMBER BOARD-BURN: while the board burn lasts, the whole
-     choice stack is AFLAME — hot orange borders, a painted flame wash
-     laid over every card (plain painted gradients on the DOM cards,
-     never a filter, never anything over the video), flickering like
-     real fire. Taps are dead in JS for the same span (onMove /
-     onSpecial / comboPressable / bossComboPressable all read
-     boardBurning()); this class is the visible half of the same fact. */
-  #cardStack.burning .card { border-color: #ff7a2a; box-shadow: 0 0 14px rgba(255,110,30,.65), inset 0 0 20px rgba(255,90,20,.38); }
-  #cardStack.burning .card::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 2;
+  /* FIRE BOSS — BURNING CHOICE CARDS: TWO choice cards catch fire when
+     a FIRE boss's Ember Burst catches them (see the EMBER CARD-BURN
+     section in the JS; Jimmy's ruling 2026-12-27 supersedes the old
+     whole-board burn). Each burning card wears the fire itself — hot
+     orange border, a painted flame wash flickering on the card (plain
+     DOM paint, never a filter, never anything over the video) — and
+     only THOSE two cards are dead in JS for the span (onMove reads
+     isCardBurning); every other card, the combo and the specials
+     stay live. */
+  .card.cardBurning { border-color: #ff7a2a; box-shadow: 0 0 14px rgba(255,110,30,.65), inset 0 0 20px rgba(255,90,20,.38); }
+  .burnOverlay { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 3; overflow: hidden;
     background: linear-gradient(0deg, rgba(255,84,16,.46) 0%, rgba(255,140,30,.17) 46%, rgba(255,196,80,.05) 78%, rgba(255,220,120,.24) 100%);
     animation: burnFlicker .45s ease-in-out infinite alternate; }
   @keyframes burnFlicker { from { opacity: .8; } to { opacity: 1; } }
-  #cardStack.burning #comboBtn { border-color: #ff7a2a; opacity: .72; }
-  #cardStack.burning #yourMoveLabel { color: #ffb066; }
+  .burnWord { position: absolute; left: 0; right: 0; bottom: 5px; text-align: center; font-size: 9px; font-weight: 900;
+    letter-spacing: .22em; color: #ffd9a8; text-shadow: 0 1px 4px rgba(90,30,0,.85), 0 0 8px rgba(255,140,40,.8); }
+  .card.burnTap { animation: iceTapShake .28s ease-in-out; }
   /* FROST BOSS — FROZEN CHOICE CARD: ONE choice card ices over when a
      FROST boss's frost technique catches it (see the CHOICE FREEZE
      section in the JS). The card wears a painted ice skin — a pale
@@ -537,6 +540,10 @@
   #burnChip { display: none; align-items: center; gap: 4px; margin-top: 4px; font-size: 12px; font-weight: 900;
     letter-spacing: .14em; color: #ff9a3c; text-shadow: 0 1px 4px #000; }
   #burnChip svg { width: 11px; height: 14px; display: block; }
+  /* ROGUE SURGE chip (Dungeons 1–5): gold, shown while this dungeon's
+     surge lasts — it names the special(s) whose timers run at half */
+  #surgeChip { display: none; align-items: center; gap: 4px; margin-top: 4px; font-size: 12px; font-weight: 900;
+    letter-spacing: .1em; color: #ffd34d; text-shadow: 0 1px 4px #000, 0 0 8px rgba(255,211,77,.45); }
   /* ---------- full screens ---------- */
   .screen { position: absolute; inset: 0; z-index: 50; display: none; flex-direction: column; align-items: center; justify-content: center;
     background: rgba(5,5,8,.72); text-align: center; padding: 24px calc(env(safe-area-inset-right, 0px) + 18px) calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 24px) calc(env(safe-area-inset-left, 0px) + 18px); }
@@ -753,6 +760,7 @@
       <div id="bleedChip" aria-hidden="true"><svg viewBox="0 0 24 30"><path d="M12 1 C12 1 3 13.5 3 19 a9 9 0 0 0 18 0 C21 13.5 12 1 12 1 Z" fill="#e8322a"/></svg>BLEEDING</div>
       <div id="acidChip" aria-hidden="true"><svg viewBox="0 0 24 30"><path d="M12 1 C12 1 3 13.5 3 19 a9 9 0 0 0 18 0 C21 13.5 12 1 12 1 Z" fill="#7ac74f"/></svg>ACID BURN</div>
       <div id="burnChip" aria-hidden="true"><svg viewBox="0 0 24 30"><path d="M12 1 C12 1 3 13.5 3 19 a9 9 0 0 0 18 0 C21 13.5 12 1 12 1 Z" fill="#ff7a2a"/></svg>BURNING</div>
+      <div id="surgeChip" aria-hidden="true"></div>
       <div class="hudSub" id="dungeonText">DUNGEON 1</div>
       <div class="hudSub gold" id="bossCountdown" style="display:none">BOSS IN 2:50</div>
     </div>
@@ -1262,12 +1270,16 @@ function freshState(best) {
     themeOrder: [], theme: null,
     acidTicksLeft: 0,
     frozenUntil: 0, freezeCount: 0,
-    /* EMBER BOARD-BURN (FIRE boss): boardBurnUntil = the board
-       lock's end timestamp (boardBurning reads it; pause shifts it);
-       emberTicksLeft = the player burn's remaining 4s ticks (the
-       burn chain reads it, a fresh catch refreshes it); the two
-       counters are the rig's witnesses */
-    boardBurnUntil: 0, boardBurnCount: 0,
+    /* EMBER CARD-BURN (FIRE boss; Jimmy's ruling 2026-12-27
+       supersedes the old whole-board burn): burnCardKeys = the TWO
+       choice cards currently ablaze, burnCardUntil = their shared
+       3.5s end timestamp (a wall-clock fight clock; pause shifts
+       it); pendingCardBurn = a burn rolled as Ember Burst landed
+       mid-answer, waiting to land on the next presentation's fresh
+       card set; emberTicksLeft = the player burn's remaining 4s
+       ticks (the burn chain reads it, a fresh catch refreshes it);
+       the counters are the rig's witnesses */
+    burnCardKeys: [], burnCardUntil: 0, pendingCardBurn: false, burnCardTaps: 0, boardBurnCount: 0,
     emberTicksLeft: 0, emberTicksTotal: 0,
     hordeBlockedStrikes: 0,
     /* HORDE AREA-EFFECT ZONES: lingering ground zones left by the
@@ -1278,6 +1290,14 @@ function freshState(best) {
     stolenOwned: {}, stolenLoaded: [],
     pendingPick: false, pendingPickNew: [],
     fogReadyAt: 0, specialReadyAt: {},
+    /* ROGUE SURGE (Dungeons 1–5; Jimmy, 2026-12-27): surgeKeys = the
+       special keys (fog + the loaded stolen actives, by their
+       specialReadyAt keys) whose countdowns run at HALF for the
+       CURRENT dungeon — rolled fresh in startCycle at every dungeon
+       entry (one target, ~1-in-3 two), cleared when the dungeon
+       ends at its boss's death; a dimension visit never touches it.
+       surgeCount is the rig's witness. */
+    surgeKeys: [], surgeCount: 0,
     forceBlockNext: false,
     pushbackNext: false,
     boss: null,
@@ -1298,13 +1318,13 @@ function freshState(best) {
        It persists across presentations for the whole run; a fresh run
        starts a fresh cycle. */
     blockCycle: [],
-    /* FROST BOSS CHOICE FREEZE: frozenCardKey / frozenCardUntil = the
-       one iced choice card and its thaw timestamp (a wall-clock fight
-       clock, shifted by pause); pendingCardFreeze = a freeze rolled
-       as a frost technique fired mid-answer, waiting to land on the
-       next presentation's fresh card set; the two counters are the
-       rig's witnesses */
-    frozenCardKey: null, frozenCardUntil: 0, pendingCardFreeze: false, cardFreezeCount: 0, cardFreezeTaps: 0,
+    /* FROST BOSS CHOICE FREEZE: frozenCardKeys / frozenCardUntil =
+       the TWO iced choice cards and their shared thaw timestamp (a
+       wall-clock fight clock, shifted by pause); pendingCardFreeze =
+       a freeze rolled as a frost technique fired mid-answer,
+       waiting to land on the next presentation's fresh card set;
+       the two counters are the rig's witnesses */
+    frozenCardKeys: [], frozenCardUntil: 0, pendingCardFreeze: false, cardFreezeCount: 0, cardFreezeTaps: 0,
     poisonTicks: [], burnTicks: [], groundRounds: 0, toxicRounds: 0,
     bleeding: false, veilNext: false, bossStunned: false, bossNextHalf: false, bossNextSoft: false,
     playerNextHalf: false, thunderDelay: false,
@@ -1403,7 +1423,7 @@ function shiftPauseDeadlines(dur) {
   if (S.specialReadyAt) { for (var k in S.specialReadyAt) { if (S.specialReadyAt[k] > 0) S.specialReadyAt[k] += dur; } }
   if (S.pickActive && S.pickDeadlineAt > 0) S.pickDeadlineAt += dur; /* an inactive pick clock already holds its remaining time in pickRemainMs */
   if (S.frozenUntil > 0) S.frozenUntil += dur; /* the electric freeze is a fight clock too: a pause must not thaw it */
-  if (S.boardBurnUntil > 0) S.boardBurnUntil += dur; /* the ember board-burn is a fight clock too: a pause must not cool it */
+  if (S.burnCardUntil > 0) S.burnCardUntil += dur; /* the ember card-burn is a fight clock too: a pause must not cool it */
   if (S.frozenCardUntil > 0) S.frozenCardUntil += dur; /* the frost boss's frozen choice card is a fight clock too: a pause must not thaw it early */
   if (S.turnDeadline > 0) S.turnDeadline += dur;
   if (S.greyKey != null) { if (S.greyStartAt > 0) S.greyStartAt += dur; if (S.greyEndAt > 0) S.greyEndAt += dur; }
@@ -1604,7 +1624,7 @@ function quitToTitle() {
   bossComboMontageActive = false; cancelBossCombo(); /* no boss pop-up chain or montage survives a quit to title */
   defenseInterrupt = null; defenseCancel = null; defenseTurnBound = false; hordeWindowOverTurn = false; defenseHoldDeadline = 0;
   hordeAtkBusy = false; hordeAtkNextAt = 0;
-  stopBleed(); stopAcidBurn(); clearBoardBurn(); stopEmberBurn(); starBusy = false; starNextAt = 0; starHidSam = false; clearStarShatter(); /* no bleed, burn, or star survives a quit to title */
+  stopBleed(); stopAcidBurn(); clearCardBurn(); stopEmberBurn(); clearSurge(); starBusy = false; starNextAt = 0; starHidSam = false; clearStarShatter(); /* no bleed, burn, surge, or star survives a quit to title */
   S = freshState(best);
   S.muted = muted;
   window.SB = S;
@@ -3973,10 +3993,81 @@ function scratchFlash() {
 /* ================= CARDS / CHOICES ================= */
 function specialCountdownMs(key) {
   var secs = 120 - abLvl("quickhands") * 0.3;
-  if (key === "fog") { secs = Math.max(20, secs - abLvl("fogmaster") * 10); return secs * 1000; }
-  return Math.max(0.3, secs) * 1000;
+  var ms;
+  if (key === "fog") { secs = Math.max(20, secs - abLvl("fogmaster") * 10); ms = secs * 1000; }
+  else ms = Math.max(0.3, secs) * 1000;
+  /* ROGUE SURGE: a special surged for the current dungeon recharges
+     in HALF the time — every countdown this function hands out (the
+     realm cards, the dimension chips: one shared clock) is halved */
+  if (S && S.surgeKeys && S.surgeKeys.indexOf(key) >= 0) ms = Math.round(ms / 2);
+  return ms;
 }
 function liveReadyAt(key) { return key === "fog" ? S.fogReadyAt : (S.specialReadyAt[key] || 0); }
+/* ================= ROGUE SURGE (Dungeons 1–5) =================
+   Jimmy (2026-12-27): "Include Rouge ability in the 1-5 vampire
+   dungeons where one random and or two special abilities are cut in
+   half the timer." At EVERY dungeon entry (startCycle, Dungeons
+   1–5) the dungeon rolls a surge: ONE of the player's fireable
+   specials — Poison Fog plus the two LOADED stolen actives — gets
+   its timer CUT IN HALF for that dungeon, and ~1 roll in 3 surges
+   TWO of them instead. The halving is total for the dungeon: a
+   surged special's full recharge counts at half (specialCountdownMs
+   above reads surgeKeys), and whatever countdown it still had
+   running at dungeon entry is halved on the spot (rollSurge).
+   Entry announces it on the banner, naming the special(s), and a
+   gold SURGE chip rides under the HP bar while the dungeon lasts.
+   The dungeon ends at its boss's death (bossDies clears it); a
+   dimension visit inside the dungeon does NOT end it — the dungeon
+   resumes with the surge still on — and the next dungeon's
+   startCycle rolls a FRESH surge. Dungeon 1 of a fresh run has no
+   stolen actives yet, so the surge can only take Poison Fog. */
+function surgeName(key) {
+  if (key === "fog") return "POISON FOG";
+  var sp = S && S.stolenOwned ? S.stolenOwned[key] : null;
+  return sp && sp.def ? sp.def.name.toUpperCase() : String(key).toUpperCase();
+}
+function surgeBannerText() {
+  var names = (S.surgeKeys || []).map(surgeName);
+  if (!names.length) return "";
+  return "ROGUE SURGE \u2014 " + names.join(" + ") + (names.length > 1 ? " TIMERS HALVED" : " TIMER HALVED");
+}
+function syncSurgeChip() {
+  var chip = $("surgeChip"); if (!chip) return;
+  var keys = (S && S.surgeKeys) || [];
+  if (keys.length) {
+    chip.textContent = "\u26A1 SURGE \u00D7\u00BD \u2014 " + keys.map(surgeName).join(" + ");
+    chip.style.display = "flex";
+  } else chip.style.display = "none";
+}
+function rollSurge() {
+  if (!S) return [];
+  var cands = ["fog"];
+  (S.stolenLoaded || []).forEach(function (k) {
+    var sp = S.stolenOwned[k];
+    if (sp && sp.def && sp.def.type === "active" && cands.indexOf(k) < 0) cands.push(k);
+  });
+  for (var i = cands.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = cands[i]; cands[i] = cands[j]; cands[j] = t; }
+  var n = (cands.length >= 2 && Math.random() < 1 / 3) ? 2 : 1;
+  S.surgeKeys = cands.slice(0, n);
+  S.surgeCount = (S.surgeCount || 0) + 1;
+  /* a countdown already running at entry is halved too: the
+     remaining span shrinks to half, measured from right now */
+  var now = Date.now();
+  S.surgeKeys.forEach(function (key) {
+    var ra = liveReadyAt(key);
+    if (ra > now) {
+      var half = now + Math.round((ra - now) / 2);
+      if (key === "fog") S.fogReadyAt = half; else S.specialReadyAt[key] = half;
+    }
+  });
+  syncSurgeChip();
+  return S.surgeKeys;
+}
+function clearSurge() {
+  if (!S) return;
+  S.surgeKeys = [];
+  syncSurgeChip();
+}
 function returnDelay() { return Math.max(1.5, 3 - abLvl("fastchoices") * 0.5); }
 function specialList() {
   /* POISON FOG only: the fog card keeps its place in the main move row.
@@ -4031,7 +4122,7 @@ function cardSetLive() {
 function syncCardPickable() {
   var label = $("yourMoveLabel");
   if (!S) { if (label) label.classList.remove("on"); return; }
-  var live = cardSetLive() && !boardFrozen() && !boardBurning(); /* a frozen or burning board shows no pickable borders and no Your Move call */
+  var live = cardSetLive() && !boardFrozen(); /* a frozen board shows no pickable borders and no Your Move call; a card burn is per-card now — it never closes the board */
   var revealed = S.revealedBlocked || {};
   var now = Date.now();
   cardEls.forEach(function (c) {
@@ -4040,7 +4131,7 @@ function syncCardPickable() {
        as a normal card (that is what keeps it hidden); only a REVEALED
        blocked card never gets the white class. A counting-down Poison
        Fog still never gets it (the liveReadyAt gate). */
-    var on = live && !revealed[c.key] && c.key !== cardFrozenKey() && (c.key !== "fog" || now >= liveReadyAt("fog")); /* the frost boss's iced card never carries the pickable border — its ice skin replaces it */
+    var on = live && !revealed[c.key] && !isCardFrozen(c.key) && !isCardBurning(c.key) && (c.key !== "fog" || now >= liveReadyAt("fog")); /* the frost boss's iced cards and the fire boss's burning cards never carry the pickable border — their skins replace it */
     c.el.classList.toggle("pickable", !!on);
   });
   /* the Your Move label is visible exactly while the presentation is
@@ -4357,7 +4448,7 @@ function greyFadeTick() {
   if (newGrey > curGrey) newGrey = curGrey;
   c.el.style.filter = "grayscale(" + newGrey.toFixed(3) + ")";
 }
-setInterval(function () { updatePauseBtn(); syncCardPickable(); themeTintSync(); syncFreeze(); syncCardFreeze(); syncBoardBurn(); if (S && S.paused) return; refreshCardStates(); badgeTick(); updateComboBtn(); greyFadeTick(); pickClockTick(); }, 100);
+setInterval(function () { updatePauseBtn(); syncCardPickable(); themeTintSync(); syncFreeze(); syncCardFreeze(); syncCardBurn(); if (S && S.paused) return; refreshCardStates(); badgeTick(); updateComboBtn(); greyFadeTick(); pickClockTick(); }, 100);
 
 /* ================= HESITATION PICK CLOCK =================
    Jimmy: "If players don't pick a move in 3 seconds he automatically get
@@ -4371,15 +4462,10 @@ function armPickClock() {
   if (!S) return;
   S.pickArmed = true; S.pickActive = true;
   S.pickRemainMs = 3000; S.pickDeadlineAt = Date.now() + 3000;
-  /* EMBER BOARD-BURN: a set that arms while the board is still
-     burning gets the lock's remaining span on top of its pick
-     window — the fire can never eat the player's 3 seconds (the
-     same hold startBoardBurn's own push-out gives an already-armed
-     clock, seen from the other side) */
-  if (boardBurning()) {
-    var burnLeftMs = (S.boardBurnUntil || 0) - Date.now();
-    if (burnLeftMs > 0) { S.pickRemainMs += burnLeftMs; S.pickDeadlineAt += burnLeftMs; }
-  }
+  /* EMBER CARD-BURN owes this clock nothing: only two cards burn
+     and the rest of the board stays pickable, so the player's
+     3 seconds run untouched (the old whole-board burn's hold went
+     away with the board lock) */
 }
 function pickClockTick() {
   var now = Date.now();
@@ -4434,7 +4520,9 @@ function showChoices() {
   rollBlocked(); /* a fresh 1–2 choices are BLOCKED at every presentation — hidden until pressed */
   syncCardPickable(); /* every ready choice (blocked ones included, still hidden) gets the steady white border, and the Your Move label shows */
   applyCardFreeze(); /* a FROST boss's choice freeze that rolled mid-answer lands on THIS fresh set (no-op when none is pending) */
-  syncCardFreeze(); /* a freeze still running from the previous presentation re-ices its card on the fresh DOM */
+  syncCardFreeze(); /* a freeze still running from the previous presentation re-ices its cards on the fresh DOM */
+  applyCardBurn(); /* a FIRE boss's card burn that rolled mid-answer lands on THIS fresh set (no-op when none is pending) */
+  syncCardBurn(); /* a burn still running from the previous presentation re-lights its cards on the fresh DOM */
   updateHUD();
   armPickClock();
   yourMovePlay(); /* the samurai voice calls the pick — exactly once per presentation opening */
@@ -4673,7 +4761,7 @@ function comboContextLive() {
 function comboPressable() {
   if (!S || comboMontageActive) return false;
   if (boardFrozen()) return false; /* ELECTRIC FREEZE: the combo is iced with the board */
-  if (boardBurning()) return false; /* EMBER BOARD-BURN: the combo is locked with the burning board (the freeze's rule) */
+  /* EMBER CARD-BURN never locks the combo: only the two ablaze cards are dead */
   if ((S.comboBank || 0) < 4) return false;
   if (S.phase === "defense") return !defenseTurnBound && !hordeWindowOverTurn;
   return S.phase === "choosing";
@@ -4904,7 +4992,7 @@ function bossComboContextLive() {
 }
 function bossComboPressable() {
   if (!S || !S.boss || bossComboMontageActive || comboMontageActive) return false;
-  if (boardBurning()) return false; /* EMBER BOARD-BURN: the boss combo is locked with the burning board (the freeze's rule, carried to boss fights) */
+  /* EMBER CARD-BURN never locks the boss combo either: only the two ablaze cards are dead */
   if (!bossComboUp) return false;
   if (S.phase === "defense") return !defenseTurnBound && !hordeWindowOverTurn;
   return S.phase === "choosing";
@@ -5103,8 +5191,8 @@ function checkDeath() {
 /* ================= PLAYER ACTIONS ================= */
 function onMove(mv) {
   if (boardFrozen()) return; /* ELECTRIC FREEZE: the board is iced — taps are dead until it thaws */
-  if (boardBurning()) return; /* EMBER BOARD-BURN: the board is aflame — taps are dead until the flames die; the board lock outranks even a frost-frozen card's ice-crack tap */
-  if (S && cardFrozenKey() === mv.id) { frozenCardTap(mv.id); return; } /* FROST BOSS FREEZE: the iced card answers with a dull ice-crack only — no pick, no reveal, the hesitation clock keeps running untouched */
+  if (S && isCardBurning(mv.id)) { burnedCardTap(mv.id); return; } /* EMBER CARD-BURN: a burning card answers with a hot crackle only — no pick, no reveal, the hesitation clock keeps running untouched */
+  if (S && isCardFrozen(mv.id)) { frozenCardTap(mv.id); return; } /* FROST BOSS FREEZE: an iced card answers with a dull ice-crack only — no pick, no reveal, the hesitation clock keeps running untouched */
   if (S && (S.blockedKeys || []).indexOf(mv.id) >= 0) { handleBlockedTap(mv.id); return; } /* BLOCKED tap: fires NOTHING — no pick, no streak, no turn; the hesitation clock keeps running untouched */
   if (comboMontageActive || bossComboMontageActive) return; /* a combo montage owns the back film layer until it ends: choice taps stay inert, exactly as while a choice film owns the turn */
   if (S.phase === "defense") { if (defenseTurnBound || hordeWindowOverTurn) return; }
@@ -5127,7 +5215,7 @@ function onMove(mv) {
 }
 function onSpecial(sp) {
   if (boardFrozen()) return; /* ELECTRIC FREEZE: specials are iced with the rest of the board */
-  if (boardBurning()) return; /* EMBER BOARD-BURN: specials are locked with the burning board (the freeze's rule) */
+  /* EMBER CARD-BURN never locks specials: the burn takes MOVE cards only, so Fog and the stolen actives stay live */
   if (swapArmedKey != null && S && S.stolenLoaded && S.stolenLoaded.indexOf(sp.key) >= 0) { doSwapLoaded(sp.key); return; } /* swap mode: a tap on a loaded card trades it for the armed benched special instead of firing */
   if (S && (S.blockedKeys || []).indexOf(sp.key) >= 0) { handleBlockedTap(sp.key); return; } /* BLOCKED tap (Fog): fires NOTHING — no pick, no countdown reset, no turn */
   if (comboMontageActive || bossComboMontageActive) return; /* a combo montage owns the back film layer until it ends: choice taps stay inert, exactly as while a choice film owns the turn */
@@ -7528,20 +7616,23 @@ function syncFreeze() {
 }
 /* ================= FROST BOSS — CHOICE FREEZE =================
    Jimmy's chapter close-out (2026-12-27): a FROST boss's frost attack
-   can freeze ONE of the player's choice cards. When one of his frost
+   can freeze the player's choice cards — TWO of them (Jimmy's
+   follow-up ruling the same day: the boss's choice-disables always
+   affect exactly two cards). When one of his frost
    techniques fires (Freeze Snap, Chill Aura, Ice Armor — TECH_KIND
    FROST) AND the boss's OWN kind is FROST (a hybrid whose own kind is
    frost counts; a frost technique BORROWED by another kind does not),
-   roll 50%: on a hit, ONE random pickable MOVE card ices over —
-   visibly, painted DOM frost on the card itself (.cardFrozen /
+   roll 50%: on a hit, TWO random pickable MOVE cards ice over —
+   visibly, painted DOM frost on the cards themselves (.cardFrozen /
    .frostOverlay: pale ice gradient, crystal shards, ice border; never
    a CSS filter, never anything over the video) — and cannot be
-   picked for 4 SECONDS, then it thaws and is pickable again. The
-   rest of the board stays fully live: every other card picks
+   picked for 4 SECONDS, then they thaw and are pickable again (if
+   fewer than two pickable cards exist, what's available freezes).
+   The rest of the board stays fully live: every other card picks
    normally, Fog / stolen specials / combo / the shield are
    untouched, and the hesitation clock runs exactly as normal — the
-   freeze itself never deals a free hit. ONE frozen card at a time:
-   no re-roll while a card is frozen or a freeze is pending.
+   freeze itself never deals a free hit. ONE freeze at a time:
+   no re-roll while cards are frozen or a freeze is pending.
    TIMING: the roll happens as the technique fires, while the board
    is closed mid-answer, so the freeze goes PENDING and lands on the
    fresh card set at the next showChoices (applyCardFreeze); if a set
@@ -7553,8 +7644,10 @@ function syncFreeze() {
    pause like every fight clock (shiftPauseDeadlines), so a pause
    holds the thaw. Boss fights only: bossDies clears it outright,
    and the horde and the dimension never reach the roll. */
-function cardFrozenKey() { return (S && S.frozenCardKey && (S.frozenCardUntil || 0) > Date.now()) ? S.frozenCardKey : null; }
-function cardFreezeBusy() { return !!cardFrozenKey() || !!(S && S.pendingCardFreeze); }
+function frozenCardKeys() { return (S && S.frozenCardKeys && S.frozenCardKeys.length && (S.frozenCardUntil || 0) > Date.now()) ? S.frozenCardKeys.slice() : []; }
+function cardFrozenKey() { var k = frozenCardKeys(); return k.length ? k[0] : null; } /* first frozen key (rig/back-compat) */
+function isCardFrozen(key) { return frozenCardKeys().indexOf(key) >= 0; }
+function cardFreezeBusy() { return !!frozenCardKeys().length || !!(S && S.pendingCardFreeze); }
 function maybeRollCardFreeze(tech, b) {
   if (!S || S.hp <= 0 || !b || b.kind !== "FROST") return false; /* his OWN kind must be frost */
   if ((TECH_KIND[tech] || "") !== "FROST") return false; /* and the technique that fired must be a frost one */
@@ -7569,34 +7662,38 @@ function applyCardFreeze() {
   if (!S.boss || S.boss.kind !== "FROST" || S.hp <= 0) { S.pendingCardFreeze = false; return false; } /* the freeze dies with its boss */
   if (S.phase !== "choosing" || !cardSetLive()) return false; /* board closed (mid-answer / film): stay pending — showChoices applies it to the fresh set */
   var blocked = S.blockedKeys || [];
-  var pool = mainCardEntries().filter(function (c) { return !c.isSpecial && blocked.indexOf(c.key) < 0; }); /* MOVE cards only, and never a hidden-blocked one — the two mechanics never share a card */
+  var burning = S.burnCardKeys || [];
+  var pool = mainCardEntries().filter(function (c) { return !c.isSpecial && blocked.indexOf(c.key) < 0 && burning.indexOf(c.key) < 0; }); /* MOVE cards only, and never a hidden-blocked or burning one — the mechanics never share a card */
   if (!pool.length) { S.pendingCardFreeze = false; return false; }
-  var target = pool[Math.floor(Math.random() * pool.length)];
+  /* TWO cards (Jimmy: the disables always hit two) — shuffled picks,
+     or whatever is available when fewer than two can be had */
+  for (var i = pool.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
+  var targets = pool.slice(0, Math.min(2, pool.length));
   S.pendingCardFreeze = false;
-  S.frozenCardKey = target.key;
+  S.frozenCardKeys = targets.map(function (c) { return c.key; });
   S.frozenCardUntil = Date.now() + FROST_CARD_FREEZE_MS;
   S.cardFreezeCount = (S.cardFreezeCount || 0) + 1;
   freezeSound(); /* the same icy shimmer the board freeze uses — the ice arriving is audible */
-  centerMsg("FROZEN CARD!", 1100, "#bfe3ec");
+  centerMsg(targets.length >= 2 ? "TWO CARDS FROZEN!" : "FROZEN CARD!", 1100, "#bfe3ec");
   syncCardFreeze();
-  syncCardPickable(); /* the iced card drops its pickable white border at once; the rest of the board keeps theirs */
+  syncCardPickable(); /* the iced cards drop their pickable white borders at once; the rest of the board keeps theirs */
   return true;
 }
 function syncCardFreeze() {
   if (!S) return;
-  var key = S.frozenCardKey;
+  var keys = S.frozenCardKeys || [];
   /* while paused the thaw is held by the pause itself: frozenCardUntil
      is a wall-clock timestamp that only gets shifted forward at resume
      (shiftPauseDeadlines), so mid-pause it can read as lapsed — the
      state must NOT clear off wall-clock time while paused, or a long
-     pause would thaw the card for free. The ice stays on until the
+     pause would thaw the cards for free. The ice stays on until the
      game runs again, exactly like every other held fight clock. */
-  var active = !!key && !!S.boss && (S.paused || (S.frozenCardUntil || 0) > Date.now());
-  if (key && !active) { S.frozenCardKey = null; S.frozenCardUntil = 0; key = null; } /* thawed (or the boss is gone): the ice comes off */
+  var active = !!keys.length && !!S.boss && (S.paused || (S.frozenCardUntil || 0) > Date.now());
+  if (keys.length && !active) { S.frozenCardKeys = []; S.frozenCardUntil = 0; keys = []; } /* thawed (or the boss is gone): the ice comes off */
   mainCardEntries().forEach(function (c) {
     var el = c.el; if (!el) return;
     var ov = el.querySelector(".frostOverlay");
-    if (active && c.key === key) {
+    if (active && keys.indexOf(c.key) >= 0) {
       el.classList.add("cardFrozen");
       el.classList.remove("pickable");
       if (!ov) {
@@ -7614,7 +7711,7 @@ function syncCardFreeze() {
 }
 function clearCardFreeze() {
   if (!S) return;
-  S.frozenCardKey = null; S.frozenCardUntil = 0; S.pendingCardFreeze = false;
+  S.frozenCardKeys = []; S.frozenCardUntil = 0; S.pendingCardFreeze = false;
   mainCardEntries().forEach(function (c) {
     c.el.classList.remove("cardFrozen");
     var ov = c.el.querySelector(".frostOverlay");
@@ -7647,76 +7744,148 @@ function frozenCardTap(key) {
     pTimeout(function () { if (entry.el) entry.el.classList.remove("iceTap"); }, 320);
   }
 }
-/* ================= EMBER BOARD-BURN (FIRE boss) =================
+/* ================= EMBER CARD-BURN (FIRE boss) =================
    Jimmy (2026-12-27), the FIRE counterpart of the Frost choice
    freeze above: when a FIRE boss's EMBER BURST lands — the rider
    rides opts.after like Venom Spit's poison and Freeze Snap's
    halving, so a shield-caught burst sets nothing alight — roll
-   50%: on a hit the player's WHOLE choice board catches fire for
-   3.5 SECONDS. The cards visibly burn (the .burning class: painted
-   flame wash + hot borders on the DOM cards, never a filter,
-   never anything over the video) and NO choice can be used:
-   onMove / onSpecial / comboPressable / bossComboPressable all
-   read boardBurning() — exactly the ELECTRIC board freeze's rule
-   for what a board lock closes. The SHIELD is not part of the
-   board and still catches. The hesitation clock can never punish
-   a board the fire locked: startBoardBurn pushes an armed
-   deadline out by the lock (startFreeze's own pattern), and a
-   set that ARMS mid-burn gets the lock's remaining span on top
-   of its pick window (armPickClock) — either way the player
-   keeps his full 3 seconds once the flames die.
+   50%: on a hit, TWO of the player's choice cards catch fire for
+   3.5 SECONDS (Jimmy's follow-up ruling the same day supersedes
+   the original whole-board burn: the boss's choice-disables
+   always affect exactly two cards). The two cards visibly burn
+   (the .cardBurning / .burnOverlay paint: flame wash + hot
+   borders on the DOM cards themselves, never a filter, never
+   anything over the video) and only THOSE two are unusable —
+   every other card, Fog / stolen specials / the combo and the
+   shield all stay live, and the hesitation clock runs exactly
+   as normal (two dead cards never lock the board, so no clock
+   hold is owed). A press on a burning card gives a hot crackle
+   and a shake (burnedCardTap) — the fire twin of the frozen
+   card's ice-crack — never a pick, never the BLOCKED reveal.
+   TIMING mirrors the freeze: the roll happens as the burst
+   lands, while the board is closed mid-answer, so the burn goes
+   PENDING and lands on the fresh card set at the next
+   showChoices (applyCardBurn); if a set is somehow live at fire
+   time it applies at once. Targets are pickable MOVE cards
+   only — never a hidden-BLOCKED card, never a frost-frozen one.
    The catch also leaves the player BURNING: 5 HP every 4 seconds
    for 3 ticks (12s total) on a pTimeout chain — the bleed/acid
    pattern (pause-aware; DoT-silent: no grunt, no hurt flash —
    the red-orange −5 floater and the BURNING chip are the tick's
    visuals). A fresh catch while still burning REFRESHES the
-   ticks to a full 3 — never stacks two burns. The lock and the
-   burn are SEPARATE clocks: the board frees at 3.5s while the
-   burn ticks on. boardBurnUntil is a wall-clock timestamp
-   shifted by pause (shiftPauseDeadlines).
+   ticks to a full 3 — never stacks two burns. The card burn and
+   the player burn are SEPARATE clocks: the cards free at 3.5s
+   while the burn ticks on. burnCardUntil is a wall-clock
+   timestamp shifted by pause (shiftPauseDeadlines).
    Boss fights only, and only the boss's OWN kind FIRE (a hybrid
    whose own kind is fire counts; an Ember Burst BORROWED by
-   another kind never burns the board). The horde and the
+   another kind never burns a card). The horde and the
    dimension never reach the roll; bossDies and quit-to-title
-   clear both halves. Coexistence with the Frost freeze: if a
-   card is frost-frozen when the board catches (a FIRE hybrid
-   carrying a frost technique is the only road there, and the
-   Frost roll's own-kind gate makes even that a dead end today),
-   the board lock takes precedence while it lasts — every tap is
-   dead board-wide, ahead of the frozen card's ice-crack tap —
-   and the card's own frost clock keeps running underneath, so
-   no card can stay dead one moment past both timers. */
-function boardBurning() { return !!S && (S.boardBurnUntil || 0) > Date.now(); }
+   clear both halves. */
+function burningCardKeys() { return (S && S.burnCardKeys && S.burnCardKeys.length && (S.burnCardUntil || 0) > Date.now()) ? S.burnCardKeys.slice() : []; }
+function isCardBurning(key) { return burningCardKeys().indexOf(key) >= 0; }
+function cardBurnBusy() { return !!burningCardKeys().length || !!(S && S.pendingCardBurn); }
 function maybeBoardBurn(b) {
   if (!S || S.hp <= 0 || !b || b.kind !== "FIRE") return false; /* his OWN kind must be fire */
+  if (cardBurnBusy()) return false; /* one burn at a time: no re-roll while cards are ablaze or a burn is pending */
   if (Math.random() >= EMBER_BOARD_BURN_CHANCE) return false;
-  startBoardBurn();
+  triggerCardBurn();
   return true;
 }
-function startBoardBurn() {
-  if (!S || S.hp <= 0) return;
-  S.boardBurnUntil = Date.now() + BOARD_BURN_MS;
+function triggerCardBurn() {
+  if (!S) return false;
+  S.pendingCardBurn = true;
+  var applied = applyCardBurn(); /* lands at once if a set is live; mid-answer it stays pending for the next presentation */
+  startEmberBurn(); /* the catch leaves the player burning too — from the moment the burst lands */
+  return applied;
+}
+function applyCardBurn() {
+  if (!S || !S.pendingCardBurn) return false;
+  if (!S.boss || S.boss.kind !== "FIRE" || S.hp <= 0) { S.pendingCardBurn = false; return false; } /* the burn dies with its boss */
+  if (S.phase !== "choosing" || !cardSetLive()) return false; /* board closed (mid-answer / film): stay pending — showChoices applies it to the fresh set */
+  var blocked = S.blockedKeys || [];
+  var frozen = S.frozenCardKeys || [];
+  var pool = mainCardEntries().filter(function (c) { return !c.isSpecial && blocked.indexOf(c.key) < 0 && frozen.indexOf(c.key) < 0; }); /* MOVE cards only, never a hidden-blocked or frost-frozen one — the mechanics never share a card */
+  if (!pool.length) { S.pendingCardBurn = false; return false; }
+  /* TWO cards (Jimmy: the disables always hit two) — shuffled picks,
+     or whatever is available when fewer than two can be had */
+  for (var i = pool.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
+  var targets = pool.slice(0, Math.min(2, pool.length));
+  S.pendingCardBurn = false;
+  S.burnCardKeys = targets.map(function (c) { return c.key; });
+  S.burnCardUntil = Date.now() + BOARD_BURN_MS;
   S.boardBurnCount = (S.boardBurnCount || 0) + 1;
   emberBurnSound();
-  centerMsg("THE BOARD IS ABLAZE!", 1300, "#ff9a3c");
-  /* the hesitation clock holds for the lock's whole span (the
-     ELECTRIC freeze's own pattern in startFreeze) */
-  if (S.pickArmed) {
-    if (S.pickActive) { if (S.pickDeadlineAt > 0) S.pickDeadlineAt += BOARD_BURN_MS; }
-    else S.pickRemainMs = (S.pickRemainMs || 0) + BOARD_BURN_MS;
+  centerMsg(targets.length >= 2 ? "TWO CARDS ABLAZE!" : "A CARD ABLAZE!", 1300, "#ff9a3c");
+  syncCardBurn();
+  syncCardPickable(); /* the burning cards drop their pickable white borders at once; the rest of the board keeps theirs */
+  return true;
+}
+function syncCardBurn() {
+  if (!S) return;
+  var keys = S.burnCardKeys || [];
+  /* while paused the burn is held by the pause itself: burnCardUntil
+     is a wall-clock timestamp that only gets shifted forward at
+     resume (shiftPauseDeadlines), so mid-pause it can read as
+     lapsed — the state must NOT clear off wall-clock time while
+     paused, or a long pause would cool the cards for free. The
+     fire stays on until the game runs again, exactly like every
+     other held fight clock. */
+  var active = !!keys.length && !!S.boss && (S.paused || (S.burnCardUntil || 0) > Date.now());
+  if (keys.length && !active) { S.burnCardKeys = []; S.burnCardUntil = 0; keys = []; } /* cooled (or the boss is gone): the fire comes off */
+  mainCardEntries().forEach(function (c) {
+    var el = c.el; if (!el) return;
+    var ov = el.querySelector(".burnOverlay");
+    if (active && keys.indexOf(c.key) >= 0) {
+      el.classList.add("cardBurning");
+      el.classList.remove("pickable");
+      if (!ov) {
+        ov = document.createElement("div");
+        ov.className = "burnOverlay";
+        ov.innerHTML = '<div class="burnWord">ABLAZE</div>';
+        el.appendChild(ov);
+      }
+    } else {
+      el.classList.remove("cardBurning");
+      if (ov && ov.parentNode) ov.parentNode.removeChild(ov);
+    }
+  });
+  if (active && !S.paused) pTimeout(syncCardBurn, Math.max(60, S.burnCardUntil - Date.now()) + 40);
+}
+function clearCardBurn() {
+  if (!S) return;
+  S.burnCardKeys = []; S.burnCardUntil = 0; S.pendingCardBurn = false;
+  mainCardEntries().forEach(function (c) {
+    c.el.classList.remove("cardBurning");
+    var ov = c.el.querySelector(".burnOverlay");
+    if (ov && ov.parentNode) ov.parentNode.removeChild(ov);
+  });
+}
+function burnCrackleSound() {
+  /* a HOT crackle — a short bright snap over a low fire breath;
+     deliberately nothing like the dull ice-crack of a frozen card
+     or the spark of a BLOCKED reveal */
+  try {
+    tone(340, .06, "sawtooth", .05, 150);
+    noise(.09, 2400, .07, "bandpass");
+    noise(.06, 800, .05, "lowpass");
+  } catch (e) {}
+}
+function burnedCardTap(key) {
+  /* pressing a burning card: hot crackle feedback ONLY — no pick,
+     no streak, no BLOCKED reveal, no screen flash, and the
+     hesitation clock keeps running untouched */
+  if (!S) return;
+  S.burnCardTaps = (S.burnCardTaps || 0) + 1;
+  burnCrackleSound();
+  var entry = null;
+  mainCardEntries().forEach(function (c) { if (c.key === key) entry = c; });
+  if (entry) {
+    entry.el.classList.remove("burnTap");
+    void entry.el.offsetWidth; /* restart the shake from its first frame */
+    entry.el.classList.add("burnTap");
+    pTimeout(function () { if (entry.el) entry.el.classList.remove("burnTap"); }, 320);
   }
-  syncBoardBurn();
-  startEmberBurn(); /* the catch leaves the player burning too */
-}
-function syncBoardBurn() {
-  var stack = $("cardStack"); if (!stack) return;
-  var on = boardBurning();
-  stack.classList.toggle("burning", on);
-  if (on && S) pTimeout(syncBoardBurn, Math.max(60, (S.boardBurnUntil || 0) - Date.now()) + 40);
-}
-function clearBoardBurn() {
-  if (S) S.boardBurnUntil = 0;
-  var stack = $("cardStack"); if (stack) stack.classList.remove("burning");
 }
 function emberBurnSound() {
   /* a low fire whoomph under a breath of low crackle — the board
@@ -8022,7 +8191,7 @@ async function bossAnswer(t) {
     case "Storm Blink": case "Blink Strike": opts.unblockable = true; clip = CLIPS.duelBlink; break;
     case "Chain Lightning": opts.chain = true; break;
     case "Thunder Clap": dmg = 18 + b.dmgBonus; opts.after = function () { S.thunderDelay = true; }; break;
-    case "Ember Burst": dmg = 16 + b.dmgBonus; opts.after = function () { S.burnRounds = 1; maybeBoardBurn(b); }; break; /* EMBER BOARD-BURN: a FIRE boss's landed Ember Burst also rolls to set the whole board alight (the roll gates itself on his own kind) */
+    case "Ember Burst": dmg = 16 + b.dmgBonus; opts.after = function () { S.burnRounds = 1; maybeBoardBurn(b); }; break; /* EMBER CARD-BURN: a FIRE boss's landed Ember Burst also rolls to set two choice cards alight (the roll gates itself on his own kind) */
     case "Burning Ground": opts.after = function () { S.groundRounds = 3; }; break;
     case "Flame Charge": dmg = 20 + b.dmgBonus; break;
     case "Chill Aura": dmg = baseDmg; break;
@@ -8048,7 +8217,8 @@ async function bossDies() {
   S.phase = "bossdead";
   S.boss = null;
   clearCardFreeze(); /* a frozen choice card never outlives its boss — the horde never freezes */
-  clearBoardBurn(); stopEmberBurn(); /* EMBER BOARD-BURN: a burning board and its burn never outlive the FIRE boss either */
+  clearCardBurn(); stopEmberBurn(); /* EMBER CARD-BURN: burning cards and the player's burn never outlive the FIRE boss either */
+  clearSurge(); /* ROGUE SURGE: the dungeon ends with its boss — the next dungeon rolls a fresh surge in startCycle */
   S.bossSmolder = false; /* the smolder chain dies with him */
   bedStop(); /* the fight is over: the battle bed stops and rewinds — the steal screen stays bed-silent */
   kfStop(); /* the karate foley layer stops with the bed — the steal screen stays silent */
@@ -8363,6 +8533,17 @@ function startCycle() {
     if (themeBannerMs) { var evB = evBanner; pTimeout(function () { banner(evB, 2800); }, themeBannerMs); }
     else banner(evBanner, 2800);
   }
+  /* ROGUE SURGE: this dungeon's surge rolls at entry — one special's
+     timer halved (sometimes two), its running countdown halved on
+     the spot, and the banner names it once the theme / world-event
+     banners have had their turn */
+  var surgeRolled = rollSurge();
+  if (surgeRolled.length) {
+    var surgeTxt = surgeBannerText();
+    var surgeDelay = themeBannerMs + (S.cycleEvent ? 2950 : 0);
+    if (surgeDelay > 0) { var sgT = surgeTxt; pTimeout(function () { banner(sgT, 2600); }, surgeDelay); }
+    else banner(surgeTxt, 2600);
+  }
   showChoices();
 }
 function rollWeather() {
@@ -8420,7 +8601,7 @@ function newRun(fromDeath) {
   var nbv = $("bossHitVignette"); if (nbv) nbv.classList.remove("pulse");
   film.classList.remove("shake2", "shake3", "shake4", "shakeHeavy");
   clearShieldFx(); shieldGestureTarget = null; /* a fresh run never inherits a flying shield or shards */
-  stopBleed(); stopAcidBurn(); clearBoardBurn(); stopEmberBurn(); starBusy = false; starNextAt = 0; starHidSam = false; /* a fresh run never inherits a bleed, a burn, or a star event */
+  stopBleed(); stopAcidBurn(); clearCardBurn(); stopEmberBurn(); clearSurge(); starBusy = false; starNextAt = 0; starHidSam = false; /* a fresh run never inherits a bleed, a burn, a surge, or a star event */
   hideBlurTransition(); /* a fresh run never inherits a blur transition */
   /* the dimension strikes ONCE IN EVERY DUNGEON (Jimmy's ruling,
      2026-12-27, superseding the once-per-run strike): there is NO
@@ -9848,12 +10029,17 @@ window.SB_DEBUG = {
   /* FROST BOSS CHOICE FREEZE (rig): read the frozen-card state, and
      force the production freeze path (pend + apply — lands at once on
      a live set, otherwise on the next presentation) */
-  cardFreeze: function () { return S ? { key: cardFrozenKey(), msLeft: S.frozenCardKey ? Math.max(0, (S.frozenCardUntil || 0) - Date.now()) : 0, pending: !!S.pendingCardFreeze, count: S.cardFreezeCount || 0, taps: S.cardFreezeTaps || 0 } : null; },
+  cardFreeze: function () { return S ? { key: cardFrozenKey(), keys: frozenCardKeys(), msLeft: (S.frozenCardKeys && S.frozenCardKeys.length) ? Math.max(0, (S.frozenCardUntil || 0) - Date.now()) : 0, pending: !!S.pendingCardFreeze, count: S.cardFreezeCount || 0, taps: S.cardFreezeTaps || 0 } : null; },
   forceCardFreeze: function () { if (!S) return false; S.pendingCardFreeze = true; return applyCardFreeze(); },
-  /* EMBER BOARD-BURN (rig): read the board lock + the player burn,
-     and force the board burn through its production entry */
-  ember: function () { return S ? { burning: boardBurning(), burnMsLeft: Math.max(0, (S.boardBurnUntil || 0) - Date.now()), boardBurnCount: S.boardBurnCount || 0, emberTicksLeft: S.emberTicksLeft || 0, emberTicksTotal: S.emberTicksTotal || 0, chipOn: (function () { var c = $("burnChip"); return !!c && c.style.display === "flex"; })() } : null; },
-  forceBoardBurn: function () { startBoardBurn(); },
+  /* EMBER CARD-BURN (rig): read the burning cards + the player burn,
+     and force the card burn through its production entry */
+  ember: function () { return S ? { burning: burningCardKeys(), burnKeys: burningCardKeys(), burnMsLeft: (S.burnCardKeys && S.burnCardKeys.length) ? Math.max(0, (S.burnCardUntil || 0) - Date.now()) : 0, pending: !!S.pendingCardBurn, boardBurnCount: S.boardBurnCount || 0, taps: S.burnCardTaps || 0, emberTicksLeft: S.emberTicksLeft || 0, emberTicksTotal: S.emberTicksTotal || 0, chipOn: (function () { var c = $("burnChip"); return !!c && c.style.display === "flex"; })() } : null; },
+  forceBoardBurn: function () { return triggerCardBurn(); },
+  /* ROGUE SURGE (rig): read the current dungeon's surge — its keys,
+     display names, the halved full countdowns beside the full ones,
+     and the chip state — and re-roll the live dungeon's surge */
+  surge: function () { return S ? { keys: (S.surgeKeys || []).slice(), names: (S.surgeKeys || []).map(surgeName), dungeon: S.dungeon, count: S.surgeCount || 0, fogMs: specialCountdownMs("fog"), chipOn: (function () { var c = $("surgeChip"); return !!c && c.style.display === "flex"; })(), chipText: (function () { var c = $("surgeChip"); return c ? c.textContent : ""; })() } : null; },
+  forceSurge: function () { return rollSurge(); },
   acidNow: function () { startAcidBurn(); },
   blooms: function () { return radarBlooms.length; },
   bloomNow: function (k, x) { radarBloom(k || "Venom Edge", x == null ? 50 : x); },
