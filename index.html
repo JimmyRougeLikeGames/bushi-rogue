@@ -155,6 +155,12 @@
   #radarWrap { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 132px); right: calc(env(safe-area-inset-right, 0px) + 10px); z-index: 21; pointer-events: none; text-align: center; }
   #radarCv { width: 118px; height: 84px; display: block; }
   #radarText { font-size: 10px; font-weight: 800; letter-spacing: .05em; color: #b9ffc9; text-shadow: 0 1px 3px #000, 0 0 6px rgba(0,0,0,.8); margin-top: 2px; white-space: nowrap; }
+  /* SPECULATIVE KILL FLOATER: each ledger roll prints over the radar
+     ("×4 DOWN") and rises away — transform/opacity only, pointer-events
+     none, removed by the JS timeout in radarFloater() */
+  #radarFloater { position: absolute; left: 50%; top: -4px; transform: translate(-50%, -100%); font-size: 14px; font-weight: 900; letter-spacing: .06em; color: #ffd34d; text-shadow: 0 1px 4px #000, 0 0 9px rgba(0,0,0,.9); opacity: 0; white-space: nowrap; pointer-events: none; }
+  #radarFloater.show { animation: radarFloatUp 1.05s ease-out forwards; }
+  @keyframes radarFloatUp { 0% { opacity: 0; transform: translate(-50%, -55%); } 16% { opacity: 1; } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -215%); } }
   /* visible slice streak: SVG overlay above the film + bossFx, below the HUD.
      Plain strokes + opacity only — NO filters (iOS drops them on these layers).
      Big sweeping white arc bands in the film's own style: a white-hot core
@@ -540,6 +546,7 @@
     .letterBar { transition: none; }
     #bossTitle.show { animation-duration: .4s; }
     #yourMoveLabel.on { animation: none; }
+    #radarFloater.show { animation: none; opacity: 1; }
     #acquiredRow .card.swapTarget { animation: none; }
   }
 </style>
@@ -601,7 +608,7 @@
       <div class="barOuter"><div id="bossBarFill" style="width:100%"></div></div>
     </div>
   </div>
-  <div id="radarWrap" style="display:none"><canvas id="radarCv" width="236" height="168"></canvas><div id="radarText">LEFT 0 · KILLED 0</div></div>
+  <div id="radarWrap" style="display:none"><div id="radarFloater"></div><canvas id="radarCv" width="236" height="168"></canvas><div id="radarText">LEFT 0 · KILLED 0</div></div>
   <button id="muteBtn" type="button">SOUND ON</button>
   <button id="pauseBtn" type="button" aria-label="Pause"><span class="pbar"></span><span class="pbar"></span></button>
   <div id="bossIcons"></div>
@@ -965,11 +972,18 @@ function freshState(best) {
     cycleTime: 0, cycleEvent: null,
     /* RUN POOL (assigned in newRun): runNumber / runTotal = the run's
        zombie count (100 + 30 per run number past 1); dungAllot = the
-       per-dungeon share (runTotal / 5); dungKilled = this dungeon's
-       pool kills; poolKilled / poolGone = the run's killed / vanished
-       (failsafe) totals the radar's LEFT reads off; poolCleared =
-       this dungeon's allotment is fully killed, boss due NOW */
+       per-dungeon share (runTotal / 5). THE LEDGER IS SPECULATIVE
+       (Jimmy's fun-first ruling): dungKilled / poolKilled advance ONLY
+       through specRoll — each damaging action rolls a plausible kill
+       count like its film shows, clamped at the dungeon's remaining
+       share — never through the game's real kill events, which keep
+       driving score, the rogue draft and combo charge untouched.
+       poolGone = the failsafe-vanished total; the radar's LEFT reads
+       runTotal − poolKilled − poolGone; poolCleared = this dungeon's
+       speculative share is spent, boss due NOW. specKilled mirrors
+       poolKilled; specLog keeps the recent rolls for the test rig. */
     runNumber: 0, runTotal: 0, dungAllot: 0, dungKilled: 0, poolKilled: 0, poolGone: 0, poolCleared: false,
+    specKilled: 0, specLog: [], specLastRoll: 0, specLastKind: null,
     /* HORDE AREA-EFFECT ZONES: lingering ground zones left by the
        player's stolen specials in horde fights (spawnHordeZone) */
     hordeZones: [], flameStripUsed: false,
@@ -2478,6 +2492,7 @@ async function fireWhiff(inBoss) {
   var pool = MOVES.filter(function (m) { return inBoss || !m.bossOnly; });
   var mv = pool[Math.floor(Math.random() * pool.length)];
   whiffFired++; whiffLastMove = mv.id;
+  if (!inBoss) specRoll("move", 0); /* SPEC LEDGER: a whiff auto-miss rolls 0, exactly like a same-move MISS */
   var flip = rollAngle(mv.id);
   var src = inBoss ? (flip ? mv.bossClipR : mv.bossClip) : (flip ? mv.clipR : mv.clip);
   hideSam();
@@ -3483,26 +3498,70 @@ function finishConclusion() {
 function addScore(n) { S.score += n; if (S.score > S.best) { S.best = S.score; saveBest(); } }
 function saveBest() { try { localStorage.setItem("sleeveBladeBest", String(S.best)); } catch (e) {} }
 function loadBest() { try { return parseInt(localStorage.getItem("sleeveBladeBest") || "0", 10) || 0; } catch (e) { return 0; } }
-function killZombies(n, silent, noComboCharge) {
+/* ================= SPECULATIVE KILL LEDGER =================
+   Jimmy's fun-first ruling: the radar is not designed for accuracy,
+   it is designed for fun. The films already show a crowd of zombies
+   around the samurai, so LEFT / KILLED and the dungeon clear trigger
+   run on SPECULATION: every damaging action rolls a plausible kill
+   count matching what its film shows — a normal move pick 2–6, the
+   COMBO 6–12, a stolen special's area blast 8–15, Poison Fog 5–10,
+   area-zone ticks dripping 1–3 — while a same-move MISS and the whiff
+   auto-misses roll 0. A roll that would overshoot the dungeon's
+   remaining share CLAMPS: the last roll exactly empties the dungeon,
+   poolCleared flips and the boss is due (bossDue). Each applied roll
+   pops that many dots off the radar crowd and prints "×N DOWN" over
+   the scope. The game's REAL kills (S.kills, score, the rogue draft
+   every 10, combo charge) never touch this ledger — killZombies
+   routes its horde calls through here with a kind, and the big
+   multi-kill actions (combo montage, fog, stolen-special blasts)
+   roll ONCE for the whole action and pass "none" on their real-kill
+   calls so nothing double-counts. Boss fights and the dimension
+   never roll: her zombies are not the pool's, and a boss is one dot. */
+var SPEC_RANGES = { move: [2, 6], combo: [6, 12], special: [8, 15], fog: [5, 10], zone: [1, 3] };
+function specRoll(kind, rolled) {
+  if (!S || S.boss) return 0;
+  if (S.dim && S.dim.active) return 0;
+  if (!S.runNumber || !S.dungAllot) return 0;
+  var range = SPEC_RANGES[kind];
+  var r = (rolled != null) ? Math.max(0, Math.round(rolled)) : (range ? rnd(range[0], range[1]) : 0);
+  S.specLastRoll = r; S.specLastKind = kind;
+  var applied = 0;
+  if (r > 0) {
+    applied = Math.min(r, Math.max(0, S.dungAllot - S.dungKilled));
+    if (applied > 0) {
+      S.dungKilled += applied; S.poolKilled += applied; S.specKilled += applied;
+      if (S.dungKilled >= S.dungAllot) S.poolCleared = true;
+      radarKills(applied);
+      radarFloater(applied);
+    }
+  }
+  S.specLog.push({ kind: kind, roll: r, applied: applied });
+  if (S.specLog.length > 300) S.specLog.splice(0, S.specLog.length - 300);
+  return applied;
+}
+var radarFloaterTimer = null;
+function radarFloater(n) {
+  var el = $("radarFloater"); if (!el || n <= 0) return;
+  el.textContent = "\u00D7" + n + " DOWN";
+  el.classList.remove("show");
+  void el.offsetWidth; /* restart the rise from this roll */
+  el.classList.add("show");
+  if (radarFloaterTimer) _nativeClearTimeout(radarFloaterTimer);
+  radarFloaterTimer = _nativeSetTimeout(function () { el.classList.remove("show"); }, 1150);
+}
+function killZombies(n, silent, noComboCharge, specKind) {
   if (n <= 0) return 0;
   S.kills += n;
-  /* RUN POOL: horde kills in the realm deplete this dungeon's
-     allotment, from ANY source — moves, combo, Poison Fog, counters,
-     thorn retaliation, stolen specials and their area-effect zones
-     all route through here. Dimension kills never come through this
-     function (dimKillZombie keeps its own counter — her zombies are
-     not the pool's), and boss fights have no horde to deplete.
-     Credit is capped at the allotment: an overshooting kill still
-     scores and counts as a kill, but the pool only ever had that
-     many — and the kill that empties the allotment makes the boss
-     due immediately (bossDue). */
+  /* SPECULATIVE LEDGER: real horde kills no longer deplete the pool
+     directly — they roll the ledger instead (specRoll above), once
+     per damaging action, at that action's kind. Callers whose action
+     already rolled for the whole event (combo cuts, fog, stolen
+     specials) pass specKind "none" so their real kills stay purely
+     score / draft / combo-charge, exactly as before. Dimension kills
+     never come through this function (dimKillZombie keeps its own
+     counter), and boss fights have no horde to speculate about. */
   if (!S.boss && !(S.dim && S.dim.active)) {
-    var credit = Math.min(n, Math.max(0, S.dungAllot - S.dungKilled));
-    if (credit > 0) {
-      S.dungKilled += credit; S.poolKilled += credit;
-      radarKills(credit);
-      if (S.dungKilled >= S.dungAllot) S.poolCleared = true;
-    }
+    if (specKind !== "none") specRoll(specKind || "move");
   }
   addScore(n * (10 + abLvl("bloodscore") * 5));
   if (!silent) SFX.crumble();
@@ -3598,6 +3657,7 @@ function fireCombo() {
   var shares = [];
   var base = Math.floor(n / 4), rem = n - base * 4;
   for (var i = 0; i < 4; i++) shares.push(base + (i < rem ? 1 : 0));
+  specRoll("combo"); /* SPEC LEDGER: the montage rolls ONCE for the whole combo (6–12); its cuts' real kills pass "none" below */
   centerMsg("COMBO \u2014 " + n + " KILLED", 1900, "#ffd34d");
   runComboMontage(shares);
   updateComboBtn();
@@ -3704,8 +3764,10 @@ function runComboMontage(shares) {
         if (!comboMontageActive || !montageAlive()) return;
         /* the cut's share crumbles at its swing, through the existing
            kill flow (score +10/kill, kill counter, draft counter) —
-           with noComboCharge, so these kills never recharge the combo */
-        killZombies(share, false, true);
+           with noComboCharge, so these kills never recharge the combo,
+           and specKind "none": the combo's ledger roll already fired
+           once for the whole montage in fireCombo */
+        killZombies(share, false, true, "none");
         killed += share;
         S.comboLastKilled = killed;
       }, 300);
@@ -4040,7 +4102,8 @@ async function doFog(t) {
   } else {
     var onScreen = currentAttackers() + 2;
     var fogKills = onScreen <= 5 ? onScreen : rnd(5, onScreen);
-    killZombies(fogKills);
+    killZombies(fogKills, false, false, "none"); /* real kills stay score/draft/charge only… */
+    specRoll("fog"); /* …the fog's ledger roll is its own speculation (5–10), once for the whole cloud */
     /* AREA IMPACT + AREA EFFECT (Jimmy's ruling): the fog lands as a
        blast over the horde and its cloud HANGS — a poison zone that
        keeps dripping kills while it lasts */
@@ -4183,7 +4246,8 @@ async function doStolenActive(key, t) {
       effectFlash("#3fae4a", 350);
       bossKindBurst("POISON", "Venom Spit");
       centerMsg("VENOM EDGE", 1300, "#7dd87d");
-      killZombies(venomKills);
+      killZombies(venomKills, false, false, "none");
+      specRoll("special"); /* SPEC LEDGER: one area-blast roll (8–15) for the whole burst */
       /* AREA IMPACT + AREA EFFECT: the burst lands as a blast over
          the horde and leaves its POISON POOL standing — the pool
          keeps ticking kills while it lasts */
@@ -4212,7 +4276,8 @@ async function doStolenActive(key, t) {
          Edge's horde fire banks its kills, so score, kill counter,
          combo charge and draft progress all credit as normal kills. */
       var kk = (currentAttackers() + 2) + rnd(3, 6);
-      killZombies(kk);
+      killZombies(kk, false, false, "none");
+      specRoll("special"); /* SPEC LEDGER: one area-blast roll (8–15) for the whole fire */
       /* AREA IMPACT + AREA EFFECT: the fire lands as a blast in its
          kind's color and leaves its zone standing (Storm Step's
          electric field, Blink Counter's violet rift) */
@@ -4237,8 +4302,9 @@ async function doStolenActive(key, t) {
    gradient patch in #zoneLayer (the #bossFx pattern — no CSS
    filters over the films), drawn on the mini radar in its color
    for as long as it lasts, and its kills route through
-   killZombies, so score, combo charge, draft progress and the
-   dungeon allotment all credit exactly like any other kill. Boss
+   killZombies, so score, combo charge and draft progress credit
+   exactly like any other kill — while the radar's pool drains by
+   the zone tick's own speculative drip (1–3, specRoll "zone"). Boss
    fights never see a zone: startBoss burns them off, the tick
    stands down while a boss lives, and boss-side special resolution
    is untouched. The dimension never routes through here —
@@ -4323,7 +4389,7 @@ setInterval(function () {
     }
     if (z.tickMs > 0 && z.kills > 0 && now >= z.nextTick) {
       z.nextTick = now + z.tickMs;
-      killZombies(z.kills);
+      killZombies(z.kills, false, false, "zone"); /* SPEC LEDGER: each zone tick drips its own small roll (1–3) on top of the zone's real kill */
       bossFxSpawn("bfx-puff", { left: z.xPct + "%", top: "46%", width: "96px", height: "96px", background: "radial-gradient(circle, rgba(" + z.rgb + ",.75) 0%, rgba(" + z.rgb + ",.3) 48%, rgba(" + z.rgb + ",0) 74%)" }, 700);
       if (!S || S.boss) return;
     }
@@ -4332,21 +4398,29 @@ setInterval(function () {
 
 /* ================= MINI RADAR =================
    Jimmy's order: a mini radar showing zombies getting killed and
-   how many are left. A small canvas scope in the top-right corner:
-   the live horde attackers as pale dots advancing from the scope's
-   edge (the count is the game's own attacker formula, read
-   side-effect-free below), a dot POPS off in a red flash the moment
-   its zombie dies (radarKills, fed by killZombies' pool credit),
-   special area zones drawn as colored areas where they landed for
-   as long as they last, the boss as one big kind-colored dot, the
-   samurai as the gold diamond at the scope's heart — and under it
-   the run pool counters: LEFT (alive + unspawned across the whole
-   run) and KILLED (this run). The dimension hides it: her world,
-   her rules, and her zombies are not the pool's. */
-var radarDots = []; /* {x, y, ax, ay, seed} in radar space 0..1 */
+   how many are left — and his fun-first ruling on top of it: the
+   radar is THEATRICAL, not a tracker. The films show a whole crowd
+   around the samurai, so the scope OPENS PACKED: 20–26 zombie dots
+   milling around the gold diamond from the first second of every
+   dungeon (radarCrowdReseed, per dungeon). The speculative ledger
+   (specRoll) pops dots off in bursts matching each roll; while the
+   dungeon's share is plentiful, fresh dots drift in at the edges so
+   the crowd stays thick; as the share runs low the crowd target
+   (radarCrowdTarget) falls away, the scope visibly thins, and it
+   empties at the clear. Special area zones draw as colored areas
+   where they landed for as long as they last, the boss is one big
+   kind-colored dot, and under the scope the run pool counters read
+   LEFT (the run's unspent zombies) and KILLED (this run's ledger
+   total). The dimension hides it: her world, her rules, and her
+   zombies are not the pool's. The radar only ever READS state —
+   it never eats game state (no pushbackNext, no cycle fields). */
+var radarDots = []; /* {x, y, ang, rad, spd, seed} in radar space 0..1, milling around the heart */
 var radarPops = []; /* {x, y, at} kill flashes */
 var radarCtx = null;
-function radarReset() { radarDots = []; radarPops = []; }
+var radarCrowdKey = ""; /* runNumber:dungeon the crowd was seeded for */
+var radarCrowdBase = 0; /* this dungeon's full-share crowd size (20–26) */
+function radarReset() { radarDots = []; radarPops = []; radarCrowdKey = ""; radarCrowdBase = 0; }
+/* a ledger roll pops that many dots off the crowd in red flashes */
 function radarKills(n) {
   for (var i = 0; i < n; i++) {
     if (!radarDots.length) break;
@@ -4356,14 +4430,50 @@ function radarKills(n) {
   }
   if (radarPops.length > 24) radarPops.splice(0, radarPops.length - 24);
 }
-/* currentAttackers() without its side effect: reading the original
-   consumes S.pushbackNext, and the radar must never eat game state */
-function radarAttackerCount() {
-  var n = 1 + Math.floor(S.cycleTime / 30);
-  if (n > 4) n = 4;
-  if (S.cycleEvent === "bloodmoon") n += 1;
-  if (S.pushbackNext) n -= 1;
-  return Math.max(1, n);
+/* one crowd dot: an anchor orbiting the scope's heart (the samurai's
+   gold diamond at 0.5 / 0.60), starting either scattered around the
+   heart (the opening crowd) or out at the scope's edge (drift-ins) */
+function radarDot(atEdge) {
+  var ang = Math.random() * 6.283;
+  var rad = 0.16 + Math.random() * 0.30;
+  var d = {
+    ang: ang, rad: rad, spd: (0.05 + Math.random() * 0.11) * (Math.random() < 0.5 ? 1 : -1),
+    seed: Math.random() * 6.28, x: 0, y: 0
+  };
+  if (atEdge) {
+    var side = Math.floor(Math.random() * 4);
+    d.x = side === 0 ? 0.03 : side === 1 ? 0.97 : 0.08 + Math.random() * 0.84;
+    d.y = side === 2 ? 0.05 : side === 3 ? 0.95 : 0.08 + Math.random() * 0.84;
+  } else {
+    d.x = 0.5 + Math.cos(ang) * rad;
+    d.y = 0.60 + Math.sin(ang) * rad * 0.72;
+  }
+  return d;
+}
+/* the crowd the scope SHOULD show right now: the dungeon's full-share
+   base while its speculative share is plentiful, thinning on a curve
+   as the share drains, and zero the moment the dungeon is cleared */
+function radarCrowdTarget() {
+  if (!S || !S.dungAllot) return 0;
+  /* during the arch walk the dungeon counter has already advanced but
+     the ledger still holds the CLEARED dungeon's numbers (startCycle
+     resets them at the walk's end): the incoming dungeon is at full
+     share, so its crowd packs in whole for the walk */
+  if (S.poolCleared && S.phase !== "arch") return 0;
+  var frac = S.phase === "arch" ? 1 : Math.max(0, (S.dungAllot - (S.dungKilled || 0)) / S.dungAllot);
+  if (frac <= 0) return 0;
+  var base = radarCrowdBase > 0 ? radarCrowdBase : 22;
+  return Math.max(3, Math.round(base * Math.pow(frac, 0.7)));
+}
+/* a new dungeon (or a new run) re-seeds the crowd PACKED, so the
+   scope looks like the films from its first visible second */
+function radarCrowdReseed() {
+  radarCrowdKey = (S ? S.runNumber : 0) + ":" + (S ? S.dungeon : 0);
+  radarCrowdBase = rnd(20, 26);
+  radarDots = [];
+  radarPops = [];
+  var n = radarCrowdTarget();
+  for (var i = 0; i < n; i++) radarDots.push(radarDot(false));
 }
 function radarTick() {
   var wrap = $("radarWrap"); if (!wrap) return;
@@ -4371,6 +4481,8 @@ function radarTick() {
     ["mystic", "teleport", "dimension", "dimdead", "dimshatter"].indexOf(S.phase) < 0;
   wrap.style.display = show ? "block" : "none";
   if (!show) return;
+  /* a fresh dungeon's crowd seeds the moment the scope is live for it */
+  if (!S.boss && radarCrowdKey !== S.runNumber + ":" + S.dungeon) radarCrowdReseed();
   var cv = $("radarCv"); if (!cv) return;
   if (!radarCtx) radarCtx = cv.getContext("2d");
   var ctx = radarCtx, W = cv.width, H = cv.height, now = Date.now();
@@ -4399,21 +4511,25 @@ function radarTick() {
   ctx.moveTo(W / 2, H * 0.60 - 6); ctx.lineTo(W / 2 + 6, H * 0.60); ctx.lineTo(W / 2, H * 0.60 + 6); ctx.lineTo(W / 2 - 6, H * 0.60);
   ctx.closePath(); ctx.fill();
   if (S.boss) {
-    /* the boss: one big dot in his kind color */
+    /* the boss: one big dot in his kind color — the crowd is gone */
+    radarDots = [];
     var pulse = 8 + Math.sin(now / 300) * 1.5;
     ctx.fillStyle = KINDS[S.boss.kind].color;
     ctx.beginPath(); ctx.arc(W * 0.63, H * 0.42, pulse, 0, 6.284); ctx.fill();
     ctx.strokeStyle = "rgba(255,255,255,.75)"; ctx.lineWidth = 2; ctx.stroke();
   } else {
-    var target = S.poolCleared ? 0 : radarAttackerCount();
-    while (radarDots.length < target) {
-      var slot = radarDots.length;
-      radarDots.push({ x: 0.97, y: 0.30 + Math.random() * 0.42, ax: 0.60 + (slot % 3) * 0.13 + Math.random() * 0.05, ay: 0.26 + Math.random() * 0.48, seed: Math.random() * 6.28 });
-    }
-    if (radarDots.length > target) radarDots.length = target;
+    /* THE CROWD: hold the scope at its target — ledger bursts pop
+       dots off, fresh zombies drift in at the edges while the share
+       is plentiful (one per tick), and an over-target crowd sheds
+       one dot a tick as the share runs dry */
+    var target = radarCrowdTarget();
+    if (radarDots.length < target) radarDots.push(radarDot(true));
+    else if (radarDots.length > target) radarDots.splice(Math.floor(Math.random() * radarDots.length), 1);
     radarDots.forEach(function (d) {
-      d.x += (d.ax - d.x) * 0.06;
-      d.y += (d.ay - d.y) * 0.06;
+      d.ang += d.spd * 0.15;
+      var ax = 0.5 + Math.cos(d.ang) * d.rad, ay = 0.60 + Math.sin(d.ang) * d.rad * 0.72;
+      d.x += (ax - d.x) * 0.045;
+      d.y += (ay - d.y) * 0.045;
       var jx = Math.sin(now / 620 + d.seed) * 0.008, jy = Math.cos(now / 540 + d.seed) * 0.010;
       ctx.fillStyle = "#e8e3d3";
       ctx.beginPath(); ctx.arc((d.x + jx) * W, (d.y + jy) * H, 4.5, 0, 6.284); ctx.fill();
@@ -4835,6 +4951,7 @@ async function doPlayerMove(mv, isSecond, t, missed) {
     /* 4TH SAME MOVE IN A ROW: the film played but connected with nothing —
        no damage, no kills, no on-hit effects — and the enemy counter-hits
        at 1.5x its normal strike. The counter REPLACES the enemy's answer. */
+    specRoll("move", 0); /* SPEC LEDGER: a miss rolls 0 — the crowd keeps every zombie (boss fights no-op inside specRoll) */
     centerMsg("MISS", 1400, "#ffb0a5");
     if (S.boss) {
       var counterDmgB = Math.round((rnd(15, 22) + S.boss.dmgBonus) * 1.5);
@@ -6304,13 +6421,13 @@ async function archWalk() {
 /* every level run lasts 2:15 — the boss arrives when the cycle clock
    reaches CYCLE_SECONDS, and the HUD countdown reads off the same clock */
 var CYCLE_SECONDS = 135;
-/* THE BOSS IS DUE (Jimmy's ruling): the moment this dungeon's zombie
-   allotment is fully killed (S.poolCleared, set in killZombies) the
-   boss fight starts — the 2:15 clock is only the FAILSAFE: if it
-   expires first the boss comes anyway and the leftovers vanish
-   (accounted in startBoss). Every boss trigger in the turn flow and
-   the cycle clock reads this one predicate, so a clear and the clock
-   can never disagree. */
+/* THE BOSS IS DUE (Jimmy's ruling): the moment this dungeon's
+   speculative share is spent (S.poolCleared, set by specRoll when the
+   ledger empties the dungeon) the boss fight starts — the 2:15 clock
+   is only the FAILSAFE: if it expires first the boss comes anyway
+   and the leftovers vanish (accounted in startBoss). Every boss
+   trigger in the turn flow and the cycle clock reads this one
+   predicate, so a clear and the clock can never disagree. */
 function bossDue() { return !!S && !S.boss && (S.poolCleared || S.cycleTime >= CYCLE_SECONDS); }
 function startCycle() {
   S.cycleTime = 0;
@@ -7670,9 +7787,15 @@ window.SB_DEBUG = {
       runNumber: S.runNumber, runTotal: S.runTotal, dungAllot: S.dungAllot,
       dungKilled: S.dungKilled, poolKilled: S.poolKilled, poolGone: S.poolGone,
       poolCleared: S.poolCleared, left: Math.max(0, S.runTotal - S.poolKilled - S.poolGone),
+      specKilled: S.specKilled, specLastRoll: S.specLastRoll, specLastKind: S.specLastKind,
+      specLog: (S.specLog || []).slice(-60),
       storedRun: (function () { try { return localStorage.getItem("sleeveBladeRun"); } catch (e) { return null; } })()
     };
   },
+  /* SPEC LEDGER (test rig): roll the production ledger directly —
+     kind in move/combo/special/fog/zone, or pass a fixed roll (0 for
+     a miss) as the second argument */
+  specRoll: function (kind, rolled) { return specRoll(kind, rolled); },
   zones: function () {
     if (!S) return [];
     var now = Date.now();
@@ -7680,7 +7803,7 @@ window.SB_DEBUG = {
   },
   radarState: function () {
     var wrap = $("radarWrap");
-    return { dots: radarDots.length, pops: radarPops.length, display: wrap ? wrap.style.display : null, text: $("radarText") ? $("radarText").textContent : null };
+    return { dots: radarDots.length, pops: radarPops.length, display: wrap ? wrap.style.display : null, text: $("radarText") ? $("radarText").textContent : null, crowdTarget: radarCrowdTarget(), crowdBase: radarCrowdBase, floater: $("radarFloater") ? $("radarFloater").textContent : null, floaterShown: $("radarFloater") ? $("radarFloater").classList.contains("show") : false };
   },
   zoneNow: function (k) { return !!spawnHordeZone(k); },
   hordeDue: function () { hordeAtkNextAt = Date.now(); },
