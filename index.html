@@ -652,7 +652,11 @@
   #dimAbChips { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; margin-top: 5px; }
   .dimAbChip { font-size: 10px; font-weight: 800; letter-spacing: .04em; color: #e6d5ff;
     background: rgba(24,8,48,.85); border: 1.5px solid rgba(170,120,255,.85); border-radius: 999px;
-    padding: 3px 8px; text-shadow: 0 1px 2px #000; }
+    padding: 3px 8px; text-shadow: 0 1px 2px #000; display: inline-flex; flex-direction: column; justify-content: center; }
+  /* TIMED ability chip: the 4s clock as a draining gold bar */
+  .dimAbChip .abBar { display: block; height: 3px; margin-top: 2px; background: rgba(255,255,255,.18);
+    border-radius: 2px; overflow: hidden; }
+  .dimAbChip .abBar i { display: block; height: 100%; background: #ffd34d; border-radius: 2px; }
   /* DIMENSION DRAFT overlay: freezes the whole dimension while it is up */
   #dimDraft { position: absolute; inset: 0; z-index: 6; display: none; flex-direction: column;
     align-items: center; justify-content: center; background: rgba(4,0,12,.74); padding: 16px 10px; }
@@ -4047,9 +4051,10 @@ function specialCountdownMs(key) {
      realm cards, the dimension chips: one shared clock) is halved */
   if (S && S.surgeKeys && S.surgeKeys.indexOf(key) >= 0) ms = Math.round(ms / 2);
   /* HALF SIGIL (dimension ability): while a dimension visit is live
-     and the sigil is owned, EVERY shared special clock — stolen
-     actives and Poison Fog, in both worlds — recharges at half per
-     level (Lv1 x0.5, Lv2 x0.25, Lv3 x0.125). The S.dim.active gate
+     and the sigil's TIMED 4s clock is lit (dimAbLvl reads 0 the
+     moment it dies), EVERY shared special clock — stolen actives and
+     Poison Fog, in both worlds — recharges at half per level
+     (Lv1 x0.5, Lv2 x0.25, Lv3 x0.125). The S.dim.active gate
      keeps it from leaking past survive-out; it wipes with the visit
      like every dimension ability. */
   var hs = (S && S.dim && S.dim.active) ? dimAbLvl("halfsigil") : 0;
@@ -9007,24 +9012,48 @@ var DIM_TEMPER_NAMES = Object.keys(DIM_TEMPERAMENTS);
    same visit, and wipe the moment the player survives out. Every 15
    dimension kills (visit total) the dimension FREEZES — field, spawner
    and the survival timer — and offers 3 cards; pick 1. Stacks to Lv3;
-   maxed abilities leave the pool. */
+   maxed abilities leave the pool.
+   TIMED vs PASSIVE (Jimmy, 2026-12-28 — BOTH worlds, the strike visits
+   AND Dungeon 6's realm incl. her fight): OFFENSIVE abilities (slash /
+   dagger / star attacks and anything that damages, kills or strengthens
+   attacks) are PASSIVE — owned is live, exactly as always. The
+   NON-offensive abilities (defense / healing / shield / movement /
+   economy / control / utility) are TIMED: a collect lights one for
+   exactly 4.0 seconds of dimension play, then its effect stops dead
+   until it is collected again. Levels still stack on re-collect (the
+   level is kept while dark); each timed ability runs its own clock
+   (d.abT, seconds of dimension play left); the split is the per-ability
+   `timed: true` flag in the pool tables below — flipping one ability
+   is a one-line flag change. */
 var DIM_ABILITIES = [
   { id: "widearc",   name: "WIDE ARC",      desc: "Slash hits +1 more zombie in reach" },
   { id: "twindag",   name: "TWIN DAGGERS",  desc: "Slash every 0.36 / 0.30 / 0.25s" },
   { id: "longblade", name: "LONG BLADES",   desc: "Slash reach +25%" },
-  { id: "magnet",    name: "SHARD MAGNET",  desc: "Shard pull radius \u00D71.6" },
-  { id: "swift",     name: "SWIFT FEET",    desc: "Move speed +12%" },
-  { id: "wraps",     name: "THICK WRAPS",   desc: "Touch damage \u22121 (min 1)" },
-  { id: "bloodpix",  name: "BLOOD PIXELS",  desc: "Every 20th kill heals +2 HP" },
+  { id: "magnet",    name: "SHARD MAGNET",  desc: "Shard pull radius \u00D71.6", timed: true },
+  { id: "swift",     name: "SWIFT FEET",    desc: "Move speed +12%", timed: true },
+  { id: "wraps",     name: "THICK WRAPS",   desc: "Touch damage \u22121 (min 1)", timed: true },
+  { id: "bloodpix",  name: "BLOOD PIXELS",  desc: "Every 20th kill heals +2 HP", timed: true },
   { id: "nova",      name: "SHOCK NOVA",    desc: "Every 12s: nova burst 3 dmg (+2/Lv)" },
-  { id: "frosttrail", name: "FROST TRAIL",  desc: "Slashed zombies slowed 30% (+10%/Lv), 2s" },
+  { id: "frosttrail", name: "FROST TRAIL",  desc: "Slashed zombies slowed 30% (+10%/Lv), 2s", timed: true },
   { id: "emberdag",  name: "EMBER DAGGERS", desc: "Slashed zombies burn +1 dmg/Lv over 2s" },
-  { id: "wind",      name: "SECOND WIND",   desc: "Death restores 25 HP instead, once per attempt" },
-  { id: "greed",     name: "GREED SHARDS",  desc: "Shards worth +5 score" },
-  { id: "aegis",     name: "AEGIS SHIELD",  desc: "A guard shield absorbs a zombie touch. Lv: faster recharge." },
-  { id: "halfsigil", name: "HALF SIGIL",    desc: "Special recharge time halved (per level)" }
+  { id: "wind",      name: "SECOND WIND",   desc: "Death restores 25 HP instead, once per attempt", timed: true },
+  { id: "greed",     name: "GREED SHARDS",  desc: "Shards worth +5 score", timed: true },
+  { id: "aegis",     name: "AEGIS SHIELD",  desc: "A guard shield absorbs a zombie touch. Lv: faster recharge.", timed: true },
+  { id: "halfsigil", name: "HALF SIGIL",    desc: "Special recharge time halved (per level)", timed: true }
 ];
-function dimAbLvl(id) { var d = S && S.dim; return (d && d.abilities && d.abilities[id]) || 0; }
+/* the TIMED set is built from the pool tables' `timed: true` flags —
+   see DIM_TIMED just below the realm pool table */
+function dimAbTimed(id) { return !!DIM_TIMED[id]; }
+/* the ONE gate every dimension ability effect reads: an OFFENSIVE
+   ability answers its owned level (passive); a TIMED ability answers
+   its level only while its 4-second clock is still burning, and 0
+   once it dies — the level stays owned, only the effect stops */
+function dimAbLvl(id) {
+  var d = S && S.dim;
+  var lv = (d && d.abilities && d.abilities[id]) || 0;
+  if (!lv || !d || !d.active || !DIM_TIMED[id]) return lv;
+  return ((d.abT && d.abT[id]) || 0) > 0 ? lv : 0;
+}
 /* AEGIS SHIELD (dimension): the guard shield holds ONE charge; absorbing
    a touch spends it and the recharge runs this many seconds before the
    shield is charged again — Lv1 12s, Lv2 8s, Lv3 5s */
@@ -9045,28 +9074,33 @@ function dimAegisRecharge(lvl) { return [0, 12, 8, 5][lvl] || 12; }
 var REALM_SECONDS = 140;
 var REALM_ABILITIES = DIM_ABILITIES.concat([
   { id: "starspread",  name: "STAR SPREAD",    desc: "Every slash throws a fan of ninja stars (3, +1/Lv)" },
-  { id: "invis",       name: "INVISIBILITY",   desc: "Turn invisible in cycles: the horde cannot find you" },
-  { id: "vampfang",    name: "VAMPIRE FANG",   desc: "Every 8th kill heals +2 HP (6th / 4th per Lv)" },
+  { id: "invis",       name: "INVISIBILITY",   desc: "Turn invisible in cycles: the horde cannot find you", timed: true },
+  { id: "vampfang",    name: "VAMPIRE FANG",   desc: "Every 8th kill heals +2 HP (6th / 4th per Lv)", timed: true },
   { id: "ricochet",    name: "RICOCHET STARS", desc: "Your stars bounce to another zombie (+1 bounce/Lv)" },
   { id: "piercing",    name: "PIERCING STARS", desc: "Your stars pass through zombies (+1 pierce/Lv)" },
   { id: "starorbit",   name: "STAR ORBIT",     desc: "A star per level orbits you, cutting what it touches" },
   { id: "chainspark",  name: "CHAIN SPARK",    desc: "Slash hits can arc 4 damage to a nearby zombie" },
   { id: "frostnova",   name: "FROST NOVA",     desc: "Every 14s: a nova halts zombies around you" },
   { id: "emberwake",   name: "EMBER WAKE",     desc: "Moving leaves a burning trail behind you" },
-  { id: "gravechill",  name: "GRAVE CHILL",    desc: "Every 16s: a chill pulse slows ALL zombies" },
+  { id: "gravechill",  name: "GRAVE CHILL",    desc: "Every 16s: a chill pulse slows ALL zombies", timed: true },
   { id: "thorn",       name: "THORN AURA",     desc: "An aura around you ticks damage into zombies" },
-  { id: "shadowclone", name: "SHADOW CLONE",   desc: "Every 18s: a shadow clone draws the horde" },
+  { id: "shadowclone", name: "SHADOW CLONE",   desc: "Every 18s: a shadow clone draws the horde", timed: true },
   { id: "blinkstep",   name: "BLINK STEP",     desc: "Blink forward in cycles, bursting where you stood" },
-  { id: "bonearmor",   name: "BONE ARMOR",     desc: "Touch damage lands 1 softer per level" },
+  { id: "bonearmor",   name: "BONE ARMOR",     desc: "Touch damage lands 1 softer per level", timed: true },
   { id: "secondshadow", name: "SECOND SHADOW", desc: "A shadow copy trails you and slashes with you" },
   { id: "swifthands",  name: "SWIFT HANDS",    desc: "Slash cadence tightens 8% per level" },
   { id: "longreach",   name: "LONG REACH",     desc: "All your area radii grow 12% per level" },
-  { id: "magnetcore",  name: "MAGNET CORE",    desc: "Shard magnet x1.7/Lv; shards score +1 more/Lv" },
-  { id: "greedfang",   name: "GREED FANG",     desc: "Kills score +5/Lv; every 25th drops a +25 shard" },
+  { id: "magnetcore",  name: "MAGNET CORE",    desc: "Shard magnet x1.7/Lv; shards score +1 more/Lv", timed: true },
+  { id: "greedfang",   name: "GREED FANG",     desc: "Kills score +5/Lv; every 25th drops a +25 shard", timed: true },
   { id: "adrenal",     name: "ADRENAL SURGE",  desc: "Under 30% HP: speed and slash cadence surge" },
-  { id: "bloodrush",   name: "BLOOD RUSH",     desc: "Kills stack move speed for 2s (to +30%)" },
-  { id: "moonlight",   name: "MOONLIGHT REGEN", desc: "Regenerate +1 HP every 5s (4s / 3s per Lv)" }
+  { id: "bloodrush",   name: "BLOOD RUSH",     desc: "Kills stack move speed for 2s (to +30%)", timed: true },
+  { id: "moonlight",   name: "MOONLIGHT REGEN", desc: "Regenerate +1 HP every 5s (4s / 3s per Lv)", timed: true }
 ]);
+/* the TIMED set, built from the pool tables' `timed: true` flags
+   (REALM_ABILITIES already contains DIM_ABILITIES via concat, so this
+   one pass covers all 36) */
+var DIM_TIMED = {};
+REALM_ABILITIES.forEach(function (a) { if (a.timed) DIM_TIMED[a.id] = 1; });
 function isRealm() { return !!(S && S.realm && S.dimReturn === "realm"); }
 function dimPoolList(d) { return isRealm() ? REALM_ABILITIES : DIM_ABILITIES; }
 function dimReachMult(d) { return 1 + 0.12 * dimAbLvl("longreach"); }
@@ -9146,7 +9180,7 @@ function dimHurt(d, dmg, txt, color) {
   SFX.hit(false); hurtFlash();
   dimUpdateHUD();
   if (d.hp <= 0) {
-    if ((d.windLeft || 0) > 0) {
+    if ((d.windLeft || 0) > 0 && dimAbLvl("wind") > 0) { /* SECOND WIND is TIMED: a charge only saves while its 4s clock is lit */
       d.windLeft -= 1; d.windUsed = (d.windUsed || 0) + 1;
       d.hp = 25;
       dimAddFloater(d, d.px, d.py - 22, "SECOND WIND", "#ffd34d");
@@ -9516,7 +9550,7 @@ async function enterMysticRealm() {
   /* THE REALM STATE (Dungeon 6): 15 levels + her fight. Created here,
      it lives across every level and death-restart of the realm and is
      wiped only when the realm is beaten or the run ends. */
-  S.realm = { level: 1, abilities: {}, draftsGiven: 0, kills: 0, blackSpawned: 0 };
+  S.realm = { level: 1, abilities: {}, abT: {}, draftsGiven: 0, kills: 0, blackSpawned: 0 };
   S.dimVisitStartAt = Date.now(); /* the realm visit is realm-frozen time — dimSurvive hands it back to the zone clocks, exactly as for a mystic visit */
   bedStop(); /* the black is silent except for her laugh */
   kfStop();
@@ -9588,6 +9622,10 @@ function enterDimension(attempt, prevRoll) {
      (attempt 1) starts with an empty dimension pool again. */
   var carryDimAb = (attempt > 1 && S.dim && S.dim.abilities) ? S.dim.abilities : null;
   var carryDimDrafts = (attempt > 1 && S.dim) ? (S.dim.draftsGiven || 0) : 0;
+  /* TIMED ability clocks carry across attempts exactly like the picks
+     themselves (they only burn during live play, so a death hold or a
+     level change never eats them) */
+  var carryAbT = (attempt > 1 && S.dim && S.dim.abT) ? S.dim.abT : null;
   /* REALM MODE: the visit state aliases S.realm — abilities, kills and
      drafts are the realm's own, so they persist across all 15 levels
      and every death-restart; the level clock is 140s, not DIM_SECONDS.
@@ -9607,6 +9645,12 @@ function enterDimension(attempt, prevRoll) {
     chipTick: 0,
     /* dimension rogue abilities (this visit only) + draft state */
     abilities: realmMode ? S.realm.abilities : (carryDimAb || {}), draftsGiven: realmMode ? (S.realm.draftsGiven || 0) : carryDimDrafts, draftOpen: false,
+    /* TIMED ability clocks (seconds of dimension play left per id):
+       in realm mode this aliases S.realm.abT, so the clocks persist
+       across all 15 levels, death-restarts and her fight exactly like
+       the realm's picks; in a strike visit it is the visit's own map,
+       carried across attempts and wiped at survive-out */
+    abT: realmMode ? (S.realm.abT || (S.realm.abT = {})) : (carryAbT || {}),
     novaT: 12, windUsed: 0, windLeft: 0, slashCount: 0,
     /* realm-mode live state (inert in the mid-dungeon dimension):
        her boss, the tentacle grabs, poison, invisibility, the realm
@@ -9653,7 +9697,9 @@ function enterDimension(attempt, prevRoll) {
      below reads S.fogReadyAt, the one shared clock both worlds use. */
   S.fogReadyAt = 0;
   dimRenderChips();
-  /* SECOND WIND charges refill to the ability level every attempt */
+  /* SECOND WIND charges refill to the ability level every attempt —
+     dimAbLvl reads 0 once its TIMED clock has died, so a dark sigil
+     refills no charges until it is re-collected */
   d.windLeft = dimAbLvl("wind");
   dimRenderAbChips();
   dimDrag.active = false;
@@ -9736,7 +9782,7 @@ function dimUpdateHUD() {
   }
   /* chip countdowns refresh on a light throttle, not every HUD tick */
   var nowMs = Date.now();
-  if (nowMs - (d.chipTick || 0) > 200) { d.chipTick = nowMs; dimUpdateChips(); }
+  if (nowMs - (d.chipTick || 0) > 200) { d.chipTick = nowMs; dimUpdateChips(); dimSyncAbChips(); }
 }
 /* ---- stolen specials as dimension chips ----
    One chip per name in S.stolenLoaded — ALL loaded specials are fireable
@@ -9794,19 +9840,60 @@ function dimUpdateChips() {
   }
 }
 /* ---- dimension ability chips: this visit's picks, name + Lv (SECOND
-   WIND also shows its remaining charges this attempt) ---- */
+   WIND also shows its remaining charges this attempt). PASSIVE
+   (offensive) picks ride as plain chips for as long as they're owned;
+   a TIMED pick shows only while its 4s clock is lit — name, Lv, the
+   seconds left and a draining gold bar — and its chip is gone the
+   moment the clock dies, until a re-collect lights it again ---- */
+function dimAbChipText(d, a, lv) {
+  var txt = a.name + " Lv" + lv;
+  if (a.id === "wind") txt += " \u00B7 " + (d.windLeft || 0) + " LEFT";
+  if (a.timed) txt += " \u00B7 " + Math.max(0, (d.abT && d.abT[a.id]) || 0).toFixed(1) + "s";
+  return txt;
+}
 function dimRenderAbChips() {
   var wrap = $("dimAbChips"); if (!wrap) return;
   var d = S && S.dim; wrap.innerHTML = "";
   if (!d || !d.abilities) return;
   dimPoolList(d).forEach(function (a) {
     var lv = d.abilities[a.id] || 0; if (!lv) return;
-    var chip = document.createElement("span"); chip.className = "dimAbChip";
-    var txt = a.name + " Lv" + lv;
-    if (a.id === "wind") txt += " \u00B7 " + (d.windLeft || 0) + " LEFT";
-    chip.textContent = txt;
+    if (a.timed && ((d.abT && d.abT[a.id]) || 0) <= 0) return; /* timed and dark: no chip until re-collected */
+    var chip = document.createElement("span"); chip.className = "dimAbChip"; chip.dataset.abid = a.id;
+    var tx = document.createElement("span"); tx.className = "abTx"; tx.textContent = dimAbChipText(d, a, lv);
+    chip.appendChild(tx);
+    if (a.timed) {
+      var bar = document.createElement("span"); bar.className = "abBar";
+      var fill = document.createElement("i");
+      fill.style.width = Math.max(0, Math.min(100, ((d.abT && d.abT[a.id]) || 0) / 4 * 100)) + "%";
+      bar.appendChild(fill); chip.appendChild(bar);
+    }
     wrap.appendChild(chip);
   });
+}
+/* per-frame (throttled by dimUpdateHUD): tick the TIMED chips'
+   seconds + bars down, and drop a chip the moment its clock dies */
+function dimSyncAbChips() {
+  var wrap = $("dimAbChips"); if (!wrap || !wrap.children.length) return;
+  var d = S && S.dim; if (!d || !d.abilities) return;
+  var pool = {};
+  dimPoolList(d).forEach(function (a) { pool[a.id] = a; });
+  for (var i = wrap.children.length - 1; i >= 0; i--) {
+    var chip = wrap.children[i], a = pool[chip.dataset.abid];
+    if (!a) { chip.remove(); continue; }
+    var lv = d.abilities[a.id] || 0;
+    if (!lv) { chip.remove(); continue; }
+    if (a.timed) {
+      var rem = (d.abT && d.abT[a.id]) || 0;
+      if (rem <= 0) { chip.remove(); continue; }
+      var tx = chip.querySelector(".abTx");
+      if (tx) { var t = dimAbChipText(d, a, lv); if (tx.textContent !== t) tx.textContent = t; }
+      var fill = chip.querySelector(".abBar i");
+      if (fill) fill.style.width = Math.max(0, rem / 4 * 100) + "%";
+    } else if (a.id === "wind") { /* unreachable today (wind is timed) — kept so a flag flip stays correct */
+      var txw = chip.querySelector(".abTx");
+      if (txw) { var tw = dimAbChipText(d, a, lv); if (txw.textContent !== tw) txw.textContent = tw; }
+    }
+  }
 }
 /* ---- the dimension draft: on an earned kill count the dimension
    freezes (dimFrame early-returns while d.draftOpen, so the field,
@@ -9847,6 +9934,16 @@ function openDimDraft(d, pool) {
 function pickDimAbility(id) {
   var d = S.dim; if (!d || !d.draftOpen) return;
   d.abilities[id] = ((d.abilities && d.abilities[id]) || 0) + 1;
+  /* TIMED abilities (Jimmy, 2026-12-28): a collect — first pick or
+     re-pick — lights a timed ability for a fresh 4.0 seconds of
+     dimension play; offensive picks are passive and get no clock.
+     AEGIS relights with its shield charged. Set BEFORE the wind /
+     halfsigil reads below so they see the ability live. */
+  if (DIM_TIMED[id]) {
+    if (!d.abT) d.abT = {};
+    d.abT[id] = 4;
+    if (id === "aegis") d.aegisT = 0;
+  }
   /* a fresh SECOND WIND level adds its charge to this attempt too */
   if (id === "wind") d.windLeft = dimAbLvl("wind") - (d.windUsed || 0);
   /* HALF SIGIL lands on the spot (the Rogue Surge pattern): the
@@ -10324,6 +10421,22 @@ function dimFrame(ts) {
      every other dimension timer; at 0 the shield is charged again */
   if (dimAbLvl("aegis") > 0 && (d.aegisT || 0) > 0) d.aegisT = Math.max(0, d.aegisT - dt);
   if ((d.aegisFlashT || 0) > 0) d.aegisFlashT = Math.max(0, d.aegisFlashT - dt);
+  /* TIMED ABILITIES (Jimmy, 2026-12-28): the non-offensive abilities'
+     4-second clocks burn here — dt-driven in the live-play block, so
+     pause, the death hold and an open draft all freeze them like every
+     other dimension timer. At zero the effect stops (dimAbLvl reads
+     the clock); the level stays owned until a re-collect relights it.
+     An expired SECOND WIND holds no charges. */
+  if (d.abT) {
+    var abKeys = Object.keys(d.abT);
+    for (var abx = 0; abx < abKeys.length; abx++) {
+      var abId = abKeys[abx];
+      if (d.abT[abId] > 0) {
+        d.abT[abId] = Math.max(0, d.abT[abId] - dt);
+        if (d.abT[abId] <= 0 && abId === "wind") d.windLeft = 0;
+      }
+    }
+  }
   /* SHOCK NOVA (dimension): every 12s a nova bursts around him —
      3 damage (+2 per extra level) to everything within slash reach +50% */
   var novaLvl = dimAbLvl("nova");
@@ -10563,8 +10676,9 @@ function dimFrame(ts) {
       dimUpdateHUD();
       if (d.hp <= 0) {
         /* SECOND WIND (dimension): a charge burns instead of death —
-           he comes back at 25 HP, once per attempt per level */
-        if ((d.windLeft || 0) > 0) {
+           he comes back at 25 HP, once per attempt per level — and
+           only while the TIMED ability's 4s clock is still lit */
+        if ((d.windLeft || 0) > 0 && dimAbLvl("wind") > 0) {
           d.windLeft -= 1; d.windUsed = (d.windUsed || 0) + 1;
           d.hp = 25;
           dimAddFloater(d, d.px, d.py - 22, "SECOND WIND", "#ffd34d");
@@ -10681,7 +10795,7 @@ async function dimSurvive() {
   /* DIMENSION ABILITIES WIPE HERE: the dimension's own rogue abilities
      never transfer back to the realm — they end with the visit. Only
      score and kills (already folded into the run totals) cross over. */
-  d.abilities = {}; d.draftsGiven = 0; d.windLeft = 0; d.windUsed = 0;
+  d.abilities = {}; d.abT = {}; d.draftsGiven = 0; d.windLeft = 0; d.windUsed = 0;
   dimRenderAbChips();
   if (dimRaf) { cancelAnimationFrame(dimRaf); dimRaf = 0; }
   $("dimLayer").style.display = "none";
@@ -11346,6 +11460,7 @@ window.SB_DEBUG = {
       visitKills: d ? (d.visitKills || 0) : 0,
       shardsCollected: d ? (d.shardsCollected || 0) : 0,
       dimAbilities: d ? JSON.parse(JSON.stringify(d.abilities || {})) : {},
+      dimAbT: d ? JSON.parse(JSON.stringify(d.abT || {})) : {},
       dimDraftsGiven: d ? (d.draftsGiven || 0) : 0,
       draftOpen: d ? !!d.draftOpen : false,
       slashCount: d ? (d.slashCount || 0) : 0,
