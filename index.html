@@ -1151,7 +1151,21 @@ var ABILITIES = [
   { id: "starhunter", name: "STAR HUNTER", desc: "Stars come faster; a caught star blasts the horde" },
   { id: "smokestep", name: "SMOKE STEP", desc: "A smoke burst after each move kills +1 zombie" },
   { id: "gravechill", name: "GRAVE FROST", desc: "The horde strikes slower (12%/Lv)" },
-  { id: "bloodfrenzy", name: "BLOOD FRENZY", desc: "Kill streaks make the next move hit twice as hard" }
+  { id: "bloodfrenzy", name: "BLOOD FRENZY", desc: "Kill streaks make the next move hit twice as hard" },
+  /* FIVE MORE (Jimmy, 2026-12-28): player heal effects, a special-
+     reducer, a dodge, and an enemy-miss — the answers to "more
+     relevant abilities in horde mode". Seat rules live at their
+     effect sites: VAMPIRE EDGE is horde-seat by construction (it
+     counts inside killZombies' horde block) and DUST VEIL too (it
+     rolls inside launchHordeAttack); BLOCKER'S BOON (resolveCatch),
+     SWIFT SIGIL (specialCountdownMs) and GHOST STEP (the strike
+     landing sites) work in horde AND boss fights. None of the five
+     exists in the dimension pools — this is the realm draft only. */
+  { id: "vampedge", name: "VAMPIRE EDGE", desc: "Every 12th horde kill heals +1 HP (per level)" },
+  { id: "blockboon", name: "BLOCKER'S BOON", desc: "Every BLOCK heals +1 HP (per level)" },
+  { id: "swiftsigil", name: "SWIFT SIGIL", desc: "Specials recharge 15% faster (per level)" },
+  { id: "ghoststep", name: "GHOST STEP", desc: "Landed strikes can miss you whole (8% per level)" },
+  { id: "dustveil", name: "DUST VEIL", desc: "Horde strikes sometimes swing at air (10% per level)" }
 ];
 
 var KINDS = {
@@ -1331,6 +1345,10 @@ function freshState(best) {
        threshold frenzyArmed flips on and the NEXT landed horde move
        doubles its kills, spending the arm. Both reset every run. */
     frenzyStreak: 0, frenzyArmed: false,
+    /* VAMPIRE EDGE (realm ability, horde seat only): real horde kills
+       banked toward the next heal — every 12 banked kills pay +1 HP
+       per level at the killZombies site. Reset every run. */
+    vampEdgeKills: 0,
     forceBlockNext: false,
     pushbackNext: false,
     boss: null,
@@ -1672,8 +1690,9 @@ function quitToTitle() {
   if (lastSoloScreen && !lastSoloScreen.hiddenAt) lastSoloScreen.hiddenAt = Date.now();
   moveFilmActive = false; blurActive = false;
   bossComboMontageActive = false; cancelBossCombo(); /* no boss pop-up chain or montage survives a quit to title */
-  defenseInterrupt = null; defenseCancel = null; defenseTurnBound = false; hordeWindowOverTurn = false; defenseHoldDeadline = 0;
+  defenseInterrupt = null; defenseCancel = null; defenseTurnBound = false; hordeWindowOverTurn = false; bossWindowOverTurn = false; defenseHoldDeadline = 0;
   hordeAtkBusy = false; hordeAtkNextAt = 0;
+  bossAtkBusy = false; bossAtkNextAt = 0; /* no boss rhythm strike survives a quit to title either */
   stopBleed(); stopAcidBurn(); clearCardBurn(); stopEmberBurn(); clearSurge(); starBusy = false; starNextAt = 0; starHidSam = false; clearStarShatter(); /* no bleed, burn, surge, or star survives a quit to title */
   S = freshState(best);
   S.muted = muted;
@@ -1753,6 +1772,10 @@ function noise(dur, freq, gain, type) {
 }
 /* ---- SFX trigger counters (read by the test rig via SB_DEBUG.sfx) ---- */
 var SFXC = { groan: 0, whoosh: 0, connect: 0, crumble: 0, hit: 0, clang: 0, ambientStarts: 0, slashSample: 0, swordSample: 0, snarl: 0, shout: 0, mysticVoice: 0, sliceFlesh: 0, sliceHeavy: 0, bodyHit: 0, streak: 0, shatter: 0, spit: 0, sting: 0, spark: 0, karate: 0 };
+/* witnesses for the 2026-12-28 ability five (rig + report): heals
+   actually paid by Vampire Edge, heals paid by Blocker's Boon,
+   strikes Ghost Step dodged whole, strikes Dust Veil whiffed */
+var vampEdgeHeals = 0, blockBoonHeals = 0, ghostDodges = 0, dustVeilWhiffs = 0;
 
 function noiseSrc(c, dur) {
   var len = Math.max(1, Math.floor(c.sampleRate * dur)), buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
@@ -2391,6 +2414,7 @@ function musicMuteSync() {
   if (S && S.muted) riseStop(); /* SOUND OFF silences the boss ground-rise sound too */
   if (S && S.muted) mysticLaughStop(); /* SOUND OFF silences the Mystic Shadow's laugh mid-cackle too */
   if (S && S.muted) karateStop();
+  if (S && S.muted) dimSlashSfxStop(); /* SOUND OFF silences the dimension's slash voices mid-swing too */
   if (!musicCur) return;
   var el = musicEl(musicCur);
   if (S && S.muted) { try { el.pause(); } catch (e) {} }
@@ -2990,6 +3014,63 @@ function hurtGruntStop() {
   if (!hurtGruntElCache) return;
   try { hurtGruntElCache.pause(); } catch (e) {}
   try { hurtGruntElCache.currentTime = 0; } catch (e) {}
+}
+
+/* ============ DIMENSION SLASH SOUNDS (plain <audio>, Jimmy 2026-12-28) ============
+   The Mystic Dimension's auto-slashes were SILENT — the only slash
+   voice in there was the WebAudio whoosh on a connecting swing, and
+   triggered WebAudio is exactly the path that has never proven
+   audible on Jimmy's phone. So the dimension's daggers now speak
+   through PLAIN <audio> elements — the proven path (the hurt grunt,
+   the karate kicks, the beds) — playing the game's OWN samples:
+   the dagger cut (Sword Slash Samples #6, the SLASH_SAMPLE bytes)
+   on every swing, and the slice connect (#7 SLASH INTO FLESH, the
+   SLICE_FLESH bytes) when a slash kills. The elements' srcs are
+   data URIs built from the same embedded base64 the WebAudio
+   buffers decode — the identical recordings, no new files, and
+   the export carries them exactly as it carries the constants.
+   THROTTLE: a swing can come as fast as ~190ms at full Twin
+   Daggers / Swift Hands stacking; each voice refuses to re-fire
+   inside 140ms, so overlapping swings read as one blade, never a
+   stack of noise. SOUND OFF gates both (checked per fire, and
+   dimSlashSfxStop rides musicMuteSync like every plain voice);
+   pause freezes the dimension's frame loop, so no slash can fire
+   while paused. Volumes sit in the game's one-shot band. The
+   realm shares this arena code, so its slashes speak too — the
+   order was scoped to the 1–5 visits and the realm simply falls
+   out of the shared path. */
+var DIM_SLASH_VOL = 0.55, DIM_CONNECT_VOL = 0.6;
+var dimSlashElCache = null, dimConnectElCache = null;
+var dimSlashFailed = false, dimConnectFailed = false;
+var dimSlashPlays = 0, dimConnectPlays = 0;
+var dimSlashLastAt = 0, dimConnectLastAt = 0;
+function dimSlashElFn() {
+  if (!dimSlashElCache) { var el = new Audio(); el.src = "data:audio/mp3;base64," + SLASH_SAMPLE_B64; el.loop = false; el.preload = "auto"; el.volume = DIM_SLASH_VOL; el.addEventListener("error", function () { dimSlashFailed = true; }); dimSlashElCache = el; }
+  return dimSlashElCache;
+}
+function dimConnectElFn() {
+  if (!dimConnectElCache) { var el = new Audio(); el.src = "data:audio/mp3;base64," + SLICE_FLESH_B64; el.loop = false; el.preload = "auto"; el.volume = DIM_CONNECT_VOL; el.addEventListener("error", function () { dimConnectFailed = true; }); dimConnectElCache = el; }
+  return dimConnectElCache;
+}
+function dimSlashSound() {
+  if (!S || S.muted || S.paused || dimSlashFailed) return;
+  var now = Date.now(); if (now - dimSlashLastAt < 140) return; dimSlashLastAt = now;
+  var el = dimSlashElFn(); if (!el || el.error) { dimSlashFailed = true; return; }
+  try { el.currentTime = 0; } catch (e) {}
+  dimSlashPlays++;
+  try { var p = el.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {}
+}
+function dimConnectSound() {
+  if (!S || S.muted || S.paused || dimConnectFailed) return;
+  var now = Date.now(); if (now - dimConnectLastAt < 140) return; dimConnectLastAt = now;
+  var el = dimConnectElFn(); if (!el || el.error) { dimConnectFailed = true; return; }
+  try { el.currentTime = 0; } catch (e) {}
+  dimConnectPlays++;
+  try { var p = el.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {}
+}
+function dimSlashSfxStop() {
+  if (dimSlashElCache) { try { dimSlashElCache.pause(); dimSlashElCache.currentTime = 0; } catch (e) {} }
+  if (dimConnectElCache) { try { dimConnectElCache.pause(); dimConnectElCache.currentTime = 0; } catch (e) {} }
 }
 
 /* ============ KARATE KICK SOUNDS (streamed clips: kick moments in the films) ============
@@ -4050,6 +4131,13 @@ function specialCountdownMs(key) {
      in HALF the time — every countdown this function hands out (the
      realm cards, the dimension chips: one shared clock) is halved */
   if (S && S.surgeKeys && S.surgeKeys.indexOf(key) >= 0) ms = Math.round(ms / 2);
+  /* SWIFT SIGIL (realm draft, Jimmy 2026-12-28): every special
+     countdown runs 15% faster per level — a plain multiplier on this
+     one shared clock, composing with Quick Hands / Fog Master above
+     and the Surge / Half Sigil factors around it exactly the way
+     they compose with each other (the game's 300ms floor holds) */
+  var swSig = abLvl("swiftsigil");
+  if (swSig > 0) ms = Math.max(300, Math.round(ms * (1 - 0.15 * swSig)));
   /* HALF SIGIL (dimension ability): while a dimension visit is live
      and the sigil's TIMED 4s clock is lit (dimAbLvl reads 0 the
      moment it dies), EVERY shared special clock — stolen actives and
@@ -4582,6 +4670,9 @@ function fireHesitationHit() {
   /* UNBLOCKABLE, entirely outside the shield system: no defenseRoll, no
      #blockBtn / defenseCancel / window state is read or touched — an open
      shield window is neither checked nor consumed and keeps counting. */
+  /* GHOST STEP: a hesitation hit is a strike, so it gets the roll —
+     on a dodge the slap simply never reaches him */
+  if (ghostStepRoll()) { ghostDodge(); return; }
   SFX.hit(inBoss);
   scratchFlash();
   damagePlayer(dmg, { noHurt: true });
@@ -4675,6 +4766,7 @@ var defenseInterrupt = null;
 var defenseCancel = null; /* cancel handle of THE one open shield window — EVERY defenseRoll registers here while its window is up (horde rhythm strikes included, not only turn-bound boss strikes) and clears it when the window resolves, so startBoss() can close whichever window is open before the boss entrance plays. There is only ever one: a new window cannot open while another is up. */
 var defenseTurnBound = false; /* true while the open shield window belongs to a live turn (a defenseRoll with a turnId — boss answers): card taps stay inert until it resolves. Turn-free horde windows leave it false, so they never swallow choice taps. */
 var hordeWindowOverTurn = false; /* true while a turn-free horde shield window is open over a live turn's waiting/enemy phase: card taps stay inert until it resolves (the turn underneath is still playing out) */
+var bossWindowOverTurn = false; /* the boss rhythm strike's twin of the flag above: true while a turn-free boss shield window is open over a live turn's waiting/film phase */
 var defenseHoldDeadline = 0; /* while a turn-bound (boss) block window is open, this holds the moment that window closes; the turn's conclusion waits for the window to resolve instead of cutting it short — the player always gets the full blockWindowSeconds(), and the answer flow concludes the turn itself the moment the defense settles */
 var MODAL_PHASES = ["draft", "steal", "pick", "bossIn", "bossdead", "arch", "dead", "mystic", "teleport", "dimension", "dimdead", "dimshatter", "complete"];
 function turnAlive(t) { return !!S && t != null && S.turnId === t && !S.turnConcluded; }
@@ -4823,6 +4915,24 @@ function killZombies(n, silent, noComboCharge, specKind) {
       if (!S.frenzyArmed && S.frenzyStreak >= bfThresh) {
         S.frenzyArmed = true; S.frenzyStreak = 0;
         centerMsg("BLOOD FRENZY!", 1500, "#ff2a2a");
+      }
+    }
+    /* VAMPIRE EDGE (horde only): every 12th REAL horde kill credited
+       at this seat heals +1 HP per level — the bank counts the same
+       credited kills everything else here counts (Corpse Chain
+       bonuses included), the heal lands the moment the 12th kill
+       lands, and the green floater prints only what was actually
+       healed (an overheal at full HP pays silently, like Block
+       Surge). Boss and dimension kills never reach this block. */
+    var veLvl = abLvl("vampedge");
+    if (veLvl > 0) {
+      S.vampEdgeKills = (S.vampEdgeKills || 0) + credited;
+      var vePays = Math.floor(S.vampEdgeKills / 12);
+      if (vePays > 0) {
+        S.vampEdgeKills -= vePays * 12;
+        var veWanted = vePays * veLvl;
+        var veActual = Math.min(S.maxHp, S.hp + veWanted) - S.hp;
+        if (veActual > 0) { S.hp += veActual; healFloater(veActual); vampEdgeHeals++; }
       }
     }
   }
@@ -5320,7 +5430,7 @@ function onMove(mv) {
   if (S && isCardFrozen(mv.id)) { frozenCardTap(mv.id); return; } /* FROST BOSS FREEZE: an iced card answers with a dull ice-crack only — no pick, no reveal, the hesitation clock keeps running untouched */
   if (S && (S.blockedKeys || []).indexOf(mv.id) >= 0) { handleBlockedTap(mv.id); return; } /* BLOCKED tap: fires NOTHING — no pick, no streak, no turn; the hesitation clock keeps running untouched */
   if (comboMontageActive || bossComboMontageActive) return; /* a combo montage owns the back film layer until it ends: choice taps stay inert, exactly as while a choice film owns the turn */
-  if (S.phase === "defense") { if (defenseTurnBound || hordeWindowOverTurn) return; }
+  if (S.phase === "defense") { if (defenseTurnBound || hordeWindowOverTurn || bossWindowOverTurn) return; }
   else if (S.phase !== "choosing") return;
   if (defenseTurnBound) return;
   S.pickArmed = false; /* a real pick cancels the hesitation clock */
@@ -5345,7 +5455,7 @@ function onSpecial(sp) {
   if (swapArmedKey != null && S && S.stolenLoaded && S.stolenLoaded.indexOf(sp.key) >= 0) { doSwapLoaded(sp.key); return; } /* swap mode: a tap on a loaded card trades it for the armed benched special instead of firing */
   if (S && (S.blockedKeys || []).indexOf(sp.key) >= 0) { handleBlockedTap(sp.key); return; } /* BLOCKED tap (Fog): fires NOTHING — no pick, no countdown reset, no turn */
   if (comboMontageActive || bossComboMontageActive) return; /* a combo montage owns the back film layer until it ends: choice taps stay inert, exactly as while a choice film owns the turn */
-  if (S.phase === "defense") { if (defenseTurnBound || hordeWindowOverTurn) return; }
+  if (S.phase === "defense") { if (defenseTurnBound || hordeWindowOverTurn || bossWindowOverTurn) return; }
   else if (S.phase !== "choosing") return;
   if (defenseTurnBound) return;
   var now = Date.now();
@@ -6797,9 +6907,11 @@ function defenseRoll(opts) {
       return;
     }
     /* zombie strikes ALWAYS bring their shield — the block is the way to stop
-       them (no 80/20 opening roll). Boss attacks keep the ~80% opening roll. */
+       them (no 80/20 opening roll). Boss attacks keep the ~80% opening roll.
+       The boss RHYTHM strikes (opts.rhythmStrike) always bring theirs too —
+       they exist to give the player blocks, an 80% whiff would defeat them. */
     var opening;
-    if (opts.hordeStrike || opts.star) opening = true;
+    if (opts.hordeStrike || opts.star || opts.rhythmStrike) opening = true;
     else opening = S.forceBlockNext || Math.random() < 0.80;
     if (!opts.star && S.forceBlockNext) S.forceBlockNext = false; /* a star never consumes a forced block */
     if (!opening) { landHit(opts).then(hitDone); return; }
@@ -6927,6 +7039,11 @@ function defenseRoll(opts) {
         return;
       }
       if (layered) {
+        /* GHOST STEP: this landing bypasses landHit, so it rolls its
+           own dodge here — the strike film already played out over
+           the window; on a dodge there is no damage, no hurt film,
+           no theme sting, and the strike resolves as a miss */
+        if (ghostStepRoll()) { ghostDodge(); done("missed"); return; }
         /* the shield expired — the strike lands NOW, for full damage, on the
            center samurai (hurt film plays over the landed hit) */
         SFX.hit(false);
@@ -6952,6 +7069,12 @@ function defenseRoll(opts) {
       S.blocks++; addScore(5);
       var heal = abLvl("blocksurge") * 2;
       if (heal > 0) S.hp = Math.min(S.maxHp, S.hp + heal);
+      /* BLOCKER'S BOON (Jimmy, 2026-12-28): every successful shield
+         block — horde, boss or star catch, this is the one funnel
+         they all resolve through — also heals +1 HP per level,
+         riding beside Block Surge in silence like it does */
+      var bbHeal = abLvl("blockboon") * 1;
+      if (bbHeal > 0) { var bbBefore = S.hp; S.hp = Math.min(S.maxHp, S.hp + bbHeal); if (S.hp > bbBefore) blockBoonHeals++; }
       if (hasStolen("Frost Guard")) S.bossNextSoft = true;
       updateHUD();
       if (opts.star && opts.onStarBlock) opts.onStarBlock(); /* the star deflects off the shield at the catch instant */
@@ -7044,6 +7167,28 @@ async function landHit(opts) {
      mid-play; once no move film is running they play on the back layer as
      before */
   var playStrike = moveFilmActive ? function (src, o) { return playSam(src, o); } : playClip;
+  /* GHOST STEP: the strike whiffs past him whole — its film plays
+     out (the enemy swung), but the hurt film, the damage and every
+     on-hit rider stand down. Rolled HERE, at the one funnel every
+     landed strike passes (rhythm strikes, turn-bound strikes,
+     unblockables, counter-hits, the frozen-board direct strike) */
+  if (ghostStepRoll()) {
+    if (!S.boss) {
+      await playStrike(clip, { ms: 1700 });
+      if (S.phase === "bossdead") return "interrupted";
+      if (tokDead()) return "interrupted";
+      if (moveFilmActive) samIdleShow(); else hordeStageIdle();
+    } else {
+      var gStrikeEl = moveFilmActive ? samEl : film;
+      var gStrikePromise = playStrike(clip, { ms: 1700 });
+      if (clip === CLIPS.duelVenom) scheduleFilmSfx(gStrikeEl, [ { at: 2000, snd: "spit" } ], "duelVenom");
+      await gStrikePromise;
+      if (S.phase === "bossdead") return "interrupted";
+      if (tokDead()) return "interrupted";
+    }
+    ghostDodge();
+    return "dodged";
+  }
   if (!S.boss) {
     /* layered horde stage: the attack plays on the back film, the hit lands on the center samurai */
     await playStrike(clip, { ms: 1700 });
@@ -7153,6 +7298,19 @@ function hordePlayActive() {
 }
 function launchHordeAttack() {
   if (starSceneLive()) { hordeAtkNextAt = Date.now() + 1500; return; } /* a star event owns the stage end to end (film + window + the film's tail past an early catch): a due strike slips past it, exactly as a due star slips past an open window — its film/window must never truncate or cover the star's scene */
+  /* DUST VEIL (Jimmy, 2026-12-28): a due strike can whiff into empty
+     air before it ever reaches the shield — 10% per level, rolled
+     here at launch, before the freeze branch and the window: the
+     pure-miss presentation (a swing sound, a printed word, no
+     window, no damage) and the rhythm re-rolls at once */
+  var dvLvl = abLvl("dustveil");
+  if (dvLvl > 0 && Math.random() < 0.10 * dvLvl) {
+    dustVeilWhiffs++;
+    SFX.whoosh("slash");
+    centerMsg("DUST VEIL \u2014 IT SWUNG AT AIR", 1000, "#d8cfb8");
+    hordeAtkNextAt = Date.now() + hordeGapMs();
+    return;
+  }
   hordeAtkBusy = true;
   var resumePhase = S.phase;
   hordeWindowOverTurn = (resumePhase === "waiting" || resumePhase === "enemy" || resumePhase === "film");
@@ -7194,6 +7352,72 @@ setInterval(function () {
     if (starSceneLive()) { hordeAtkNextAt = Date.now() + 1500; return; } /* STAR EVENT LIVE: the strike slips a beat — the star's film and window own the stage until the event resolves (launchHordeAttack carries the same guard) */
     if (frostZoneActive()) { hordeAtkNextAt = Date.now() + 1500; return; } /* FROST SNAP's frozen patch: the horde crawls — a due strike keeps slipping while the patch lasts */
     launchHordeAttack();
+  }
+}, 100);
+
+/* ================= BOSS ATTACK RHYTHM (Jimmy, 2026-12-28) =================
+   "More blocking on boss fight": on top of the boss's turn-bound
+   technique (one per player turn, through bossAnswer), the boss now
+   ALSO strikes on his own rhythm — the same scheduler shape as the
+   horde's (a 100ms watcher, a nextAt rolled fresh at each
+   resolution, one strike in flight at most), but with the gap roll
+   TIGHTENED to 0.5–5s against the horde's 1–10s: the mean gap
+   halves (2.75s vs 5.5s), so shield windows — block chances —
+   arrive roughly TWICE as often in a boss fight as in a horde
+   fight. Each rhythm strike is a plain boss strike (duelBlink film,
+   the boss's strike damage roll) that ALWAYS brings its shield
+   (defenseRoll's rhythmStrike opening), with the same 3.0s catch
+   window as every strike. It is turn-free like the horde rhythm:
+   windows open over choosing / waiting / move films, fully live;
+   the turn-bound technique serializes behind it (bossAnswer waits
+   for bossAtkBusy to clear), and it never launches over a modal, a
+   solo-screen cutaway, the boss's death sequence, or a live star
+   event (stars never fly in boss fights, but the deferral is the
+   star law's and stays written here too). Horde cadence untouched. */
+var bossAtkNextAt = 0;
+var bossAtkBusy = false;
+var bossAtkFires = 0, bossAtkLastGap = 0;
+function bossGapMs() { var g = 500 + Math.random() * 4500; bossAtkLastGap = Math.round(g); return g; }
+function bossPlayActive() {
+  if (!S || !S.boss || S.boss.hp <= 0 || S.hp <= 0) return false;
+  if (bossDeathSeq) return false;
+  if (soloScreenEl && soloScreenEl.style.display !== "none") return false; /* a solo cutaway owns the screen — no shield may pop under it */
+  return S.phase === "choosing" || S.phase === "waiting" || S.phase === "film";
+}
+function launchBossAttack() {
+  if (starSceneLive()) { bossAtkNextAt = Date.now() + 1500; return; } /* STAR LAW: a due strike slips past a live star event, exactly as on the horde rhythm */
+  if (defenseCancel) { bossAtkNextAt = Date.now() + 800; return; } /* a shield window is already open (the turn-bound technique's, most likely) — one shield ever; slip a beat and try again */
+  bossAtkBusy = true;
+  bossAtkFires++;
+  var resumePhase = S.phase;
+  bossWindowOverTurn = (resumePhase === "waiting" || resumePhase === "film");
+  function settleBossStrike() {
+    bossAtkBusy = false;
+    bossAtkNextAt = Date.now() + bossGapMs(); /* the next gap is rolled at resolution, never at launch — the horde scheduler's shape */
+    bossWindowOverTurn = false;
+    if (!S) return;
+    /* restore the phase ONLY if it is still the "defense" this strike
+       itself set — the horde settle's rule, verbatim */
+    if (S.phase === "defense") S.phase = resumePhase;
+    if (S.hp <= 0) checkDeath();
+  }
+  defenseRoll({ dmg: rnd(15, 22) + (S.boss ? S.boss.dmgBonus : 0), clip: CLIPS.duelBlink, rhythmStrike: true }).then(settleBossStrike);
+}
+setInterval(function () {
+  if (!S || S.paused) return;
+  if (!S.boss || S.hp <= 0) { bossAtkNextAt = 0; return; } /* no live boss: the rhythm holds at unrolled; an in-flight strike still settles itself through its own promise */
+  if (MODAL_PHASES.indexOf(S.phase) >= 0 || S.phase === "title" || bossDeathSeq) {
+    if (bossAtkNextAt > 0 && Date.now() >= bossAtkNextAt) bossAtkNextAt = -1; /* fell due during a modal: re-roll after it clears */
+    return;
+  }
+  if (!bossPlayActive()) {
+    if (bossAtkNextAt === -1) bossAtkNextAt = Date.now() + bossGapMs();
+    return;
+  }
+  if (bossAtkNextAt === -1 || bossAtkNextAt === 0) { bossAtkNextAt = Date.now() + bossGapMs(); return; }
+  if (!bossAtkBusy && Date.now() >= bossAtkNextAt) {
+    if (starSceneLive()) { bossAtkNextAt = Date.now() + 1500; return; } /* STAR EVENT LIVE: the strike slips a beat (launchBossAttack carries the same guard) */
+    launchBossAttack();
   }
 }, 100);
 /* ================= NINJA STAR (horde-only rogue event) =================
@@ -8161,6 +8385,64 @@ function hurtFloater(amount) {
   stage.appendChild(d);
   pTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 950);
 }
+/* the heal twin of hurtFloater: a green +N at the samurai, same
+   element, same rise — Vampire Edge's heal prints here (Jimmy's
+   spec: green floater on the heal) */
+function healFloater(amount) {
+  var stage = $("stage"); if (!stage || !S) return;
+  var W = stage.clientWidth || 0, H = stage.clientHeight || 0;
+  var d = document.createElement("div");
+  d.className = "bleedFloat";
+  d.setAttribute("aria-hidden", "true");
+  d.textContent = "+" + amount;
+  d.style.color = "#5dff8a";
+  d.style.left = (W * 0.5 + (Math.random() * 44 - 22) - 10) + "px";
+  d.style.top = (H * 0.44) + "px";
+  stage.appendChild(d);
+  pTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 950);
+}
+/* ================= GHOST STEP (realm draft, Jimmy 2026-12-28) =================
+   A landed enemy strike — horde or boss seat — has an 8%-per-level
+   chance to MISS the player completely: the strike's film plays out
+   (the enemy swung), but there is no damage, no hurt film, no hurt
+   feedback — a "DODGED!" floater and a quick sidestep flash on the
+   samurai say why. The roll lives ONLY at the strike landing sites
+   (landHit's entry, the layered window-expiry landing in
+   defenseRoll, fireHesitationHit — hesitation hits are strikes and
+   DO get the roll). Scripted damage never rolls: DoT ticks
+   (tickDots deducts directly, never through a landing site), the
+   Chain Lightning leak through a block (a resolveCatch rider, not
+   a landing), the star's bleed (raw ticks), dimension damage
+   (dimHurt, a different world). */
+function ghostStepRoll() {
+  var l = abLvl("ghoststep");
+  return l > 0 && Math.random() < 0.08 * l;
+}
+function ghostDodge() {
+  ghostDodges++;
+  var stage = $("stage"); if (!stage || !S) return;
+  var W = stage.clientWidth || 0, H = stage.clientHeight || 0;
+  var d = document.createElement("div");
+  d.className = "bleedFloat";
+  d.setAttribute("aria-hidden", "true");
+  d.textContent = "DODGED!";
+  d.style.color = "#aef3ff";
+  d.style.left = (W * 0.5 + (Math.random() * 44 - 22) - 26) + "px";
+  d.style.top = (H * 0.44) + "px";
+  stage.appendChild(d);
+  pTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 950);
+  effectFlash("#dff8ff", 220);
+  /* the sidestep: the samurai element itself hops sideways and back
+     — a plain transform on his own element, no filter over video */
+  try {
+    if (samEl) {
+      samEl.style.transition = "transform .12s ease-out";
+      samEl.style.transform = "translateX(30px)";
+      pTimeout(function () { if (samEl) samEl.style.transform = ""; }, 180);
+      pTimeout(function () { if (samEl) samEl.style.transition = ""; }, 380);
+    }
+  } catch (e) {}
+}
 function tickDots() {
   /* player poison / burn from boss techniques tick per round */
   var total = 0;
@@ -8412,6 +8694,13 @@ async function bossAnswer(t) {
   }
   opts.clip = clip; opts.dmg = dmg; opts.turnId = t;
   maybeRollCardFreeze(tech, b); /* FROST BOSS CHOICE FREEZE: his frost technique may ice one choice card of the next presentation (the roll gates itself on kind + technique + the one-at-a-time rule) */
+  /* BOSS RHYTHM SERIALIZATION: a rhythm strike's shield window may
+     still be resolving when the turn flow arrives here (it opened
+     over the move's film) — the technique's own window waits for it
+     to settle, so two windows never share the shield. Bounded by
+     the window's own life (3s + its landing film). */
+  while (bossAtkBusy && S.boss && S.hp > 0) await waitMs(150);
+  if (!S.boss || S.hp <= 0) return;
   var r = await defenseRoll(opts);
   if (t != null && !turnAlive(t)) return;
   if (r === "bossdead" || r === "dead") return;
@@ -10320,6 +10609,8 @@ function dimFrame(ts) {
     d.slashCount = (d.slashCount || 0) + 1;
     d.slashSide = -d.slashSide;
     d.slashAnim = 0.18;
+    dimSlashSound(); /* DIMENSION SLASH VOICE (Jimmy, 2026-12-28): every auto-slash — grab strikes included — speaks through the plain-<audio> dagger cut; the kill connect below answers it */
+    var vkBefore = d.visitKills || 0;
     var reach = dimSlashReach(d);
     var slashDmg = DIM_SLASH_DMG + abLvl("heavy");
     if (d.roll.temperament === "BRUTE") slashDmg += 2 * abLvl("bane");
@@ -10415,6 +10706,7 @@ function dimFrame(ts) {
     }
     if (hitAny) SFX.whoosh("slash");
     dimSweepDead(d);
+    if ((d.visitKills || 0) > vkBefore) dimConnectSound(); /* a slash killed: the slice connect answers — once per slash, however many fell (the sweep just ran, so visitKills is the true count) */
   }
   /* AEGIS SHIELD (dimension): the recharge counts down in dimension
      time — dt-driven here, so pause and an open draft freeze it like
@@ -11300,6 +11592,12 @@ window.SB_DEBUG = {
      and the chip state — and re-roll the live dungeon's surge */
   surge: function () { return S ? { keys: (S.surgeKeys || []).slice(), names: (S.surgeKeys || []).map(surgeName), dungeon: S.dungeon, count: S.surgeCount || 0, fogMs: specialCountdownMs("fog"), chipOn: (function () { var c = $("surgeChip"); return !!c && c.style.display === "flex"; })(), chipText: (function () { var c = $("surgeChip"); return c ? c.textContent : ""; })() } : null; },
   forceSurge: function () { return rollSurge(); },
+  /* THE 2026-12-28 FIVE + BOSS RHYTHM (rig): the new abilities'
+     witnesses and live countdown math, and the boss rhythm
+     scheduler's state — gaps sampled from bossAtkLastGap / the
+     nextAt deltas the probe records */
+  newAbilities: function () { return S ? { vampEdgeKills: S.vampEdgeKills || 0, vampEdgeHeals: vampEdgeHeals, blockBoonHeals: blockBoonHeals, ghostDodges: ghostDodges, dustVeilWhiffs: dustVeilWhiffs, fogMs: specialCountdownMs("fog"), bossAtkBusy: bossAtkBusy, bossAtkFires: bossAtkFires, bossAtkLastGap: bossAtkLastGap, bossAtkInMs: bossAtkNextAt > 0 ? Math.max(0, bossAtkNextAt - Date.now()) : bossAtkNextAt } : null; },
+  dimSlashSfx: function () { var se = dimSlashElCache, ce = dimConnectElCache; return { slashPlays: dimSlashPlays, connectPlays: dimConnectPlays, slashFailed: dimSlashFailed, connectFailed: dimConnectFailed, slashEl: se ? { paused: !!se.paused, currentTime: se.currentTime || 0, volume: se.volume, isDataUri: (se.getAttribute("src") || "").indexOf("data:audio/mp3") === 0 } : null, connectEl: ce ? { paused: !!ce.paused, currentTime: ce.currentTime || 0, volume: ce.volume, isDataUri: (ce.getAttribute("src") || "").indexOf("data:audio/mp3") === 0 } : null }; },
   acidNow: function () { startAcidBurn(); },
   blooms: function () { return radarBlooms.length; },
   bloomNow: function (k, x) { radarBloom(k || "Venom Edge", x == null ? 50 : x); },
