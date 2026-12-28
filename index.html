@@ -618,6 +618,7 @@
     padding: calc(env(safe-area-inset-top, 0px) + 54px) 12px 10px;
     background: linear-gradient(180deg, rgba(0,0,0,.78), rgba(0,0,0,0)); }
   #dimTitle { font-size: clamp(15px, 4.4vw, 22px); font-weight: 900; letter-spacing: .14em; color: #e6d5ff; text-shadow: 0 2px 8px #000; }
+  #dimLevel { display: none; font-size: clamp(13px, 4vw, 19px); font-weight: 900; letter-spacing: .18em; color: #ffd34d; text-shadow: 0 2px 8px #000, 0 0 16px rgba(255,211,77,.55); margin-top: 2px; }
   #dimClock { font-size: clamp(34px, 11vw, 54px); font-weight: 900; letter-spacing: .06em; color: #fff; line-height: 1.05;
     text-shadow: 0 2px 10px #000, 0 0 22px rgba(150,80,255,.8); font-variant-numeric: tabular-nums; }
   #dimClock.low { color: #ff7a7a; }
@@ -842,6 +843,7 @@
     <canvas id="dimCanvas" width="240" height="426"></canvas>
     <div id="dimHud">
       <div id="dimTitle">LEVEL 6 — THE DIMENSION</div>
+      <div id="dimLevel">LEVEL 1 / 15</div>
       <div id="dimClock">2:50</div>
       <div id="dimSub">ATTEMPT <span id="dimAttempt">1</span> · SCORE <span id="dimScore">0</span> · KILLS <span id="dimKills">0</span></div>
       <div id="dimHpOuter"><div id="dimHpFill"></div></div>
@@ -1139,7 +1141,7 @@ var ABILITIES = [
   { id: "corpsechain", name: "CORPSE CHAIN", desc: "Kills can drag another zombie down (15%/Lv)" },
   { id: "starhunter", name: "STAR HUNTER", desc: "Stars come faster; a caught star blasts the horde" },
   { id: "smokestep", name: "SMOKE STEP", desc: "A smoke burst after each move kills +1 zombie" },
-  { id: "gravechill", name: "GRAVE CHILL", desc: "The horde strikes slower (12%/Lv)" },
+  { id: "gravechill", name: "GRAVE FROST", desc: "The horde strikes slower (12%/Lv)" },
   { id: "bloodfrenzy", name: "BLOOD FRENZY", desc: "Kill streaks make the next move hit twice as hard" }
 ];
 
@@ -1355,7 +1357,7 @@ function freshState(best) {
     bossBlind: 0, darkVeilRounds: 0,
     pickArmed: false, pickActive: false, pickRemainMs: 3000, pickDeadlineAt: 0,
     moveStreakId: null, moveStreakN: 0,
-    dim: null, dimSurvived: false, dimReturn: "finale",
+    dim: null, dimSurvived: false, dimReturn: "finale", realm: null,
     /* DIMENSION STRIKE (Jimmy's ruling, 2026-12-27 — SUPERSEDES his
        earlier once-per-run pick): the dimension strikes ONCE IN
        EVERY DUNGEON (1–5), each time at a random moment INSIDE that
@@ -7099,7 +7101,7 @@ async function hordeAnswer(t) {
    shield is ever on screen. */
 var hordeAtkNextAt = 0;
 var hordeAtkBusy = false;
-function hordeGapMs() { return (1000 + Math.random() * 9000) * (1 + 0.12 * abLvl("gravechill")); } /* GRAVE CHILL: the horde strikes slower, +12% gap per level — horde-only by construction (boss strikes never use this) */
+function hordeGapMs() { return (1000 + Math.random() * 9000) * (1 + 0.12 * abLvl("gravechill")); } /* GRAVE FROST: the horde strikes slower, +12% gap per level — horde-only by construction (boss strikes never use this) */
 function hordePlayActive() {
   if (!S || S.boss || S.hp <= 0) return false;
   return S.phase === "choosing" || S.phase === "waiting" || S.phase === "enemy" || S.phase === "film";
@@ -8922,6 +8924,402 @@ function dimAbLvl(id) { var d = S && S.dim; return (d && d.abilities && d.abilit
    a touch spends it and the recharge runs this many seconds before the
    shield is charged again — Lv1 12s, Lv2 8s, Lv3 5s */
 function dimAegisRecharge(lvl) { return [0, 12, 8, 5][lvl] || 12; }
+/* ================= DUNGEON 6 — THE MYSTIC SHADOW'S REALM (15 LEVELS + HER FIGHT) =================
+   Realm mode is active exactly when S.dimReturn === "realm" (entered via
+   enterMysticRealm after Boss 5). The mid-dungeon dimension strikes
+   (dimReturn midrun / postboss / finale) NEVER touch any of this: the
+   realm state lives on S.realm — { level, abilities, draftsGiven,
+   kills, blackSpawned } — created at realm entry, wiped when the realm
+   is beaten and on newRun (freshState). In realm mode the dimension
+   machinery reads/writes the realm's ability/kill/draft state (the
+   S.dim fields alias it in enterDimension), so picks persist across
+   all 15 levels and across death-restarts; each level is 140s, death
+   restarts THAT level, and surviving Level 15 opens her fight
+   (Level 16). The 120s dimension keeps DIM_SECONDS and its own
+   14-ability pool exactly as before. */
+var REALM_SECONDS = 140;
+var REALM_ABILITIES = DIM_ABILITIES.concat([
+  { id: "starspread",  name: "STAR SPREAD",    desc: "Every slash throws a fan of ninja stars (3, +1/Lv)" },
+  { id: "invis",       name: "INVISIBILITY",   desc: "Turn invisible in cycles: the horde cannot find you" },
+  { id: "vampfang",    name: "VAMPIRE FANG",   desc: "Every 8th kill heals +2 HP (6th / 4th per Lv)" },
+  { id: "ricochet",    name: "RICOCHET STARS", desc: "Your stars bounce to another zombie (+1 bounce/Lv)" },
+  { id: "piercing",    name: "PIERCING STARS", desc: "Your stars pass through zombies (+1 pierce/Lv)" },
+  { id: "starorbit",   name: "STAR ORBIT",     desc: "A star per level orbits you, cutting what it touches" },
+  { id: "chainspark",  name: "CHAIN SPARK",    desc: "Slash hits can arc 4 damage to a nearby zombie" },
+  { id: "frostnova",   name: "FROST NOVA",     desc: "Every 14s: a nova halts zombies around you" },
+  { id: "emberwake",   name: "EMBER WAKE",     desc: "Moving leaves a burning trail behind you" },
+  { id: "gravechill",  name: "GRAVE CHILL",    desc: "Every 16s: a chill pulse slows ALL zombies" },
+  { id: "thorn",       name: "THORN AURA",     desc: "An aura around you ticks damage into zombies" },
+  { id: "shadowclone", name: "SHADOW CLONE",   desc: "Every 18s: a shadow clone draws the horde" },
+  { id: "blinkstep",   name: "BLINK STEP",     desc: "Blink forward in cycles, bursting where you stood" },
+  { id: "bonearmor",   name: "BONE ARMOR",     desc: "Touch damage lands 1 softer per level" },
+  { id: "secondshadow", name: "SECOND SHADOW", desc: "A shadow copy trails you and slashes with you" },
+  { id: "swifthands",  name: "SWIFT HANDS",    desc: "Slash cadence tightens 8% per level" },
+  { id: "longreach",   name: "LONG REACH",     desc: "All your area radii grow 12% per level" },
+  { id: "magnetcore",  name: "MAGNET CORE",    desc: "Shard magnet x1.7/Lv; shards score +1 more/Lv" },
+  { id: "greedfang",   name: "GREED FANG",     desc: "Kills score +5/Lv; every 25th drops a +25 shard" },
+  { id: "adrenal",     name: "ADRENAL SURGE",  desc: "Under 30% HP: speed and slash cadence surge" },
+  { id: "bloodrush",   name: "BLOOD RUSH",     desc: "Kills stack move speed for 2s (to +30%)" },
+  { id: "moonlight",   name: "MOONLIGHT REGEN", desc: "Regenerate +1 HP every 5s (4s / 3s per Lv)" }
+]);
+function isRealm() { return !!(S && S.realm && S.dimReturn === "realm"); }
+function dimPoolList(d) { return isRealm() ? REALM_ABILITIES : DIM_ABILITIES; }
+function dimReachMult(d) { return 1 + 0.12 * dimAbLvl("longreach"); }
+/* realm escalation: the dimension's steps rescaled to the 140s level
+   (fractions 0.733 / 0.367 / 0.175 of the level remaining), plus the
+   per-level climb — spawn x(1 + 0.12/level), speed x(1 + 0.05/level) */
+function dimEsc(d) {
+  if (isRealm() && S.realm) {
+    var lvl = Math.min(15, S.realm.level || 1);
+    var f = Math.max(0, d.timeLeft) / REALM_SECONDS;
+    var base;
+    if (f <= 0.175) base = { spawn: 4.1, speed: 1.5 };
+    else if (f <= 0.367) base = { spawn: 2.6, speed: 1.3 };
+    else if (f <= 0.733) base = { spawn: 1.55, speed: 1.15 };
+    else base = { spawn: 0.95, speed: 1.0 };
+    return { spawn: base.spawn * (1 + 0.12 * (lvl - 1)), speed: base.speed * (1 + 0.05 * (lvl - 1)) };
+  }
+  return dimEscalation(d.timeLeft);
+}
+/* ---- realm zombie types (realm ONLY — never in the mid-dungeon
+   dimension): unlocked progressively by realm level, each a minority
+   of spawns; BLACK is rarer and hard-capped at 5 per level ---- */
+function realmRollType(d) {
+  var lvl = S.realm ? (S.realm.level || 1) : 1;
+  var r = Math.random();
+  if (lvl >= 13 && (S.realm.blackSpawned || 0) < 5 && r < 0.04) return "black";
+  var opts = [];
+  if (lvl >= 2) opts.push("shielded");
+  if (lvl >= 4) opts.push("poison");
+  if (lvl >= 6) opts.push("suicide");
+  if (lvl >= 8) opts.push("star");
+  if (lvl >= 10) opts.push("disappearing");
+  if (lvl >= 12) opts.push("tentacle");
+  if (opts.length && r < 0.04 + 0.07 * opts.length) return opts[Math.floor(Math.random() * opts.length)];
+  return "regular";
+}
+function realmSummonType() {
+  var opts = ["shielded", "poison", "suicide", "star", "disappearing", "tentacle"];
+  if (Math.random() < 0.55) return "regular";
+  return opts[Math.floor(Math.random() * opts.length)];
+}
+function dimApplyType(d, z, esc) {
+  switch (z.type) {
+    case "shielded": z.hp = 7; z.maxHp = 7; if (z.size < 14) z.size = 14; break;
+    case "star": z.spd *= 0.55; z.shootT = 1.2 + Math.random() * 1.8; break;
+    case "suicide": z.spd *= 1.5; z.fuseT = null; break;
+    case "disappearing": z.cycT = 3; z.vanished = false; break;
+    case "tentacle": z.spd = 10 * (esc ? esc.speed : 1); z.tentacles = 3; z.grabT = 3.5; z.teleT = 0; z.stunT = 0; break;
+    case "black": z.hp = 99999; z.maxHp = 99999; z.baseSpd = z.spd; z.spd *= 0.6; if (isRealm() && S.realm) S.realm.blackSpawned = (S.realm.blackSpawned || 0) + 1; break;
+  }
+}
+function dimMakeZombie(d, type, x, y) {
+  var T = DIM_TEMPERAMENTS[d.roll.temperament];
+  var esc = dimEsc(d);
+  var spd = (T.spdMin + Math.random() * (T.spdMax - T.spdMin)) * esc.speed;
+  var z = { x: x, y: y, hp: T.hp, maxHp: T.hp, size: T.size, spd: spd, cd: 0, ph: Math.random() * 6.28, type: type || "regular" };
+  dimApplyType(d, z, esc);
+  d.zombies.push(z);
+  return z;
+}
+/* BLACK zombies cannot die: every hit only slows them further
+   (speed x0.85 per hit, floor x0.15 of their base) */
+function dimBlackHit(d, z) {
+  var base = z.baseSpd || z.spd;
+  z.spd = Math.max(base * 0.15, z.spd * 0.85);
+  var nowB = Date.now();
+  if (nowB - (z.lastSlowFl || 0) > 700) { z.lastSlowFl = nowB; dimAddFloater(d, z.x, z.y - z.size * 0.5 - 4, "SLOWED", "#9a9aa8"); }
+}
+/* direct HP damage to the samurai inside the dimension/realm (poison
+   ticks, suicide blasts, tentacle grabs, her whips, enemy stars):
+   floaters + hurt feedback + the SECOND WIND save + death, shared.
+   Returns true when he died (dimDie already fired). */
+function dimHurt(d, dmg, txt, color) {
+  if (!d || d.dead || dmg <= 0) return false;
+  d.hp -= dmg;
+  if (txt) dimAddFloater(d, d.px, d.py - 14, txt, color || "#ff6b6b");
+  SFX.hit(false); hurtFlash();
+  dimUpdateHUD();
+  if (d.hp <= 0) {
+    if ((d.windLeft || 0) > 0) {
+      d.windLeft -= 1; d.windUsed = (d.windUsed || 0) + 1;
+      d.hp = 25;
+      dimAddFloater(d, d.px, d.py - 22, "SECOND WIND", "#ffd34d");
+      d.fx.push({ x: d.px, y: d.py, r: 34, color: "#ffd34d", life: 0.35, max: 0.35 });
+      SFX.chime();
+      dimRenderAbChips();
+      dimUpdateHUD();
+      return false;
+    }
+    d.hp = 0; dimDie(); return true;
+  }
+  return false;
+}
+/* an enemy ninja star reaches him: AEGIS SHIELD absorbs it when
+   charged (Veil Step / invisibility are checked by the caller — the
+   star passes through), otherwise it lands for a flat 4 */
+function dimEnemyStarHit(d) {
+  var aegisLvl = dimAbLvl("aegis");
+  if (aegisLvl > 0 && (d.aegisT || 0) <= 0) {
+    d.aegisT = dimAegisRecharge(aegisLvl);
+    d.aegisFlashT = 0.35;
+    d.fx.push({ x: d.px, y: d.py, r: 20, color: "#ffe98a", life: 0.3, max: 0.3 });
+    dimAddFloater(d, d.px, d.py - 14, "AEGIS BLOCK", "#ffe98a");
+    SFX.clang(false);
+    return false;
+  }
+  return dimHurt(d, 4, "-4", "#ffb066");
+}
+/* STAR SPREAD: a fan of his own ninja stars around the direction of
+   the nearest zombie within 160 canvas px (else his facing / drag) */
+function realmThrowStars(d, lvl, dmg) {
+  var count = 2 + lvl;
+  var tx = null, ty = null, bd = 160;
+  d.zombies.forEach(function (z) {
+    if (z.vanished || z.hp <= 0) return;
+    var dx = z.x - d.px, dy = z.y - d.py, dd = Math.sqrt(dx * dx + dy * dy);
+    if (dd < bd) { bd = dd; tx = z.x; ty = z.y; }
+  });
+  var base;
+  if (tx != null) base = Math.atan2(ty - d.py, tx - d.px);
+  else if (dimDrag.active) base = Math.atan2(dimDrag.y - d.py, dimDrag.x - d.px);
+  else base = Math.atan2(d.moveDirY || 0, d.moveDirX || d.face || 1);
+  var spread = 0.85;
+  for (var i = 0; i < count; i++) {
+    var a = count === 1 ? base : base - spread / 2 + spread * (i / (count - 1));
+    d.stars.push({ x: d.px, y: d.py, vx: Math.cos(a) * 260, vy: Math.sin(a) * 260, dmg: dmg, pierce: dimAbLvl("piercing"), bounces: dimAbLvl("ricochet"), hitList: [], life: 1.6 });
+  }
+  SFX.whoosh("slash");
+}
+/* SHOOTING STAR zombie: ninja stars in all 8 directions */
+function realmFireStar8(d, z) {
+  for (var i = 0; i < 8; i++) {
+    var a = i / 8 * 6.283;
+    d.foes.push({ x: z.x, y: z.y, vx: Math.cos(a) * 110, vy: Math.sin(a) * 110, life: 4 });
+  }
+  if (d.foes.length > 90) d.foes.splice(0, d.foes.length - 90);
+  SFX.clang(false);
+}
+/* his stars, her stars, and the STAR ORBIT — one pass per frame.
+   Returns true when an enemy star killed him. */
+function realmUpdateStars(d, dt, nowMs) {
+  var i, j, st, z;
+  for (i = d.stars.length - 1; i >= 0; i--) {
+    st = d.stars[i];
+    st.x += st.vx * dt; st.y += st.vy * dt; st.life -= dt;
+    var deadStar = st.life <= 0 || st.x < -8 || st.x > d.W + 8 || st.y < -8 || st.y > d.H + 8;
+    if (!deadStar && d.boss && !d.bossGone && st.hitList.indexOf(d.boss) < 0) {
+      var bdx = d.boss.x - st.x, bdy = d.boss.y - st.y, bdist = Math.sqrt(bdx * bdx + bdy * bdy);
+      if (bdist < 19) {
+        dimDamageBoss(d, st.dmg);
+        if (st.pierce > 0) { st.pierce--; st.hitList.push(d.boss); }
+        else deadStar = true;
+      }
+    }
+    if (!deadStar) {
+      for (j = 0; j < d.zombies.length; j++) {
+        z = d.zombies[j];
+        if (z.hp <= 0 || z.vanished || st.hitList.indexOf(z) >= 0) continue;
+        var zdx = z.x - st.x, zdy = z.y - st.y;
+        if (Math.sqrt(zdx * zdx + zdy * zdy) <= z.size * 0.5 + 3) {
+          dimDamage(d, z, st.dmg, false);
+          st.hitList.push(z);
+          if (st.pierce > 0) { st.pierce--; }
+          else if (st.bounces > 0) {
+            st.bounces--;
+            var nb = null, nbd = 130;
+            d.zombies.forEach(function (o) {
+              if (o === z || o.hp <= 0 || o.vanished || st.hitList.indexOf(o) >= 0) return;
+              var odx = o.x - st.x, ody = o.y - st.y, od = Math.sqrt(odx * odx + ody * ody);
+              if (od < nbd) { nbd = od; nb = o; }
+            });
+            if (nb) { var ba = Math.atan2(nb.y - st.y, nb.x - st.x), bs = Math.sqrt(st.vx * st.vx + st.vy * st.vy) || 260; st.vx = Math.cos(ba) * bs; st.vy = Math.sin(ba) * bs; }
+            else deadStar = true;
+          }
+          else deadStar = true;
+          break;
+        }
+      }
+    }
+    if (deadStar) d.stars.splice(i, 1);
+  }
+  /* STAR ORBIT: one star per level circles him; a touch deals 1,
+     per-zombie hit cooldown ~0.5s */
+  var orbLvl = dimAbLvl("starorbit");
+  if (orbLvl > 0) {
+    d.orbitA = (d.orbitA || 0) + dt * 3;
+    var orbR = 34 * dimReachMult(d);
+    for (i = 0; i < orbLvl; i++) {
+      var oa = d.orbitA + i * 6.283 / orbLvl;
+      var ox = d.px + Math.cos(oa) * orbR, oy = d.py + Math.sin(oa) * orbR;
+      for (j = 0; j < d.zombies.length; j++) {
+        z = d.zombies[j];
+        if (z.hp <= 0 || z.vanished || nowMs < (z.orbCd || 0)) continue;
+        var odx2 = z.x - ox, ody2 = z.y - oy;
+        if (Math.sqrt(odx2 * odx2 + ody2 * ody2) <= z.size * 0.5 + 4) { z.orbCd = nowMs + 500; dimDamage(d, z, 1, false); }
+      }
+      if (d.boss && !d.bossGone && nowMs >= (d.bossOrbCd || 0)) {
+        var bdx2 = d.boss.x - ox, bdy2 = d.boss.y - oy;
+        if (Math.sqrt(bdx2 * bdx2 + bdy2 * bdy2) <= 19) { d.bossOrbCd = nowMs + 500; dimDamageBoss(d, 1); }
+      }
+    }
+  }
+  /* enemy stars: fly straight; they pass through him while he is
+     veiled or invisible, AEGIS absorbs, otherwise 4 damage */
+  for (i = d.foes.length - 1; i >= 0; i--) {
+    var fs = d.foes[i];
+    fs.x += fs.vx * dt; fs.y += fs.vy * dt; fs.life -= dt;
+    var fdx = d.px - fs.x, fdy = d.py - fs.y, fdist = Math.sqrt(fdx * fdx + fdy * fdy);
+    if (fdist < 11 && !(d.invisT > 0) && Date.now() >= d.noContactUntil) {
+      d.foes.splice(i, 1);
+      if (dimEnemyStarHit(d)) return true;
+      continue;
+    }
+    if (fs.life <= 0 || fs.x < -10 || fs.x > d.W + 10 || fs.y < -10 || fs.y > d.H + 10) d.foes.splice(i, 1);
+  }
+  return false;
+}
+function realmSegDist(px, py, x1, y1, x2, y2) {
+  var dx = x2 - x1, dy = y2 - y1, l2 = dx * dx + dy * dy;
+  var t = l2 > 0 ? ((px - x1) * dx + (py - y1) * dy) / l2 : 0;
+  t = Math.max(0, Math.min(1, t));
+  var cx = x1 + t * dx, cy = y1 + t * dy;
+  var ddx = px - cx, ddy = py - cy;
+  return Math.sqrt(ddx * ddx + ddy * ddy);
+}
+/* ---- LEVEL 16 — THE MYSTIC SHADOW ---- */
+function realmMakeBoss(d) {
+  d.boss = { x: d.W / 2, y: 112, shield: 60, maxShield: 60, hp: 120, maxHp: 120, summonT: 3.2, whipT: 2.6, whipTele: null, staggerT: 0 }; /* y=112: she materializes below the HUD stack, in clear view */
+  d.zombies = [];
+  d.foes = [];
+  d.grab = null; d.whipGrab = null;
+}
+function dimDamageBoss(d, dmg) {
+  var B = d.boss; if (!B || d.bossGone || dmg <= 0) return;
+  if (B.shield > 0) {
+    B.shield -= dmg;
+    dimAddFloater(d, B.x, B.y - 34, String(dmg), "#c9a7ff");
+    if (B.shield <= 0) {
+      var over = -B.shield; B.shield = 0;
+      B.staggerT = 1.5; B.whipTele = null;
+      d.fx.push({ x: B.x, y: B.y, r: 34, color: "#8a4dff", life: 0.4, max: 0.4 });
+      d.fx.push({ x: B.x, y: B.y, r: 20, color: "#ffffff", life: 0.25, max: 0.25 });
+      dimAddFloater(d, B.x, B.y - 42, "SHIELD BROKEN", "#ffd34d");
+      SFX.clang(true);
+      if (over > 0) { B.hp -= over; dimAddFloater(d, B.x, B.y - 34, String(over), "#ffffff"); }
+    }
+  } else {
+    B.hp -= dmg;
+    dimAddFloater(d, B.x, B.y - 34, String(dmg), "#ffffff");
+  }
+  if (B.hp <= 0 && !d.bossGone) realmBossVanish(d);
+  dimUpdateHUD();
+}
+function realmBossUpdate(d, dt, nowMs) {
+  var B = d.boss; if (!B || d.bossGone) return;
+  if (B.staggerT > 0) { B.staggerT -= dt; return; }
+  var broken = B.shield <= 0;
+  var mult = broken ? 0.7 : 1;
+  /* TELEPORT ZOMBIES: she rifts them in near her — 2 at a time (3
+     once her shield is down), never more than 8 adds alive */
+  B.summonT -= dt;
+  if (B.summonT <= 0) {
+    B.summonT = 7 * mult;
+    var want = broken ? 3 : 2, spawned = 0;
+    for (var i = 0; i < want; i++) {
+      if (d.zombies.length >= 8) break;
+      var ang = Math.random() * 6.283, dd2 = 26 + Math.random() * 22;
+      var sx = Math.min(Math.max(B.x + Math.cos(ang) * dd2, 10), d.W - 10);
+      var sy = Math.min(Math.max(B.y + Math.sin(ang) * dd2, 10), d.H - 10);
+      dimMakeZombie(d, realmSummonType(), sx, sy);
+      spawned++;
+      d.fx.push({ x: sx, y: sy, r: 14, color: "#8a4dff", life: 0.35, max: 0.35 });
+      for (var pp2 = 0; pp2 < 6; pp2++) d.parts.push({ x: sx, y: sy, vx: rnd(-30, 30), vy: rnd(-30, 10), life: 0.4, c: "#8a4dff" });
+    }
+    if (spawned > 0) SFX.whoosh("slash");
+  }
+  /* TENTACLE WHIP: 0.6s telegraph (direction locked at the start),
+     then the crack — standing in the corridor takes 8 and roots him
+     until 3 slash strikes land or 1.5s pass */
+  if (B.whipTele) {
+    B.whipTele.t -= dt;
+    if (B.whipTele.t <= 0) {
+      var T2 = B.whipTele; B.whipTele = null;
+      d.fx.push({ x: (B.x + T2.x2) / 2, y: (B.y + T2.y2) / 2, r: 26, color: "#ff5f8a", life: 0.25, max: 0.25 });
+      SFX.whoosh("slash");
+      if (!(d.invisT > 0) && realmSegDist(d.px, d.py, B.x, B.y, T2.x2, T2.y2) <= 19) {
+        if (dimHurt(d, 8, "-8 WHIP", "#ff5f8a")) return;
+        d.whipGrab = { strikes: 0, t: 1.5 };
+        dimAddFloater(d, d.px, d.py - 22, "ROOTED — SLASH FREE!", "#ff5f8a");
+      }
+    }
+  } else {
+    B.whipT -= dt;
+    if (B.whipT <= 0) {
+      B.whipT = 4.5 * mult;
+      var wa = Math.atan2(d.py - B.y, d.px - B.x);
+      B.whipTele = { x2: B.x + Math.cos(wa) * 170, y2: B.y + Math.sin(wa) * 170, t: 0.6 };
+    }
+  }
+  /* she drifts toward him but keeps her distance */
+  var bdx = d.px - B.x, bdy = d.py - B.y, bl = Math.sqrt(bdx * bdx + bdy * bdy) || 1;
+  if (bl > 85) { B.x += bdx / bl * 13 * dt; B.y += bdy / bl * 13 * dt; }
+  B.x = Math.min(Math.max(B.x, 16), d.W - 16);
+  B.y = Math.min(Math.max(B.y, 22), d.H - 16);
+}
+/* at HP 0 she does NOT die — she VANISHES, and the realm is beaten */
+function realmBossVanish(d) {
+  d.bossGone = true;
+  d.grab = null; d.whipGrab = null;
+  d.zombies = [];
+  d.foes = [];
+  if (d.boss) for (var i = 0; i < 42; i++) d.parts.push({ x: d.boss.x + rnd(-12, 12), y: d.boss.y + rnd(-12, 12), vx: rnd(-40, 40), vy: rnd(-50, 10), life: 0.9, c: i % 3 ? "#8a4dff" : "#e6d5ff" });
+  mysticLaughPlay(); /* her witch laugh as she teleports out */
+  dimMsgShow("SHE VANISHES — THE NEXT REALM OPENS", 2100);
+  SFX.chime();
+  var dd = d;
+  pTimeout(function () { if (S && S.dim === dd) realmComplete(); }, 2200);
+}
+function realmComplete() {
+  var d = S && S.dim; if (!d) return;
+  d.active = false;
+  if (dimRaf) { cancelAnimationFrame(dimRaf); dimRaf = 0; }
+  $("dimLayer").style.display = "none";
+  dimMsgHide();
+  film.style.opacity = ""; film.style.transform = ""; film.style.transition = "";
+  setFilm(CLIPS.idle, { loop: true });
+  S.realm = null; /* realm abilities wipe as the realm ends */
+  var h = $("completeHeading"); if (h) h.textContent = "RUN COMPLETE — THE REALM IS CLEARED";
+  runComplete();
+}
+/* advance / jump to a realm level: fresh roll (never identical to the
+   level just finished), the field clears, he keeps his HP and the
+   shards on the ground; realm abilities / kills / drafts persist */
+function realmGotoLevel(n) {
+  var d = S && S.dim; if (!S.realm || !d) return;
+  n = Math.max(1, Math.min(16, Math.round(n)));
+  var keepHp = d.hp, keepShards = d.shards, keepFog = S.fogReadyAt, keepSpec = {};
+  Object.keys(S.specialReadyAt || {}).forEach(function (k) { keepSpec[k] = S.specialReadyAt[k]; });
+  var keepWind = d.windLeft, keepWindUsed = d.windUsed;
+  var prevRoll = d.roll, attempt = d.attempt;
+  S.realm.level = n;
+  enterDimension(attempt, prevRoll);
+  var nd = S.dim; if (!nd) return;
+  nd.hp = Math.min(nd.maxHp, keepHp);
+  nd.shards = keepShards || [];
+  nd.windLeft = keepWind; nd.windUsed = keepWindUsed;
+  S.fogReadyAt = keepFog;
+  Object.keys(keepSpec).forEach(function (k) { S.specialReadyAt[k] = keepSpec[k]; });
+  dimRenderChips();
+  dimUpdateHUD();
+  if (n >= 16) dimMsgShow("THE MYSTIC SHADOW", 2400);
+  else dimMsgShow("LEVEL " + n + " — THE MYSTIC SHADOW'S REALM", 2400);
+}
+function realmTimeUp() {
+  if (!S.realm) return;
+  if (S.realm.level >= 15) realmGotoLevel(16);
+  else realmGotoLevel(S.realm.level + 1);
+}
 /* effective slash reach in canvas px: base reach x Long Blades */
 function dimSlashReach(d) { return DIM_SLASH_REACH * d.scale * (1 + 0.25 * dimAbLvl("longblade")); }
 function dimEscalation(timeLeft) {
@@ -9010,6 +9408,10 @@ function dimTeleportFlash(ms) {
 async function enterMysticRealm() {
   S.phase = "realmEntry";
   S.dimReturn = "realm";
+  /* THE REALM STATE (Dungeon 6): 15 levels + her fight. Created here,
+     it lives across every level and death-restart of the realm and is
+     wiped only when the realm is beaten or the run ends. */
+  S.realm = { level: 1, abilities: {}, draftsGiven: 0, kills: 0, blackSpawned: 0 };
   S.dimVisitStartAt = Date.now(); /* the realm visit is realm-frozen time — dimSurvive hands it back to the zone clocks, exactly as for a mystic visit */
   bedStop(); /* the black is silent except for her laugh */
   kfStop();
@@ -9025,6 +9427,7 @@ async function enterMysticRealm() {
   mysticLaughPlay(); /* her laugh, over the black, title showing */
   await waitMs(1500); /* hold the black */
   enterDimension(1, null); /* a FRESH dimension visit: full visit state, specials READY on entry by enterDimension's entry rule */
+  dimMsgShow("LEVEL 1 — THE MYSTIC SHADOW'S REALM", 2400); /* Level 1 starts on realm entry with the level banner */
   rb.style.opacity = "0";
   pTimeout(function () { rb.style.display = "none"; }, 580); /* fade the black back out, revealing the dimension */
 }
@@ -9080,20 +9483,34 @@ function enterDimension(attempt, prevRoll) {
      (attempt 1) starts with an empty dimension pool again. */
   var carryDimAb = (attempt > 1 && S.dim && S.dim.abilities) ? S.dim.abilities : null;
   var carryDimDrafts = (attempt > 1 && S.dim) ? (S.dim.draftsGiven || 0) : 0;
+  /* REALM MODE: the visit state aliases S.realm — abilities, kills and
+     drafts are the realm's own, so they persist across all 15 levels
+     and every death-restart; the level clock is 140s, not DIM_SECONDS.
+     A fresh attempt at a level also restarts that level's BLACK count. */
+  var realmMode = !!(S.realm && S.dimReturn === "realm");
+  if (realmMode) S.realm.blackSpawned = 0;
   dimGen++;
   /* Second Skin: dimension max HP = 100 + 20/level */
   var dimMaxHp = 100 + 20 * abLvl("second");
   S.dim = { gen: dimGen,
-    active: true, attempt: attempt, timeLeft: DIM_SECONDS, hp: dimMaxHp, maxHp: dimMaxHp,
-    roll: roll, zombies: [], parts: [], shards: [], floaters: [], zones: [], fx: [],
+    active: true, attempt: attempt, timeLeft: realmMode ? REALM_SECONDS : DIM_SECONDS, hp: dimMaxHp, maxHp: dimMaxHp,
+    roll: roll, zombies: [], parts: [], shards: [], floaters: [], zones: [], fx: [], stars: [], foes: [],
     px: 120, py: 213, face: 1, slashT: 0, slashSide: 1, slashAnim: 0,
     spawnT: 0, burstT: 2.2, waveT: 10, matT: 0.7, dead: false, W: 240, H: 426, scale: 0.6,
-    visitKills: visitKills, shardsCollected: carryShards, floorCv: null,
+    visitKills: realmMode ? (S.realm.kills || 0) : visitKills, shardsCollected: carryShards, floorCv: null,
     decoy: null, acidUntil: 0, frostGuardUntil: 0, flameRushUntil: 0, noContactUntil: 0,
     chipTick: 0,
     /* dimension rogue abilities (this visit only) + draft state */
-    abilities: carryDimAb || {}, draftsGiven: carryDimDrafts, draftOpen: false,
+    abilities: realmMode ? S.realm.abilities : (carryDimAb || {}), draftsGiven: realmMode ? (S.realm.draftsGiven || 0) : carryDimDrafts, draftOpen: false,
     novaT: 12, windUsed: 0, windLeft: 0, slashCount: 0,
+    /* realm-mode live state (inert in the mid-dungeon dimension):
+       her boss, the tentacle grabs, poison, invisibility, the realm
+       abilities' cycle timers, his thrown stars and enemy stars */
+    boss: null, bossGone: false, grab: null, whipGrab: null,
+    poisonT: 0, poisonTickT: 0, invisCd: 8, invisT: 0,
+    frostNovaT: 14, chillT: 16, cloneT: 18, blinkT: 6, moonT: 5, thornT: 0,
+    orbitA: 0, wakeAcc: 0, rushStacks: 0, rushT: 0,
+    moveDirX: 1, moveDirY: 0, shadowX: 94, shadowY: 213,
     /* AEGIS SHIELD (dimension): aegisT = recharge seconds left (0 =
        charged); aegisFlashT = the absorb flash's remaining draw time.
        Both live on the visit state, so they wipe with the visit's
@@ -9111,6 +9528,10 @@ function enterDimension(attempt, prevRoll) {
   var d = S.dim;
   d.px = d.W / 2; d.py = d.H / 2;
   dimBuildFloor(d);
+  /* LEVEL 16: entering (or death-restarting) her fight builds her
+     fresh — full shield, full HP, the arena cleared to just the two
+     of them */
+  if (realmMode && S.realm.level >= 16) realmMakeBoss(d);
   /* READY ON ENTRY (Jimmy's ruling): the loaded stolen specials are
      READY the moment the dimension starts — their shared countdowns
      are cleared here, on every entry (a fresh visit and every attempt
@@ -9119,6 +9540,9 @@ function enterDimension(attempt, prevRoll) {
      ready: the timestamps are shared realm state, so the ready state
      simply persists back in the realm. */
   (S.stolenLoaded || []).forEach(function (nm) { if (S.specialReadyAt) S.specialReadyAt[nm] = 0; });
+  /* REALM: EVERY owned stolen active rides the same entry rule — all
+     of them are chipped in her realm, so all of them start ready */
+  if (realmMode) Object.keys(S.stolenOwned || {}).forEach(function (nm) { var o = S.stolenOwned[nm]; if (o && o.def && o.def.type === "active" && S.specialReadyAt) S.specialReadyAt[nm] = 0; });
   /* POISON FOG rides the same rule: his own special's realm clock is
      cleared to READY on every dimension entry too — the fog chip
      below reads S.fogReadyAt, the one shared clock both worlds use. */
@@ -9185,6 +9609,13 @@ function dimUpdateHUD() {
   var m = Math.floor(t / 60), s = t % 60;
   $("dimClock").textContent = m + ":" + (s < 10 ? "0" : "") + s;
   $("dimClock").style.color = d.timeLeft <= 21 ? "#ff7a7a" : "#fff"; /* red final-stretch warning: the last ~21s, matching the top escalation step */
+  /* REALM HUD: the current LEVEL rides under the title in realm mode
+     (during her fight it names her); hidden in the plain dimension */
+  var lvEl = $("dimLevel");
+  if (lvEl) {
+    if (isRealm()) { lvEl.style.display = "block"; lvEl.textContent = d.boss ? "THE MYSTIC SHADOW" : ("LEVEL " + (S.realm.level || 1) + " / 15"); }
+    else lvEl.style.display = "none";
+  }
   $("dimAttempt").textContent = d.attempt;
   $("dimScore").textContent = S.score;
   var dk = $("dimKills"); if (dk) dk.textContent = S.kills;
@@ -9222,7 +9653,12 @@ function dimRenderChips() {
   fogBtn.style.borderColor = KINDS.POISON.color;
   fogBtn.addEventListener("click", function (e) { e.stopPropagation(); dimFireFog(); });
   wrap.appendChild(fogBtn);
-  (S.stolenLoaded || []).forEach(function (name) {
+  /* in her realm the chips are Poison Fog + EVERY owned stolen ACTIVE
+     (the keep-2 load flow's eligibility), not only the loaded pair;
+     the mid-dungeon dimension keeps Fog + the loaded pair as always */
+  var chipNames = (S.stolenLoaded || []).slice();
+  if (isRealm()) Object.keys(S.stolenOwned || {}).forEach(function (nm) { var o = S.stolenOwned[nm]; if (o && o.def && o.def.type === "active" && chipNames.indexOf(nm) < 0) chipNames.push(nm); });
+  chipNames.forEach(function (name) {
     var sp = S.stolenOwned[name]; if (!sp) return;
     var b = document.createElement("button");
     b.type = "button"; b.className = "dimChip cooling"; b.dataset.name = name;
@@ -9250,7 +9686,7 @@ function dimRenderAbChips() {
   var wrap = $("dimAbChips"); if (!wrap) return;
   var d = S && S.dim; wrap.innerHTML = "";
   if (!d || !d.abilities) return;
-  DIM_ABILITIES.forEach(function (a) {
+  dimPoolList(d).forEach(function (a) {
     var lv = d.abilities[a.id] || 0; if (!lv) return;
     var chip = document.createElement("span"); chip.className = "dimAbChip";
     var txt = a.name + " Lv" + lv;
@@ -9266,15 +9702,16 @@ function dimRenderAbChips() {
    ONLY this draft gate is 15 — ability-internal cadences that use
    their own kill counts are ability effects, not the draft. ---- */
 function dimPoolOpen(d) {
-  return DIM_ABILITIES.filter(function (a) { return ((d.abilities && d.abilities[a.id]) || 0) < 3; });
+  return dimPoolList(d).filter(function (a) { return ((d.abilities && d.abilities[a.id]) || 0) < 3; });
 }
 function dimMaybeDraft(d) {
   if (!d || d.draftOpen || d.dead || S.phase !== "dimension") return;
   var earned = Math.floor((d.visitKills || 0) / 15);
   if (earned <= (d.draftsGiven || 0)) return;
   var pool = dimPoolOpen(d);
-  if (!pool.length) { d.draftsGiven = earned; return; } /* all maxed: consume the draft silently */
+  if (!pool.length) { d.draftsGiven = earned; if (isRealm() && S.realm) S.realm.draftsGiven = d.draftsGiven; return; } /* all maxed: consume the draft silently */
   d.draftsGiven = (d.draftsGiven || 0) + 1;
+  if (isRealm() && S.realm) S.realm.draftsGiven = d.draftsGiven; /* realm drafts persist across levels and death-restarts */
   openDimDraft(d, pool);
 }
 function openDimDraft(d, pool) {
@@ -9322,6 +9759,11 @@ function dimAddFloater(d, x, y, txt, color) {
    knockback when the hit came from a slash; kills are swept separately */
 function dimDamage(d, z, dmg, fromSlash) {
   if (z.hp <= 0 || dmg <= 0) return;
+  /* a VANISHED disappearing zombie is untargetable — no damage source
+     reaches it; a BLACK zombie NEVER takes damage from any source —
+     every hit only slows it further (dimBlackHit) */
+  if (z.vanished) return;
+  if (z.type === "black") { dimBlackHit(d, z); return; }
   z.hp -= dmg;
   dimAddFloater(d, z.x, z.y - z.size * 0.5 - 2, String(dmg), dmg >= 10 ? "#ffd34d" : "#ffffff");
   if (fromSlash) {
@@ -9360,7 +9802,7 @@ function dimFireSpecial(name) {
      carry an instant FLASH burst (below) — realm and boss-fight
      special numbers are untouched */
   var dmg = Math.round(def.dmg * bossDamageMult(sp) * 1.5);
-  var radius = 135 * d.scale; /* ~135 CSS px, converted like the slash reach */
+  var radius = 135 * d.scale * dimReachMult(d); /* ~135 CSS px, converted like the slash reach (LONG REACH grows it in her realm) */
   var inR = [], outR = [];
   d.zombies.forEach(function (z) {
     var zdx = z.x - d.px, zdy = z.y - d.py, dist = Math.sqrt(zdx * zdx + zdy * zdy);
@@ -9396,6 +9838,12 @@ function dimFireSpecial(name) {
      the (already x1.5) damage again — same fire, same cooldown */
   var flashDmg = Math.round(dmg / 2);
   if (flashDmg > 0) inR.forEach(function (z) { if (z.hp > 0) dimDamage(d, z, flashDmg, false); });
+  /* HER FIGHT: his stolen specials damage the Mystic Shadow too —
+     shield first — with the same realm buffs and flash burst */
+  if (d.boss && !d.bossGone) {
+    var sbdx = d.boss.x - d.px, sbdy = d.boss.y - d.py;
+    if (Math.sqrt(sbdx * sbdx + sbdy * sbdy) <= radius + 16) { dimDamageBoss(d, dmg); if (flashDmg > 0) dimDamageBoss(d, flashDmg); }
+  }
   var survivors = inR.filter(function (z) { return z.hp > 0; });
   /* riders, keyed by the ORIGINAL boss technique (sp.tech) */
   switch (sp.tech) {
@@ -9446,7 +9894,7 @@ function dimFireFog() {
   var d = S.dim; if (!d || !d.active || d.dead) return;
   var now = Date.now();
   if (now < (S.fogReadyAt || 0)) return;
-  var radius = 135 * d.scale; /* the dimension specials' burst radius (x1.5 in the dimension, Jimmy 2026-12-27 night) */
+  var radius = 135 * d.scale * dimReachMult(d); /* the dimension specials' burst radius (x1.5 in the dimension, Jimmy 2026-12-27 night) */
   var inR = [];
   d.zombies.forEach(function (z) {
     var zdx = z.x - d.px, zdy = z.y - d.py, dist = Math.sqrt(zdx * zdx + zdy * zdy);
@@ -9472,6 +9920,11 @@ function dimFireFog() {
   /* FLASH BURST: every zombie still standing inside the scaled
      radius instantly takes 9 more — same fire, same cooldown */
   inR.forEach(function (z) { if (z.hp > 0) dimDamage(d, z, 9, false); });
+  /* HER FIGHT: Poison Fog damages her too — shield first */
+  if (d.boss && !d.bossGone) {
+    var fbdx = d.boss.x - d.px, fbdy = d.boss.y - d.py;
+    if (Math.sqrt(fbdx * fbdx + fbdy * fbdy) <= radius + 16) { dimDamageBoss(d, 18); dimDamageBoss(d, 9); }
+  }
   /* the lingering patch — pause-shifting and the zone tick ride the
      shared list exactly like Scorched Floor's burning zones */
   d.zones.push({ x: d.px, y: d.py, r: radius, until: now + 6000, c1: "rgba(63,174,74,.32)", c2: "rgba(150,255,140,.35)" });
@@ -9481,9 +9934,9 @@ function dimFireFog() {
   dimUpdateHUD();
   SFX.spit();
 }
-function dimSpawnZombie(d, forceSide) {
+function dimSpawnZombie(d, forceSide, forceType) {
   var T = DIM_TEMPERAMENTS[d.roll.temperament];
-  var esc = dimEscalation(d.timeLeft);
+  var esc = dimEsc(d);
   var side = (typeof forceSide === "number") ? forceSide : rnd(0, 3), x, y, m = 16;
   if (side === 0) { x = Math.random() * d.W; y = -m; }
   else if (side === 1) { x = Math.random() * d.W; y = d.H + m; }
@@ -9510,14 +9963,29 @@ function dimSpawnZombie(d, forceSide) {
       y = Math.min(Math.max(y, 4), d.H - 4);
     }
   }
-  var spd = (T.spdMin + Math.random() * (T.spdMax - T.spdMin)) * esc.speed;
-  d.zombies.push({ x: x, y: y, hp: T.hp, maxHp: T.hp, size: T.size, spd: spd, cd: 0, ph: Math.random() * 6.28 });
+  /* realm mode rolls the level's zombie TYPES here (the mid-dungeon
+     dimension always spawns plain regulars); her boss summons never
+     come through this edge spawner */
+  var ztype = "regular";
+  if (typeof forceType === "string" && forceType) ztype = forceType;
+  else if (isRealm() && !d.boss) ztype = realmRollType(d);
+  dimMakeZombie(d, ztype, x, y);
 }
 function dimKillZombie(d, z) {
+  /* a killed tentacle zombie lets go — its grab dies with it */
+  if (d.grab && d.grab.z === z) d.grab = null;
   /* crumbles to pixels — folded into the run totals. Blood Score pays in
      here too: kill score = 10 + 5/level. A blue shard drops where it died. */
-  S.kills += 1; addScore(10 + abLvl("bloodscore") * 5); SFX.crumble();
+  S.kills += 1; addScore(10 + abLvl("bloodscore") * 5 + dimAbLvl("greedfang") * 5); SFX.crumble();
   d.visitKills = (d.visitKills || 0) + 1;
+  if (isRealm() && S.realm) S.realm.kills = d.visitKills; /* realm kills persist across levels and death-restarts */
+  /* VAMPIRE FANG (realm): every 8th / 6th / 4th kill heals +2 HP */
+  var vfLvl = dimAbLvl("vampfang");
+  if (vfLvl > 0 && d.visitKills % [8, 6, 4][vfLvl - 1] === 0) { d.hp = Math.min(d.maxHp, d.hp + 2); dimAddFloater(d, d.px, d.py - 24, "+2 FANG", "#ff8ab0"); }
+  /* GREED FANG (realm): every 25th kill drops a bonus shard worth +25 */
+  if (dimAbLvl("greedfang") > 0 && d.visitKills % 25 === 0) d.shards.push({ x: z.x + 6, y: z.y, mag: false, bonus: true });
+  /* BLOOD RUSH (realm): each kill stacks move speed for 2s */
+  if (dimAbLvl("bloodrush") > 0) { d.rushStacks = Math.min(5, (d.rushStacks || 0) + 1); d.rushT = 2; }
   /* Block Surge: every 15th dimension kill of the visit heals +2/level */
   var bsLvl = abLvl("blocksurge");
   if (bsLvl > 0 && d.visitKills % 15 === 0) d.hp = Math.min(d.maxHp, d.hp + 2 * bsLvl);
@@ -9546,9 +10014,22 @@ function dimFrame(ts) {
      spawner, no zombie movement — until the pick is made */
   if (d.draftOpen) { dimDraw(d); return; }
   var nowMs = Date.now();
-  /* timer */
-  d.timeLeft -= dt;
-  if (d.timeLeft <= 0) { d.timeLeft = 0; dimUpdateHUD(); dimSurvive(); return; }
+  /* POISON (realm): a poison zombie's touch poisons him — -1 HP every
+     0.8s for 5s, green floaters; the ticks can kill (Second Wind saves) */
+  if (d.poisonT > 0) {
+    d.poisonT -= dt;
+    d.poisonTickT += dt;
+    if (d.poisonTickT >= 0.8) { d.poisonTickT -= 0.8; if (dimHurt(d, 1, "-1 POISON", "#5dff8a")) return; }
+    if (d.poisonT <= 0) d.poisonTickT = 0;
+  }
+  /* timer — her boss fight has no survival clock; a realm level's
+     expiry ADVANCES the realm (next level, or her fight after 15)
+     instead of surviving out */
+  if (d.boss) { realmBossUpdate(d, dt, nowMs); if (d.dead) return; }
+  else {
+    d.timeLeft -= dt;
+    if (d.timeLeft <= 0) { d.timeLeft = 0; dimUpdateHUD(); if (isRealm()) { realmTimeUp(); } else { dimSurvive(); } return; }
+  }
   /* movement: drag point, else held keys. Fast Choices: move speed
      x (1 + 0.08/level). */
   var tx = null, ty = null;
@@ -9562,23 +10043,41 @@ function dimFrame(ts) {
   if (tx != null) {
     var dx = tx - d.px, dy = ty - d.py, dist = Math.sqrt(dx * dx + dy * dy);
     var step = DIM_PLAYER_SPEED * (1 + 0.08 * abLvl("fastchoices")) * (1 + 0.12 * dimAbLvl("swift")) * d.scale * dt;
+    /* ADRENAL SURGE (realm): under 30% HP his feet surge too */
+    if (dimAbLvl("adrenal") > 0 && d.hp < d.maxHp * 0.3) step *= 1 + (0.2 + 0.1 * (dimAbLvl("adrenal") - 1));
+    /* BLOOD RUSH (realm): fresh kill stacks speed him up */
+    if (dimAbLvl("bloodrush") > 0 && d.rushT > 0) step *= 1 + Math.min(5, d.rushStacks || 0) * (0.06 + 0.02 * (dimAbLvl("bloodrush") - 1));
+    /* GRABBED (tentacle / her whip): he is rooted — no movement at all */
+    if (d.grab || d.whipGrab) step = 0;
     if (dist > 2) {
       var mv = Math.min(step, dist);
       d.px += dx / dist * mv; d.py += dy / dist * mv;
+      d.moveDirX = dx / dist; d.moveDirY = dy / dist;
+      /* EMBER WAKE (realm): moving lays burning ground behind him —
+         a zone every ~10 canvas px travelled, ticking 2 dps */
+      var ewLvl = dimAbLvl("emberwake");
+      if (ewLvl > 0 && mv > 0) {
+        d.wakeAcc = (d.wakeAcc || 0) + mv;
+        if (d.wakeAcc >= 10) { d.wakeAcc = 0; d.zones.push({ x: d.px, y: d.py, r: 13 * dimReachMult(d), until: nowMs + (3 + (ewLvl - 1)) * 1000, dps: 2, c1: "rgba(224,110,30,.30)", c2: "rgba(255,170,60,.35)" }); }
+      }
       if (Math.abs(dx) > 2) d.face = dx > 0 ? 1 : -1;
     }
     d.px = Math.min(Math.max(d.px, 12), d.W - 12);
     d.py = Math.min(Math.max(d.py, 12), d.H - 12);
   }
+  /* SECOND SHADOW (realm): the shadow copy trails ~26 canvas px behind him */
+  d.shadowX = d.px - (d.moveDirX || d.face || 1) * 26;
+  d.shadowY = d.py - (d.moveDirY || 0) * 26;
   if (d.matT > 0) d.matT -= dt;
   /* spawning — STREAM trickles at 0.60/rate; BURSTS drop 12–20 at once,
      all from ONE rolled side, every max(1.1, 8.8/rate)s; WAVES trickle
      at 0.90/rate plus a rolled wave of 10x rate + 6 every 10s. Rates
      already carry the escalation + temperament multipliers. */
   var T = DIM_TEMPERAMENTS[d.roll.temperament];
-  var esc = dimEscalation(d.timeLeft);
+  var esc = dimEsc(d);
   var rate = T.spawnMult * esc.spawn;
-  if (d.roll.spawn === "STREAM") {
+  if (d.boss) { /* her fight: no ambient spawner — only her summons (realmBossUpdate) */ }
+  else if (d.roll.spawn === "STREAM") {
     d.spawnT -= dt;
     if (d.spawnT <= 0) { dimSpawnZombie(d); d.spawnT = 0.60 / rate; }
   } else if (d.roll.spawn === "BURSTS") {
@@ -9599,7 +10098,12 @@ function dimFrame(ts) {
   if (d.slashT <= 0) {
     /* TWIN DAGGERS (dimension): cadence tightens to 0.36 / 0.30 / 0.25s */
     var twDag = dimAbLvl("twindag");
-    d.slashT = twDag >= 3 ? 250 : twDag === 2 ? 300 : twDag === 1 ? 360 : DIM_SLASH_MS;
+    var slashBase = twDag >= 3 ? 250 : twDag === 2 ? 300 : twDag === 1 ? 360 : DIM_SLASH_MS;
+    /* SWIFT HANDS (realm): cadence tightens a further 8% per level,
+       multiplying with Twin Daggers; ADRENAL SURGE quickens it too */
+    slashBase *= (1 - 0.08 * dimAbLvl("swifthands"));
+    if (dimAbLvl("adrenal") > 0 && d.hp < d.maxHp * 0.3) slashBase /= (1 + (0.2 + 0.1 * (dimAbLvl("adrenal") - 1)));
+    d.slashT = Math.max(120, Math.round(slashBase));
     d.slashCount = (d.slashCount || 0) + 1;
     d.slashSide = -d.slashSide;
     d.slashAnim = 0.18;
@@ -9607,6 +10111,29 @@ function dimFrame(ts) {
     var slashDmg = DIM_SLASH_DMG + abLvl("heavy");
     if (d.roll.temperament === "BRUTE") slashDmg += 2 * abLvl("bane");
     if (nowMs < d.flameRushUntil) slashDmg *= 2;
+    /* GRABBED: every auto-slash strikes the grabbing tentacle instead
+       of the horde — 5 strikes break a tentacle zombie's tentacle
+       (freeing him + stunning it); 3 strikes break her whip's root */
+    var grabbedSlash = !!(d.grab || d.whipGrab);
+    if (d.grab) {
+      var gz = d.grab.z;
+      d.grab.strikes++;
+      d.fx.push({ x: (d.px + gz.x) / 2, y: (d.py + gz.y) / 2, r: 10, color: "#c9a7ff", life: 0.2, max: 0.2 });
+      SFX.whoosh("slash");
+      if (d.grab.strikes >= 5) {
+        gz.tentacles = Math.max(0, (gz.tentacles || 1) - 1);
+        gz.stunT = 2; gz.grabT = 6; gz.teleT = 0;
+        dimAddFloater(d, gz.x, gz.y - 12, "TENTACLE BROKEN", "#c9a7ff");
+        d.grab = null;
+        grabbedSlash = false;
+      }
+    } else if (d.whipGrab) {
+      d.whipGrab.strikes++;
+      if (d.boss) d.fx.push({ x: d.boss.x, y: d.boss.y, r: 14, color: "#c9a7ff", life: 0.2, max: 0.2 });
+      SFX.whoosh("slash");
+      if (d.whipGrab.strikes >= 3) { d.whipGrab = null; grabbedSlash = false; dimAddFloater(d, d.px, d.py - 18, "BROKE FREE", "#c9a7ff"); }
+    }
+    if (grabbedSlash) reach = -999; /* rooted: the slash spends itself on the hold, nothing else is hit */
     var hitSet = [], hitAny = false;
     d.zombies.forEach(function (z) {
       var zdx = z.x - d.px, zdy = z.y - d.py;
@@ -9640,6 +10167,39 @@ function dimFrame(ts) {
       cands2.sort(function (a, b) { return a._dist - b._dist; });
       cands2.slice(0, wideLvl2).forEach(function (z) { dimDamage(d, z, slashDmg, true); hitSet.push(z); hitAny = true; });
     }
+    /* SECOND SHADOW (realm): the trailing shadow slashes with him —
+       the same strike lands again at the shadow's position */
+    if (!grabbedSlash && dimAbLvl("secondshadow") > 0) {
+      d.zombies.forEach(function (z) {
+        if (z.hp <= 0 || z.vanished) return;
+        var sx2 = z.x - d.shadowX, sy2 = z.y - d.shadowY;
+        if (Math.sqrt(sx2 * sx2 + sy2 * sy2) <= reach + z.size * 0.5) { dimDamage(d, z, slashDmg, true); if (hitSet.indexOf(z) < 0) hitSet.push(z); hitAny = true; }
+      });
+    }
+    /* CHAIN SPARK (realm): slash hits can arc 4 damage to the nearest
+       other zombie within 90 canvas px */
+    var csLvl = dimAbLvl("chainspark");
+    if (!grabbedSlash && csLvl > 0 && hitSet.length) {
+      var csChance = 0.2 + 0.1 * (csLvl - 1);
+      hitSet.slice().forEach(function (hz) {
+        if (Math.random() >= csChance) return;
+        var best = null, bd2 = 90;
+        d.zombies.forEach(function (z) {
+          if (z === hz || z.hp <= 0 || z.vanished || hitSet.indexOf(z) >= 0) return;
+          var cdx = z.x - hz.x, cdy = z.y - hz.y, cdd = Math.sqrt(cdx * cdx + cdy * cdy);
+          if (cdd < bd2) { bd2 = cdd; best = z; }
+        });
+        if (best) { dimDamage(d, best, 4, false); d.fx.push({ x: best.x, y: best.y, r: 9, color: "#8fd8ff", life: 0.2, max: 0.2 }); }
+      });
+    }
+    /* STAR SPREAD (realm): every slash throws its fan of stars */
+    var ssLvl = dimAbLvl("starspread");
+    if (!grabbedSlash && ssLvl > 0) realmThrowStars(d, ssLvl, slashDmg);
+    /* HER FIGHT: his slash strikes her too — shield first */
+    if (!grabbedSlash && d.boss && !d.bossGone) {
+      var hdx = d.boss.x - d.px, hdy = d.boss.y - d.py;
+      if (Math.sqrt(hdx * hdx + hdy * hdy) <= reach + 16) { dimDamageBoss(d, slashDmg); hitAny = true; }
+    }
     if (hitAny) SFX.whoosh("slash");
     dimSweepDead(d);
   }
@@ -9655,7 +10215,7 @@ function dimFrame(ts) {
     d.novaT -= dt;
     if (d.novaT <= 0) {
       d.novaT = 12;
-      var novaR = dimSlashReach(d) * 1.5;
+      var novaR = dimSlashReach(d) * 1.5 * dimReachMult(d);
       var novaDmg = 3 + 2 * (novaLvl - 1);
       d.fx.push({ x: d.px, y: d.py, r: novaR, color: "#8fd8ff", life: 0.3, max: 0.3 });
       d.zombies.forEach(function (z) {
@@ -9666,6 +10226,82 @@ function dimFrame(ts) {
       dimSweepDead(d);
     }
   }
+  /* REALM ABILITY CYCLES — every one is gated on its own level, and
+     none of these ids exist in the mid-dungeon dimension's pool, so
+     the plain dimension never runs any of this */
+  var abT;
+  /* INVISIBILITY: cycles — invisible 3s (+1/Lv) every 22s (-2s/Lv) */
+  abT = dimAbLvl("invis");
+  if (abT > 0) {
+    if (d.invisT > 0) { d.invisT -= dt; }
+    else { d.invisCd -= dt; if (d.invisCd <= 0) { d.invisT = 3 + (abT - 1); d.invisCd = 22 - 2 * (abT - 1); dimAddFloater(d, d.px, d.py - 20, "INVISIBLE", "#c9a7ff"); } }
+  } else if (d.invisT > 0) d.invisT = 0;
+  /* FROST NOVA: every 14s, zombies within slash reach +60% halt */
+  abT = dimAbLvl("frostnova");
+  if (abT > 0) {
+    d.frostNovaT -= dt;
+    if (d.frostNovaT <= 0) {
+      d.frostNovaT = 14;
+      var fnR = dimSlashReach(d) * 1.6 * dimReachMult(d), fnDur = (2 + 0.5 * (abT - 1)) * 1000;
+      d.fx.push({ x: d.px, y: d.py, r: fnR, color: "#bfe3ec", life: 0.3, max: 0.3 });
+      d.zombies.forEach(function (z) { if (z.vanished) return; var ndx = z.x - d.px, ndy = z.y - d.py; if (Math.sqrt(ndx * ndx + ndy * ndy) <= fnR + z.size * 0.5) z.haltUntil = nowMs + fnDur; });
+      dimAddFloater(d, d.px, d.py - 20, "FROST NOVA", "#bfe3ec");
+      SFX.whoosh("slash");
+    }
+  }
+  /* GRAVE CHILL (realm): every 16s ALL zombies slow for 3s */
+  abT = dimAbLvl("gravechill");
+  if (abT > 0) {
+    d.chillT -= dt;
+    if (d.chillT <= 0) {
+      d.chillT = 16;
+      var chillF = 1 - (0.4 + 0.1 * (abT - 1));
+      d.zombies.forEach(function (z) { z.slowUntil = nowMs + 3000; z.slowF = chillF; });
+      d.fx.push({ x: d.px, y: d.py, r: 62, color: "#bfe3ec", life: 0.35, max: 0.35 });
+      dimAddFloater(d, d.px, d.py - 20, "GRAVE CHILL", "#bfe3ec");
+    }
+  }
+  /* SHADOW CLONE: every 18s a clone draws the horde (decoy machinery) */
+  abT = dimAbLvl("shadowclone");
+  if (abT > 0) {
+    d.cloneT -= dt;
+    if (d.cloneT <= 0) { d.cloneT = 18; d.decoy = { x: d.px, y: d.py, until: nowMs + (6 + 2 * (abT - 1)) * 1000 }; dimAddFloater(d, d.px, d.py - 20, "SHADOW CLONE", "#c9a7ff"); }
+  }
+  /* BLINK STEP: blink ~70 canvas px, bursting 3 where he stood */
+  abT = dimAbLvl("blinkstep");
+  if (abT > 0) {
+    d.blinkT -= dt;
+    if (d.blinkT <= 0) {
+      d.blinkT = 10 - 2 * (abT - 1);
+      var bx0 = d.px, by0 = d.py;
+      d.zombies.forEach(function (z) { if (z.vanished) return; var bdx = z.x - bx0, bdy = z.y - by0; if (Math.sqrt(bdx * bdx + bdy * bdy) <= dimSlashReach(d) + z.size * 0.5) dimDamage(d, z, 3, false); });
+      if (d.boss && !d.bossGone) { var bbd = Math.sqrt((d.boss.x - bx0) * (d.boss.x - bx0) + (d.boss.y - by0) * (d.boss.y - by0)); if (bbd <= dimSlashReach(d) + 16) dimDamageBoss(d, 3); }
+      var bAng = dimDrag.active ? Math.atan2(dimDrag.y - d.py, dimDrag.x - d.px) : Math.atan2(d.moveDirY || 0, d.moveDirX || d.face || 1);
+      d.px = Math.min(Math.max(d.px + Math.cos(bAng) * 70, 12), d.W - 12);
+      d.py = Math.min(Math.max(d.py + Math.sin(bAng) * 70, 12), d.H - 12);
+      d.fx.push({ x: bx0, y: by0, r: 18, color: "#c9a7ff", life: 0.3, max: 0.3 });
+      dimSweepDead(d);
+    }
+  }
+  /* THORN AURA: ticks 1 damage every 0.5s inside the aura */
+  abT = dimAbLvl("thorn");
+  if (abT > 0) {
+    d.thornT -= dt;
+    if (d.thornT <= 0) {
+      d.thornT = 0.5;
+      var tR = (40 + 8 * (abT - 1)) * dimReachMult(d);
+      d.zombies.forEach(function (z) { if (z.vanished || z.hp <= 0) return; var tdx = z.x - d.px, tdy = z.y - d.py; if (Math.sqrt(tdx * tdx + tdy * tdy) <= tR + z.size * 0.5) dimDamage(d, z, 1, false); });
+      dimSweepDead(d);
+    }
+  }
+  /* MOONLIGHT REGEN: +1 HP every 5s / 4s / 3s */
+  abT = dimAbLvl("moonlight");
+  if (abT > 0) {
+    d.moonT -= dt;
+    if (d.moonT <= 0) { d.moonT = 6 - abT; if (d.hp < d.maxHp) { d.hp = Math.min(d.maxHp, d.hp + 1); dimAddFloater(d, d.px, d.py - 20, "+1 MOONLIGHT", "#c9e8ff"); dimUpdateHUD(); } }
+  }
+  /* BLOOD RUSH: the stacks fade when the 2s window lapses */
+  if (d.rushT > 0) { d.rushT -= dt; if (d.rushT <= 0) d.rushStacks = 0; }
   /* damage-over-time ticks (Venom Edge / Fog Veil / Ember Heart) and
      Scorched Floor burning-zone ticks */
   for (var di2 = 0; di2 < d.zombies.length; di2++) {
@@ -9673,16 +10309,16 @@ function dimFrame(ts) {
     if (dz.dotUntil && nowMs < dz.dotUntil && dz.dotDps) {
       dz.dotAcc = (dz.dotAcc || 0) + dz.dotDps * dt;
       var whole = Math.floor(dz.dotAcc);
-      if (whole > 0) { dz.dotAcc -= whole; dz.hp -= whole; }
+      if (whole > 0) { dz.dotAcc -= whole; if (dz.type === "black") dimBlackHit(d, dz); else if (!dz.vanished) dz.hp -= whole; }
     }
     for (var zi2 = 0; zi2 < d.zones.length; zi2++) {
       var zn = d.zones[zi2];
       if (nowMs < zn.until) {
         var zdx2 = dz.x - zn.x, zdy2 = dz.y - zn.y;
         if (Math.sqrt(zdx2 * zdx2 + zdy2 * zdy2) <= zn.r + dz.size * 0.5) {
-          dz.zoneAcc = (dz.zoneAcc || 0) + 3 * dt;
+          dz.zoneAcc = (dz.zoneAcc || 0) + (zn.dps || 3) * dt;
           var zw = Math.floor(dz.zoneAcc);
-          if (zw > 0) { dz.zoneAcc -= zw; dz.hp -= zw; }
+          if (zw > 0) { dz.zoneAcc -= zw; if (dz.type === "black") dimBlackHit(d, dz); else if (!dz.vanished) dz.hp -= zw; }
         }
       }
     }
@@ -9698,20 +10334,85 @@ function dimFrame(ts) {
   var acidOn = nowMs < d.acidUntil;
   for (var i = 0; i < d.zombies.length; i++) {
     var z = d.zombies[i];
-    var halted = z.haltUntil && nowMs < z.haltUntil;
+    /* DISAPPEARING (realm): visible ~3s, vanished ~1.5s (not drawn,
+       untargetable, no contact), then it pops back in at a random
+       spot 80–130 canvas px from him */
+    if (z.type === "disappearing") {
+      z.cycT -= dt;
+      if (z.vanished) {
+        if (z.cycT <= 0) {
+          var pa2 = Math.random() * 6.283, pd2 = 80 + Math.random() * 50;
+          z.x = Math.min(Math.max(d.px + Math.cos(pa2) * pd2, 8), d.W - 8);
+          z.y = Math.min(Math.max(d.py + Math.sin(pa2) * pd2, 8), d.H - 8);
+          z.vanished = false; z.cycT = 3;
+          d.fx.push({ x: z.x, y: z.y, r: 12, color: "#c9a7ff", life: 0.3, max: 0.3 });
+        }
+        continue;
+      }
+      if (z.cycT <= 0) { z.vanished = true; z.cycT = 1.5; continue; }
+    }
+    if ((z.stunT || 0) > 0) z.stunT -= dt; /* a tentacle-broken zombie staggers */
+    var halted = (z.haltUntil && nowMs < z.haltUntil) || (z.stunT || 0) > 0;
     var gx = decoyOn ? d.decoy.x : d.px, gy = decoyOn ? d.decoy.y : d.py;
+    /* INVISIBILITY (realm): with no decoy up, the horde cannot target
+       him — zombies drift on their own sway instead */
+    if (!decoyOn && d.invisT > 0) { gx = z.x + Math.cos(z.ph) * 40; gy = z.y + Math.sin(z.ph) * 40; }
     var zx = gx - z.x, zy = gy - z.y, zl = Math.sqrt(zx * zx + zy * zy) || 1;
     var spdF = halted ? 0 : ((z.slowUntil && nowMs < z.slowUntil) ? (z.slowF || 0.5) : 1);
-    z.x += zx / zl * z.spd * spdF * dt; z.y += zy / zl * z.spd * spdF * dt;
+    /* SHOOTING STAR (realm): it keeps its distance — backs off inside
+       ~80 canvas px, approaches beyond ~110 — and fires an 8-way star
+       burst every 3.0s */
+    if (z.type === "star" && !halted) {
+      var sdx2 = d.px - z.x, sdy2 = d.py - z.y, sdist2 = Math.sqrt(sdx2 * sdx2 + sdy2 * sdy2) || 1;
+      var sdir2 = sdist2 < 80 ? -1 : (sdist2 > 110 ? 1 : 0);
+      if (sdir2 !== 0) { z.x += sdx2 / sdist2 * z.spd * spdF * dt * sdir2; z.y += sdy2 / sdist2 * z.spd * spdF * dt * sdir2; }
+      z.shootT = (z.shootT == null ? 3 : z.shootT) - dt;
+      if (z.shootT <= 0) { z.shootT = 3.0; realmFireStar8(d, z); }
+    } else {
+      z.x += zx / zl * z.spd * spdF * dt; z.y += zy / zl * z.spd * spdF * dt;
+    }
     z.ph += dt * 5;
     if (z.cd > 0) z.cd -= dt;
     var pdx = d.px - z.x, pdy = d.py - z.y, pdist = Math.sqrt(pdx * pdx + pdy * pdy);
-    if (!halted && pdist < touchR + z.size * 0.5 && z.cd <= 0 && d.matT <= 0) {
+    /* TENTACLE (realm): every ~3.5s a tentacle lashes — 0.35s
+       telegraph, then the grab lands: he is rooted and bleeds 2 per
+       0.8s until 5 slash strikes break the tentacle. One grab at a
+       time in the whole realm; after a break it waits ~6s */
+    if (z.type === "tentacle" && !halted) {
+      if ((z.teleT || 0) > 0) {
+        z.teleT -= dt;
+        if (z.teleT <= 0 && !d.grab && (z.tentacles || 0) > 0) { d.grab = { z: z, strikes: 0, tickT: 0 }; dimAddFloater(d, d.px, d.py - 20, "GRABBED!", "#ff6b6b"); SFX.clang(true); }
+      } else if (!d.grab && (z.tentacles || 0) > 0 && (z.stunT || 0) <= 0) {
+        z.grabT = (z.grabT == null ? 3.5 : z.grabT) - dt;
+        if (z.grabT <= 0) { z.teleT = 0.35; z.grabT = 3.5; }
+      }
+    }
+    /* FIRE SUICIDE (realm): inside ~46px (CSS x scale, like the
+       special radius) or on touch, a 0.5s fuse lights — then it
+       bursts: 12 damage inside ~70px, and it dies either way. Killed
+       during the fuse, it dies WITHOUT exploding */
+    if (z.type === "suicide" && z.hp > 0) {
+      if (z.fuseT == null && pdist < 46 * d.scale + z.size * 0.5) { z.fuseT = 0.5; SFX.clang(false); dimAddFloater(d, z.x, z.y - 12, "!", "#ffb066"); }
+      if (z.fuseT != null) {
+        z.fuseT -= dt;
+        if (z.fuseT <= 0) {
+          z.fuseT = null; z.hp = 0;
+          d.fx.push({ x: z.x, y: z.y, r: 70 * d.scale, color: "#ff7a2a", life: 0.35, max: 0.35 });
+          for (var spt = 0; spt < 10; spt++) d.parts.push({ x: z.x, y: z.y, vx: rnd(-50, 50), vy: rnd(-50, 10), life: 0.5, c: spt % 2 ? "#ff7a2a" : "#ffd34d" });
+          SFX.hit(true);
+          if (pdist < 70 * d.scale + z.size * 0.5) { if (dimHurt(d, 12, "-12 BLAST", "#ff7a2a")) { dimSweepDead(d); return; } }
+        }
+      }
+    }
+    if (!halted && z.hp > 0 && pdist < touchR + z.size * 0.5 && z.cd <= 0 && d.matT <= 0) {
       z.cd = DIM_CONTACT_CD;
+      /* POISON (realm): the touch also poisons him — 5s, refreshed by
+         a new touch (the ticks run at the top of the frame) */
+      if (z.type === "poison" && nowMs >= d.noContactUntil && !(d.invisT > 0)) { if (!(d.poisonT > 0)) dimAddFloater(d, d.px, d.py - 24, "POISONED", "#5dff8a"); d.poisonT = 5; d.poisonTickT = 0; }
       /* contact damage: base 6, Stone Skin -2/level, Wide Guard -1/level,
          Frost Guard halves what remains, floor 1; Veil Step = no damage */
       var cdmg = 0;
-      if (nowMs >= d.noContactUntil) {
+      if (nowMs >= d.noContactUntil && !(d.invisT > 0)) { /* INVISIBILITY (realm): while he is unseen, a touch deals no damage at all */
         var aegisLvl = dimAbLvl("aegis");
         if (aegisLvl > 0 && (d.aegisT || 0) <= 0) {
           /* AEGIS SHIELD (dimension): the guard shield riding at his
@@ -9731,6 +10432,7 @@ function dimFrame(ts) {
           cdmg = DIM_CONTACT_DMG - stoneLvl * 2 - wideLvl * 1;
           if (nowMs < d.frostGuardUntil) cdmg = cdmg * 0.5;
           cdmg -= dimAbLvl("wraps"); /* THICK WRAPS (dimension): -1/level */
+          cdmg -= dimAbLvl("bonearmor"); /* BONE ARMOR (realm): a further -1/level — the floor of 1 below still holds */
           cdmg = Math.max(1, cdmg);
           d.hp -= cdmg;
           dimAddFloater(d, d.px, d.py - 14, "-" + Math.round(cdmg), "#ff6b6b");
@@ -9758,11 +10460,20 @@ function dimFrame(ts) {
       }
     }
   }
+  /* TENTACLE GRAB ticks: rooted, he bleeds 2 every 0.8s until the
+     tentacle breaks; her whip's root simply times out at 1.5s */
+  if (d.grab) {
+    d.grab.tickT += dt;
+    if (d.grab.tickT >= 0.8) { d.grab.tickT -= 0.8; if (dimHurt(d, 2, "-2", "#ff6b6b")) { d.grab = null; return; } }
+  }
+  if (d.whipGrab) { d.whipGrab.t -= dt; if (d.whipGrab.t <= 0) d.whipGrab = null; }
+  /* his stars, her stars, and the orbit star fly here */
+  if (realmUpdateStars(d, dt, nowMs)) return;
   dimSweepDead(d);
   /* shards: linger on the floor; within ~70 CSS px (x1.6 per SHARD
      MAGNET level) they magnetize and fly to the player; pickup pays
      5 + 5 per GREED SHARDS level */
-  var magR = 70 * d.scale * Math.pow(1.6, dimAbLvl("magnet"));
+  var magR = 70 * d.scale * Math.pow(1.6, dimAbLvl("magnet")) * Math.pow(1.7, dimAbLvl("magnetcore")); /* MAGNET CORE (realm): x1.7 per level on top */
   for (var si = d.shards.length - 1; si >= 0; si--) {
     var sh = d.shards[si];
     var sdx = d.px - sh.x, sdy = d.py - sh.y, sdist = Math.sqrt(sdx * sdx + sdy * sdy) || 1;
@@ -9770,7 +10481,7 @@ function dimFrame(ts) {
     if (sh.mag) {
       var sstep = 300 * d.scale * dt;
       sh.x += sdx / sdist * Math.min(sstep, sdist); sh.y += sdy / sdist * Math.min(sstep, sdist);
-      if (sdist < 10) { d.shards.splice(si, 1); var shardVal = 5 + 5 * dimAbLvl("greed"); addScore(shardVal); dimAddFloater(d, d.px, d.py - 18, "+" + shardVal, "#7fd8ff");
+      if (sdist < 10) { d.shards.splice(si, 1); var shardVal = 5 + 5 * dimAbLvl("greed") + dimAbLvl("magnetcore") + (sh.bonus ? 25 : 0); addScore(shardVal); dimAddFloater(d, d.px, d.py - 18, "+" + shardVal, sh.bonus ? "#ffd34d" : "#7fd8ff");
         /* SHARDS HEAL (Jimmy, 2026-12-27 night): every 10 shards
            COLLECTED this visit (magnet pickup only — never on drop)
            heals the dimension HP pool +5, announced in green */
@@ -9799,7 +10510,7 @@ function dimDie() {
   var d = S.dim; if (!d || d.dead) return;
   d.dead = true;
   S.phase = "dimdead";
-  dimMsgShow("THE DIMENSION HOLDS YOU", 1600);
+  dimMsgShow(isRealm() ? "THE REALM HOLDS YOU" : "THE DIMENSION HOLDS YOU", 1600); /* realm death restarts THAT level — never RUN OVER */
   SFX.sting();
   pTimeout(function () {
     if (!S.dim || S.dim !== d) return;
@@ -9880,6 +10591,7 @@ async function dimSurvive() {
     return;
   }
   /* dimReturn "realm": her realm survived — the run is complete */
+  S.realm = null; /* realm abilities wipe as the realm ends */
   var h = $("completeHeading"); if (h) h.textContent = "RUN COMPLETE — THE REALM IS CLEARED";
   runComplete();
 }
@@ -9903,8 +10615,8 @@ function dimDraw(d) {
   /* dropped shards: small glowing blue diamonds on the floor */
   for (i = 0; i < d.shards.length; i++) {
     var sh = d.shards[i], sx = Math.round(sh.x), sy = Math.round(sh.y);
-    ctx.fillStyle = "#2f7fd0"; ctx.beginPath(); ctx.moveTo(sx, sy - 4); ctx.lineTo(sx + 3, sy); ctx.lineTo(sx, sy + 4); ctx.lineTo(sx - 3, sy); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = "#9fe0ff"; ctx.fillRect(sx - 1, sy - 2, 2, 2);
+    ctx.fillStyle = sh.bonus ? "#d8a02f" : "#2f7fd0"; ctx.beginPath(); ctx.moveTo(sx, sy - 4); ctx.lineTo(sx + 3, sy); ctx.lineTo(sx, sy + 4); ctx.lineTo(sx - 3, sy); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = sh.bonus ? "#ffe98a" : "#9fe0ff"; ctx.fillRect(sx - 1, sy - 2, 2, 2);
   }
   /* THE MYSTIC SHADOW — scenery silhouette looming at the top edge.
      Pure scenery: no interaction, no HP, never drawn as a target. */
@@ -9918,15 +10630,46 @@ function dimDraw(d) {
   /* zombies (top-down mummies: tan/grey bandage bodies) */
   for (i = 0; i < d.zombies.length; i++) {
     var z = d.zombies[i], s = z.size, wob = Math.sin(z.ph) * 1.5;
+    if (z.vanished) continue; /* a vanished disappearing zombie is nowhere */
     var zx2 = Math.round(z.x - s / 2), zy2 = Math.round(z.y - s / 2);
     ctx.fillStyle = "rgba(0,0,0,.4)"; ctx.fillRect(zx2 + 1, zy2 + s - 1, s, 3);
-    ctx.fillStyle = "#b3a284"; ctx.fillRect(zx2, zy2, s, s);
+    /* realm types wear their own tints over the bandage body */
+    var zBody = z.type === "black" ? "#060606" : z.type === "poison" ? "#93b464" : z.type === "suicide" ? "#cf7046" : z.type === "star" ? "#93a5c4" : z.type === "tentacle" ? "#a8916e" : "#b3a284";
+    if (z.type === "suicide" && z.fuseT != null && Math.floor(nowMs / 90) % 2 === 0) zBody = "#fff2d8"; /* the lit fuse flashes */
+    ctx.fillStyle = zBody; ctx.fillRect(zx2, zy2, s, s);
     ctx.fillStyle = "#8f8168"; ctx.fillRect(zx2, zy2 + Math.round(s * .34), s, 2); ctx.fillRect(zx2, zy2 + Math.round(s * .68), s, 2);
     ctx.fillStyle = "#d6c9a8"; ctx.fillRect(zx2 + 2, zy2 + 2, s - 4, 3);
     ctx.fillStyle = "#5c5340"; ctx.fillRect(zx2 + Math.round(s * .3), zy2 + Math.round(s * .42), 2, 2); ctx.fillRect(zx2 + Math.round(s * .62), zy2 + Math.round(s * .42), 2, 2);
     ctx.fillStyle = "#a3946f"; ctx.fillRect(zx2 - 2, zy2 + Math.round(s * .4) + Math.round(wob), 3, Math.round(s * .45)); ctx.fillRect(zx2 + s - 1, zy2 + Math.round(s * .4) - Math.round(wob), 3, Math.round(s * .45));
     if (z.frozenUntil && nowMs < z.frozenUntil) { ctx.fillStyle = "rgba(160,220,245,.55)"; ctx.fillRect(zx2 - 1, zy2 - 1, s + 2, s + 2); }
     if (z.hp < z.maxHp) { ctx.fillStyle = "#3a0d10"; ctx.fillRect(zx2, zy2 - 4, s, 2); ctx.fillStyle = "#d8232a"; ctx.fillRect(zx2, zy2 - 4, Math.round(s * z.hp / z.maxHp), 2); }
+    /* realm type marks, drawn over the body */
+    if (z.type === "black") { /* pure black — the bandage detail is swallowed */
+      ctx.fillStyle = "#050505"; ctx.fillRect(zx2 - 1, zy2 - 1, s + 2, s + 2);
+      ctx.fillStyle = "#33333f"; ctx.fillRect(zx2 + Math.round(s * .3), zy2 + Math.round(s * .42), 2, 2); ctx.fillRect(zx2 + Math.round(s * .62), zy2 + Math.round(s * .42), 2, 2);
+    }
+    if (z.type === "shielded") { /* a grey shield plate on the side facing him */
+      var sang = Math.atan2(d.py - z.y, d.px - z.x);
+      var shx = Math.round(z.x + Math.cos(sang) * (s / 2 + 1)), shy = Math.round(z.y + Math.sin(sang) * (s / 2 + 1));
+      ctx.fillStyle = "#c7ccd4"; ctx.fillRect(shx - 3, shy - 5, 6, 10);
+      ctx.fillStyle = "#7d8590"; ctx.fillRect(shx - 3, shy - 5, 6, 2); ctx.fillRect(shx - 1, shy - 2, 2, 5);
+    }
+    if (z.type === "tentacle") { /* its remaining tentacles writhe around it */
+      ctx.strokeStyle = "#6e5844"; ctx.lineWidth = 2;
+      for (var tni = 0; tni < (z.tentacles || 0); tni++) { var ta2 = z.ph + tni * 2.1; ctx.beginPath(); ctx.moveTo(z.x, z.y); ctx.lineTo(z.x + Math.cos(ta2) * (s + 6), z.y + Math.sin(ta2) * (s + 6)); ctx.stroke(); }
+      ctx.lineWidth = 1;
+      if ((z.teleT || 0) > 0) { /* the lash telegraph: a line reaching for him */
+        ctx.strokeStyle = "rgba(201,167,255,.85)"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(z.x, z.y); ctx.lineTo(d.px, d.py); ctx.stroke(); ctx.lineWidth = 1;
+      }
+    }
+    if (z.type === "star") { ctx.fillStyle = "#ffe98a"; var stx = Math.round(z.x), sty = Math.round(z.y - s / 2 - 4); ctx.fillRect(stx - 1, sty - 3, 2, 6); ctx.fillRect(stx - 3, sty - 1, 6, 2); }
+    if (z.type === "poison") { ctx.fillStyle = "#5dff8a"; ctx.fillRect(zx2 + 2, zy2 - 3, 2, 2); ctx.fillRect(zx2 + s - 4, zy2 - 3, 2, 2); }
+  }
+  /* the tentacle holding him: a thick violet rope from it to him */
+  if (d.grab && d.grab.z) {
+    ctx.strokeStyle = "rgba(150,90,255,.9)"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(d.grab.z.x, d.grab.z.y); ctx.lineTo(d.px, d.py); ctx.stroke(); ctx.lineWidth = 1;
   }
   /* Shadow Double decoy: a violet ghost samurai holding the horde's eye */
   if (d.decoy && nowMs < d.decoy.until) {
@@ -9943,8 +10686,73 @@ function dimDraw(d) {
   }
   /* particles */
   for (i = 0; i < d.parts.length; i++) { var p = d.parts[i]; ctx.fillStyle = p.c; ctx.fillRect(Math.round(p.x), Math.round(p.y), 3, 3); }
+  /* THORN AURA (realm): the aura ring reads at a glance */
+  var thornLvlD = dimAbLvl("thorn");
+  if (thornLvlD > 0) {
+    ctx.strokeStyle = "rgba(120,220,120,.5)"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(d.px, d.py, (40 + 8 * (thornLvlD - 1)) * dimReachMult(d), 0, 6.29); ctx.stroke();
+  }
+  /* his thrown stars (silver) and enemy stars (ember) */
+  for (i = 0; i < d.stars.length; i++) {
+    var pst = d.stars[i], psx = Math.round(pst.x), psy = Math.round(pst.y);
+    ctx.fillStyle = "#e8eef5"; ctx.fillRect(psx - 1, psy - 4, 2, 8); ctx.fillRect(psx - 4, psy - 1, 8, 2);
+    ctx.fillStyle = "#8fa5bd"; ctx.fillRect(psx - 1, psy - 1, 2, 2);
+  }
+  for (i = 0; i < d.foes.length; i++) {
+    var fst = d.foes[i], fsx = Math.round(fst.x), fsy = Math.round(fst.y);
+    ctx.fillStyle = "#ffb066"; ctx.fillRect(fsx - 1, fsy - 4, 2, 8); ctx.fillRect(fsx - 4, fsy - 1, 8, 2);
+    ctx.fillStyle = "#ff7a2a"; ctx.fillRect(fsx - 1, fsy - 1, 2, 2);
+  }
+  /* STAR ORBIT (realm): the orbiting stars circle him */
+  var orbLvlD = dimAbLvl("starorbit");
+  if (orbLvlD > 0) {
+    var orbRD = 34 * dimReachMult(d);
+    for (i = 0; i < orbLvlD; i++) {
+      var oaD = (d.orbitA || 0) + i * 6.283 / orbLvlD;
+      var oxD = Math.round(d.px + Math.cos(oaD) * orbRD), oyD = Math.round(d.py + Math.sin(oaD) * orbRD);
+      ctx.fillStyle = "#ffe98a"; ctx.fillRect(oxD - 1, oyD - 4, 2, 8); ctx.fillRect(oxD - 4, oyD - 1, 8, 2);
+    }
+  }
+  /* SECOND SHADOW (realm): the shadow copy that slashes with him */
+  if (dimAbLvl("secondshadow") > 0) {
+    var shx2 = Math.round(d.shadowX), shy2 = Math.round(d.shadowY);
+    ctx.globalAlpha = 0.45;
+    ctx.fillStyle = "#23233a"; ctx.fillRect(shx2 - 8, shy2 - 7, 16, 15);
+    ctx.fillStyle = "#c9a7ff"; ctx.fillRect(shx2 - 4, shy2 - 5, 8, 6);
+    ctx.globalAlpha = 1;
+  }
+  /* LEVEL 16 — THE MYSTIC SHADOW HERSELF: a large bandage-wrapped
+     figure in tattered black ninja cloth and hood, bandage mask,
+     only her glowing violet eyes showing. Her shield bar (violet)
+     and HP bar (red) ride above her. */
+  if (d.boss && !d.bossGone) {
+    var B = d.boss, bx2 = Math.round(B.x), by2 = Math.round(B.y);
+    if (B.whipTele) { /* the whip telegraph corridor */
+      ctx.strokeStyle = "rgba(255,80,120,.7)"; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.moveTo(bx2, by2); ctx.lineTo(Math.round(B.whipTele.x2), Math.round(B.whipTele.y2)); ctx.stroke(); ctx.lineWidth = 1;
+    }
+    ctx.fillStyle = "rgba(0,0,0,.5)"; ctx.fillRect(bx2 - 14, by2 + 13, 28, 5);
+    ctx.fillStyle = "#0c0c12"; ctx.fillRect(bx2 - 13, by2 - 8, 26, 22); /* tattered black cloth */
+    ctx.fillStyle = "#0c0c12"; ctx.fillRect(bx2 - 16, by2 + 6, 7, 9); ctx.fillRect(bx2 + 9, by2 + 6, 7, 9); /* torn sleeves */
+    ctx.fillStyle = "#cfc4a6"; ctx.fillRect(bx2 - 13, by2 - 2, 26, 4); ctx.fillRect(bx2 - 13, by2 + 5, 26, 3); /* bandage wrappings */
+    ctx.fillStyle = "#a99c7c"; ctx.fillRect(bx2 - 13, by2 + 10, 26, 3);
+    ctx.fillStyle = "#08080d"; ctx.fillRect(bx2 - 10, by2 - 17, 20, 11); /* hood */
+    ctx.fillStyle = "#d8cdb0"; ctx.fillRect(bx2 - 8, by2 - 11, 16, 6); /* bandage mask */
+    ctx.fillStyle = "#a99c7c"; ctx.fillRect(bx2 - 8, by2 - 8, 16, 2);
+    ctx.fillStyle = "#b26bff"; ctx.fillRect(bx2 - 6, by2 - 15, 4, 3); ctx.fillRect(bx2 + 2, by2 - 15, 4, 3); /* glowing violet eyes */
+    ctx.fillStyle = "#e6ccff"; ctx.fillRect(bx2 - 5, by2 - 14, 1, 1); ctx.fillRect(bx2 + 3, by2 - 14, 1, 1);
+    if (B.shield > 0) { /* her shield bubble */
+      ctx.strokeStyle = "rgba(150,90,255,.8)"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(bx2, by2, 21 + Math.sin(nowMs / 300) * 1.5, 0, 6.29); ctx.stroke(); ctx.lineWidth = 1;
+    }
+    if ((B.staggerT || 0) > 0) { ctx.fillStyle = "#ffd34d"; ctx.font = "bold 9px sans-serif"; ctx.textAlign = "center"; ctx.fillText("STAGGERED", bx2, by2 - 36); ctx.textAlign = "left"; }
+    ctx.fillStyle = "rgba(0,0,0,.7)"; ctx.fillRect(bx2 - 16, by2 - 31, 32, 4); ctx.fillRect(bx2 - 16, by2 - 26, 32, 4);
+    ctx.fillStyle = "#8a4dff"; ctx.fillRect(bx2 - 16, by2 - 31, Math.round(32 * Math.max(0, B.shield) / B.maxShield), 4);
+    ctx.fillStyle = "#d8232a"; ctx.fillRect(bx2 - 16, by2 - 26, Math.round(32 * Math.max(0, B.hp) / B.maxHp), 4);
+  }
   /* the samurai from above: black robes, topknot, sleeve daggers */
   var px = Math.round(d.px), py = Math.round(d.py);
+  if (d.invisT > 0) ctx.globalAlpha = 0.35; /* INVISIBILITY (realm): he is drawn translucent while unseen */
   var matScale = d.matT > 0 ? (1.25 - d.matT * 0.35) : 1;
   if (d.matT > 0) { /* teleport-in violet burst ring */
     ctx.strokeStyle = "rgba(190,140,255,.9)"; ctx.lineWidth = 2;
@@ -10006,6 +10814,7 @@ function dimDraw(d) {
       if (aFill > 0) { ctx.fillStyle = "#ffd34d"; ctx.fillRect(ax - 3, ay + 2 - aFill, 6, aFill); }
     }
   }
+  ctx.globalAlpha = 1;
   /* floating damage numbers: rise and fade over ~0.6s */
   ctx.font = "bold 9px sans-serif"; ctx.textAlign = "center";
   for (i = 0; i < d.floaters.length; i++) {
@@ -10422,6 +11231,44 @@ window.SB_DEBUG = {
   dimFire: function (name) { dimFireSpecial(name); },
   dimFireFog: function () { dimFireFog(); },
   dimZones: function () { var d = S && S.dim; return d ? d.zones.map(function (z) { return { x: Math.round(z.x), y: Math.round(z.y), r: Math.round(z.r), untilIn: Math.round(z.until - Date.now()), green: !!z.c1 }; }) : []; },
+  /* DUNGEON 6 REALM (test rig): live realm state + test-only setters.
+     The setters touch live state only — the mid-dungeon dimension and
+     DIM_SECONDS are never touched by any of them. */
+  realmState: function () {
+    var d = S && S.dim;
+    var counts = { regular: 0, shielded: 0, star: 0, poison: 0, suicide: 0, disappearing: 0, tentacle: 0, black: 0 };
+    if (d) d.zombies.forEach(function (z) { var t = z.type || "regular"; if (counts[t] != null) counts[t]++; });
+    return {
+      active: isRealm() && !!(d && d.active),
+      level: S && S.realm ? S.realm.level : null,
+      timeLeft: d ? Math.round(d.timeLeft * 10) / 10 : null,
+      realmKills: S && S.realm ? (S.realm.kills || 0) : 0,
+      draftsGiven: S && S.realm ? (S.realm.draftsGiven || 0) : 0,
+      abilities: S && S.realm ? JSON.parse(JSON.stringify(S.realm.abilities || {})) : {},
+      boss: (d && d.boss) ? { shield: Math.max(0, Math.round(d.boss.shield)), hp: Math.max(0, Math.round(d.boss.hp)), phase: d.boss.shield > 0 ? "shield" : "broken", adds: d.zombies.length } : null,
+      typeCounts: counts,
+      grabbed: !!(d && (d.grab || d.whipGrab)),
+      poisoned: !!(d && d.poisonT > 0)
+    };
+  },
+  realmSetTime: function (sec) { if (isRealm() && S.dim && S.dim.active) { S.dim.timeLeft = Math.max(0, Number(sec) || 0); dimUpdateHUD(); } },
+  realmSetLevel: function (n) { if (isRealm() && S.dim && S.dim.active) realmGotoLevel(Math.max(1, Math.min(16, Math.round(Number(n) || 1)))); },
+  realmSpawnType: function (type) {
+    var d = S && S.dim; if (!isRealm() || !d || !d.active) return false;
+    var a = Math.random() * 6.283;
+    var x = Math.min(Math.max(d.px + Math.cos(a) * 90, 8), d.W - 8);
+    var y = Math.min(Math.max(d.py + Math.sin(a) * 90, 8), d.H - 8);
+    dimMakeZombie(d, String(type || "regular"), x, y);
+    return true;
+  },
+  realmBossSet: function (shield, hp) {
+    var d = S && S.dim; if (!d || !d.boss) return false;
+    d.boss.shield = Math.max(0, Number(shield) || 0);
+    d.boss.hp = Math.max(0, Number(hp) || 0);
+    if (d.boss.hp <= 0 && !d.bossGone) realmBossVanish(d);
+    dimUpdateHUD();
+    return true;
+  },
   fogReadyIn: function () { return S ? Math.max(0, Math.round(((S.fogReadyAt || 0) - Date.now()) / 100) / 10) : null; },
   cycleLeft: function () { return S ? Math.round((CYCLE_SECONDS - S.cycleTime) * 10) / 10 : null; }
 };
