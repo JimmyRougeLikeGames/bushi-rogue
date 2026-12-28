@@ -603,6 +603,11 @@
     text-shadow: 0 2px 12px #000, 0 0 26px rgba(150,80,255,.9); }
   #teleFlash { position: absolute; inset: 0; z-index: 43; display: none; pointer-events: none;
     background: radial-gradient(ellipse at center, rgba(230,210,255,.98) 0%, rgba(150,80,255,.85) 42%, rgba(60,10,130,.55) 78%); }
+  #realmBlack { position: absolute; inset: 0; z-index: 44; display: none; opacity: 0; pointer-events: none;
+    background: #000; transition: opacity .55s ease; }
+  #realmBlackTitle { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%);
+    text-align: center; padding: 0 18px; font-size: clamp(20px, 6vw, 34px); font-weight: 900;
+    letter-spacing: .12em; color: #b98cff; }
   #dimLayer { position: absolute; inset: 0; z-index: 40; display: none; background: #07030f; touch-action: none; }
   #dimCanvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block;
     image-rendering: pixelated; image-rendering: crisp-edges; touch-action: none; }
@@ -831,6 +836,7 @@
     <div id="mysticText">THE MYSTIC SHADOW HAS SPOKEN</div>
   </div>
   <div id="teleFlash" aria-hidden="true"></div>
+  <div id="realmBlack" aria-hidden="true"><div id="realmBlackTitle">THE MYSTIC SHADOW'S REALM</div></div>
 
   <div id="dimLayer">
     <canvas id="dimCanvas" width="240" height="426"></canvas>
@@ -1123,7 +1129,18 @@ var ABILITIES = [
   { id: "bloodscore", name: "Blood Score", desc: "+5 score per zombie kill" },
   { id: "counter", name: "Counter Blade", desc: "Each BLOCK deals 8 damage to the attacker" },
   { id: "blocksurge", name: "Block Surge", desc: "Each BLOCK restores 2 HP" },
-  { id: "archbless", name: "Arch Blessing", desc: "Heal 15 HP passing under the arch" }
+  { id: "archbless", name: "Arch Blessing", desc: "Heal 15 HP passing under the arch" },
+  /* HORDE-ONLY SIX (Jimmy, 2026-12-27 night): each of these is hard
+     seat-gated to horde fights — never while S.boss exists, never
+     while the dimension is active. Their effects live at their named
+     sites (the horde move kill-roll, killZombies' horde seat,
+     starGapMs / the star catch, hordeGapMs) and read abLvl there. */
+  { id: "hordebane", name: "HORDE BANE", desc: "Every horde move kills +1 zombie" },
+  { id: "corpsechain", name: "CORPSE CHAIN", desc: "Kills can drag another zombie down (15%/Lv)" },
+  { id: "starhunter", name: "STAR HUNTER", desc: "Stars come faster; a caught star blasts the horde" },
+  { id: "smokestep", name: "SMOKE STEP", desc: "A smoke burst after each move kills +1 zombie" },
+  { id: "gravechill", name: "GRAVE CHILL", desc: "The horde strikes slower (12%/Lv)" },
+  { id: "bloodfrenzy", name: "BLOOD FRENZY", desc: "Kill streaks make the next move hit twice as hard" }
 ];
 
 var KINDS = {
@@ -1298,6 +1315,11 @@ function freshState(best) {
        ends at its boss's death; a dimension visit never touches it.
        surgeCount is the rig's witness. */
     surgeKeys: [], surgeCount: 0,
+    /* BLOOD FRENZY (realm ability, horde seat only): frenzyStreak
+       counts real horde kills toward the level threshold; at the
+       threshold frenzyArmed flips on and the NEXT landed horde move
+       doubles its kills, spending the arm. Both reset every run. */
+    frenzyStreak: 0, frenzyArmed: false,
     forceBlockNext: false,
     pushbackNext: false,
     boss: null,
@@ -4000,6 +4022,14 @@ function specialCountdownMs(key) {
      in HALF the time — every countdown this function hands out (the
      realm cards, the dimension chips: one shared clock) is halved */
   if (S && S.surgeKeys && S.surgeKeys.indexOf(key) >= 0) ms = Math.round(ms / 2);
+  /* HALF SIGIL (dimension ability): while a dimension visit is live
+     and the sigil is owned, EVERY shared special clock — stolen
+     actives and Poison Fog, in both worlds — recharges at half per
+     level (Lv1 x0.5, Lv2 x0.25, Lv3 x0.125). The S.dim.active gate
+     keeps it from leaking past survive-out; it wipes with the visit
+     like every dimension ability. */
+  var hs = (S && S.dim && S.dim.active) ? dimAbLvl("halfsigil") : 0;
+  if (hs > 0) ms = Math.max(300, Math.round(ms * Math.pow(0.5, hs)));
   return ms;
 }
 function liveReadyAt(key) { return key === "fog" ? S.fogReadyAt : (S.specialReadyAt[key] || 0); }
@@ -4255,6 +4285,27 @@ function spawnSmokeAtCard(el, count, lifeMs) {
     d.style.animationDuration = (lifeMs / 1000) + "s";
     stack.appendChild(d);
     (function (node) { pTimeout(function () { if (node.parentNode) node.parentNode.removeChild(node); }, lifeMs + 60); })(d);
+  }
+}
+/* SMOKE STEP's burst: the same grey smoke-puff language as the card
+   puffs, spawned in #stage at the samurai's feet (he stands centered,
+   feet near the lower edge of his frame) */
+function spawnSmokeAtSamurai() {
+  var stage = $("stage"); if (!stage) return;
+  var W = stage.clientWidth || 390, H = stage.clientHeight || 700;
+  var cx = W * 0.5, cy = H * 0.80;
+  for (var i = 0; i < 6; i++) {
+    var d = document.createElement("div");
+    d.className = "smokePuff";
+    var size = rnd(30, 56);
+    d.style.width = size + "px"; d.style.height = size + "px";
+    d.style.left = (cx + rnd(-26, 26)) + "px";
+    d.style.top = (cy + rnd(-10, 10)) + "px";
+    d.style.setProperty("--dx", rnd(-20, 20) + "px");
+    d.style.setProperty("--dy", rnd(-34, -12) + "px");
+    d.style.animationDuration = "0.55s";
+    stage.appendChild(d);
+    (function (node) { pTimeout(function () { if (node.parentNode) node.parentNode.removeChild(node); }, 620); })(d);
   }
 }
 function puffOutMainRow() {
@@ -4694,6 +4745,7 @@ function radarFloater(n) {
 function killZombies(n, silent, noComboCharge, specKind) {
   if (n <= 0) return 0;
   S.kills += n;
+  var credited = n;
   /* SPECULATIVE LEDGER: real horde kills no longer deplete the pool
      directly — they roll the ledger instead (specRoll above), once
      per damaging action, at that action's kind. Callers whose action
@@ -4704,16 +4756,46 @@ function killZombies(n, silent, noComboCharge, specKind) {
      counter), and boss fights have no horde to speculate about. */
   if (!S.boss && !(S.dim && S.dim.active)) {
     if (specKind !== "none") specRoll(specKind || "move");
+    /* CORPSE CHAIN (horde only): each real kill in the batch rolls
+       15% x level to drag one more zombie down. Bonus kills are
+       credited in THIS same pass (score, combo charge, draft
+       progress all see n + bonus), never roll the chain again (no
+       recursion), and never re-roll the speculative ledger — the
+       caller's one specRoll above already spoke for the whole call,
+       so the combined credit keeps the caller's specKind behavior
+       exactly as before. */
+    var ccLvl = abLvl("corpsechain");
+    if (ccLvl > 0) {
+      var ccBonus = 0;
+      for (var cci = 0; cci < n; cci++) if (Math.random() < 0.15 * ccLvl) ccBonus++;
+      if (ccBonus > 0) { credited = n + ccBonus; S.kills += ccBonus; }
+    }
+    /* BLOOD FRENZY (horde only): every real horde kill credited at
+       this seat feeds the streak — moves, Fog, specials, combo, any
+       source (boss and dimension kills never reach this seat). At
+       the level threshold (Lv1 10, Lv2 8, Lv3 6) the frenzy arms and
+       the streak resets; the next landed horde move doubles its
+       kills (see the move kill-roll site). The streak never ticks
+       down or expires; while Lv0 the whole system is inert. */
+    var bfLvl = abLvl("bloodfrenzy");
+    if (bfLvl > 0) {
+      S.frenzyStreak = (S.frenzyStreak || 0) + credited;
+      var bfThresh = bfLvl >= 3 ? 6 : bfLvl === 2 ? 8 : 10;
+      if (!S.frenzyArmed && S.frenzyStreak >= bfThresh) {
+        S.frenzyArmed = true; S.frenzyStreak = 0;
+        centerMsg("BLOOD FRENZY!", 1500, "#ff2a2a");
+      }
+    }
   }
-  addScore(n * (10 + abLvl("bloodscore") * 5));
+  addScore(credited * (10 + abLvl("bloodscore") * 5));
   if (!silent) SFX.crumble();
   /* every horde kill from any source charges the COMBO bank — moves,
      Poison Fog, counters, thorn retaliation, stolen specials — EXCEPT
      the combo montage's own kills, whose callers pass noComboCharge so
      the combo can never recharge itself */
-  if (!noComboCharge) chargeCombo(n);
+  if (!noComboCharge) chargeCombo(credited);
   updateHUD();
-  return n;
+  return credited;
 }
 
 /* ================= COMBO (horde fights only) =================
@@ -6298,15 +6380,26 @@ async function doPlayerMove(mv, isSecond, t, missed) {
     var kills = rnd(mv.kMin, mv.kMax);
     if (mv.id === "spin" || mv.id === "wide") kills += abLvl("twin");
     if (mv.id === "kick") kills += abLvl("kickc");
+    kills += abLvl("hordebane"); /* HORDE BANE: +1 zombie per level on every horde move, before the ARMORED halving like twin/kickc */
     /* ARMORED LEVEL: the kill economy halves — every zombie takes a
        couple of strikes to put down (the ledger roll halves in
        specRoll to match, so the boss takes ~2× the strikes to reach) */
     if (S.theme === "armored") kills = Math.max(1, Math.floor(kills / 2));
+    /* BLOOD FRENZY: an armed frenzy doubles THIS landed move's kills
+       (after every addition and the ARMORED halving) and is spent */
+    var frenzyHit = false;
+    if (S.frenzyArmed && abLvl("bloodfrenzy") > 0) { kills *= 2; S.frenzyArmed = false; frenzyHit = true; }
     killZombies(kills);
+    /* SMOKE STEP: a landed move only (never a whiff, never the
+       ARMORED-blocked early return above, never Fog / specials /
+       combo) — a grey smoke burst at his feet drags +1 zombie per
+       level down with it */
+    var ssLvl = abLvl("smokestep");
+    if (ssLvl > 0) { spawnSmokeAtSamurai(); killZombies(ssLvl, false, false, "none"); }
     bladeConnect(mv, kills, flip, connectClaim);
     if (mv.push) S.pushbackNext = true;
     S.crumbleAlt = !S.crumbleAlt;
-    centerMsg(kills + " KILLED", 900);
+    centerMsg(frenzyHit ? ("FRENZY x2 — " + kills + " KILLED") : (kills + " KILLED"), 900, frenzyHit ? "#ff2a2a" : undefined);
     /* FLAME RUSH / FROST SNAP are fireable ACTIVES now (Jimmy's
        guarantee law): their old horde procs (first-hit burning strip,
        20% frozen patch) are gone — the blast and the zone ride the
@@ -7006,7 +7099,7 @@ async function hordeAnswer(t) {
    shield is ever on screen. */
 var hordeAtkNextAt = 0;
 var hordeAtkBusy = false;
-function hordeGapMs() { return 1000 + Math.random() * 9000; }
+function hordeGapMs() { return (1000 + Math.random() * 9000) * (1 + 0.12 * abLvl("gravechill")); } /* GRAVE CHILL: the horde strikes slower, +12% gap per level — horde-only by construction (boss strikes never use this) */
 function hordePlayActive() {
   if (!S || S.boss || S.hp <= 0) return false;
   return S.phase === "choosing" || S.phase === "waiting" || S.phase === "enemy" || S.phase === "film";
@@ -7077,7 +7170,7 @@ var starLaunches = 0, starBlocks = 0, starHits = 0;
 var bleedTicksLeft = 0;
 var bleedTimer = null;
 var bleedTicksTotal = 0;
-function starGapMs() { return 10000 + Math.random() * 15000; }
+function starGapMs() { return (10000 + Math.random() * 15000) * (1 - 0.15 * abLvl("starhunter")); } /* STAR HUNTER: stars come faster — x0.85 / x0.70 / x0.55 by level */
 /* ================= STAR FILM (inlined clip) =================
    ninja-star.mp4 is an INLINED asset, referenced through assets/
    exactly like the game's other films. (It used to live beside
@@ -7196,6 +7289,15 @@ function starCatchFx() {
   }
   shieldFxEnsureLoop();
 }
+/* STAR HUNTER: a CAUGHT star blasts the horde — 2 kills per level,
+   with a bright flash at the catch. Horde seat only (stars never fly
+   in boss fights or the dimension); Lv0 = no blast, plain catch. */
+function starHunterBlast() {
+  var lvl = abLvl("starhunter");
+  if (lvl <= 0 || !S || S.boss || (S.dim && S.dim.active)) return;
+  effectFlash("#fff3b0", 260);
+  killZombies(2 * lvl, false, false, "none");
+}
 /* HIT FX: the red slash mark at the samurai's position (the .starSlash
    element, kept) — the bleed itself starts in startBleed as always */
 function starSlashFx() {
@@ -7213,7 +7315,7 @@ function starSlashFx() {
    fallback (at launch) and the film path (at the pop) */
 function starOpenWindow(resumePhase) {
   defenseRoll({ star: true, dmg: 0,
-    onStarBlock: function () { starBlocks++; starCatchFx(); },
+    onStarBlock: function () { starBlocks++; starCatchFx(); starHunterBlast(); },
     onStarHit: function () { starHits++; starSlashFx(); startBleed(); /* the hit itself — hurt film, flash, grunt — lands in defenseRoll's star branch at the same instant; nothing is hidden here any more */ }
   }).then(function (result) {
     starBusy = false;
@@ -8267,18 +8369,20 @@ async function bossDies() {
   await playClip(CLIPS.duelStepback, { ms: 4400 });
   bossDeathSeq = false; /* step-back film played in full: the steal screen, the Boss-5 Mystic Shadow sequence and the run-complete arch film that follow play their films normally */
   centerMsg("BOSS DOWN +500", 1600, "#ffd34d");
-  /* BOSS 5 DOWN: RUN COMPLETE needs Boss 5 dead AND Dungeon 5's
-     dimension visit survived (visits 1–4 are already guaranteed
-     survived — no dungeon can be left without its visit). If
-     Dungeon 5's strike already landed mid-dungeon and was survived,
-     his death clears the realm outright. If it somehow never landed
-     — Dungeon 5's door opened before its point, or every clean beat
-     deferred — the Mystic Shadow tears the world open now as the
-     backstop, and RUN COMPLETE waits until he survives it. The
-     Mystic Shadow himself is never fought here. */
+  /* BOSS 5 DOWN — the new law: Boss 5 dead → the screen turns black
+     → the player enters the Mystic Shadow's realm (her laugh over
+     the black) → surviving her realm is RUN COMPLETE. Her death no
+     longer ends the run outright. Dungeon 5's own dimension visit,
+     when still owed, still gates the realm entry: if the strike
+     somehow never landed mid-dungeon — Dungeon 5's door opened
+     before its point, or every clean beat deferred — the Mystic
+     Shadow tears the world open now as the backstop (dimReturn
+     "finale"), and only after that visit is survived does
+     dimSurvive hand the run to her realm. The Mystic Shadow herself
+     is never fought here. */
   if (b.number === 5) {
     if (!S.dimSurvived) { S.dimFired = true; S.dimStrikeDue = false; S.dimReturn = "finale"; mysticShadowSequence(); return; }
-    runComplete(); return;
+    enterMysticRealm(); return;
   }
   /* steal every technique */
   var gained = [];
@@ -8810,7 +8914,8 @@ var DIM_ABILITIES = [
   { id: "emberdag",  name: "EMBER DAGGERS", desc: "Slashed zombies burn +1 dmg/Lv over 2s" },
   { id: "wind",      name: "SECOND WIND",   desc: "Death restores 25 HP instead, once per attempt" },
   { id: "greed",     name: "GREED SHARDS",  desc: "Shards worth +5 score" },
-  { id: "aegis",     name: "AEGIS SHIELD",  desc: "A guard shield absorbs a zombie touch. Lv: faster recharge." }
+  { id: "aegis",     name: "AEGIS SHIELD",  desc: "A guard shield absorbs a zombie touch. Lv: faster recharge." },
+  { id: "halfsigil", name: "HALF SIGIL",    desc: "Special recharge time halved (per level)" }
 ];
 function dimAbLvl(id) { var d = S && S.dim; return (d && d.abilities && d.abilities[id]) || 0; }
 /* AEGIS SHIELD (dimension): the guard shield holds ONE charge; absorbing
@@ -8892,6 +8997,37 @@ function dimTeleportFlash(ms) {
     }, ms || 220);
   });
 }
+/* ---- THE MYSTIC SHADOW'S REALM ENTRY (Boss 5 down) ----
+   Boss 5's death no longer ends the run: the screen turns BLACK, her
+   laugh rolls over the black (the SAME mysticLaughPlay element,
+   volume and SOUND OFF gating as her teleport moments), and the
+   black lifts onto a FRESH dimension visit — her realm. Surviving it
+   is RUN COMPLETE (dimSurvive routes dimReturn "realm" there); death
+   inside loops attempts via dimDie as always — never RUN OVER. The
+   overlay is a plain solid #000 DOM layer (#realmBlack, z-index 44:
+   above #dimLayer 40 and #teleFlash 43, below the .screen overlays
+   at 50) with one centered plain-text title in her violet accent. */
+async function enterMysticRealm() {
+  S.phase = "realmEntry";
+  S.dimReturn = "realm";
+  S.dimVisitStartAt = Date.now(); /* the realm visit is realm-frozen time — dimSurvive hands it back to the zone clocks, exactly as for a mystic visit */
+  bedStop(); /* the black is silent except for her laugh */
+  kfStop();
+  growlStop();
+  hideChoices();
+  hideSam();
+  $("blockBtn").style.display = "none";
+  var rb = $("realmBlack");
+  rb.style.display = "block";
+  void rb.offsetWidth; /* reflow so the opacity fade actually runs */
+  rb.style.opacity = "1";
+  await waitMs(560); /* the screen is fully black */
+  mysticLaughPlay(); /* her laugh, over the black, title showing */
+  await waitMs(1500); /* hold the black */
+  enterDimension(1, null); /* a FRESH dimension visit: full visit state, specials READY on entry by enterDimension's entry rule */
+  rb.style.opacity = "0";
+  pTimeout(function () { rb.style.display = "none"; }, 580); /* fade the black back out, revealing the dimension */
+}
 /* ---- the Mystic Shadow moment + teleport out (realm side) ---- */
 async function mysticShadowSequence() {
   S.phase = "mystic";
@@ -8936,6 +9072,9 @@ function enterDimension(attempt, prevRoll) {
   /* Block Surge visit counter: persists across attempts of the SAME
      visit, resets on a new visit (attempt 1) */
   var visitKills = (attempt > 1 && S.dim) ? (S.dim.visitKills || 0) : 0;
+  /* SHARDS HEAL counter: shards COLLECTED this visit carries across
+     attempts exactly like visitKills; a fresh visit starts at 0 */
+  var carryShards = (attempt > 1 && S.dim) ? (S.dim.shardsCollected || 0) : 0;
   /* DIMENSION ABILITIES carry the same way: a visit keeps its draft
      picks and its draft counter across attempt resets; a new visit
      (attempt 1) starts with an empty dimension pool again. */
@@ -8949,7 +9088,7 @@ function enterDimension(attempt, prevRoll) {
     roll: roll, zombies: [], parts: [], shards: [], floaters: [], zones: [], fx: [],
     px: 120, py: 213, face: 1, slashT: 0, slashSide: 1, slashAnim: 0,
     spawnT: 0, burstT: 2.2, waveT: 10, matT: 0.7, dead: false, W: 240, H: 426, scale: 0.6,
-    visitKills: visitKills, floorCv: null,
+    visitKills: visitKills, shardsCollected: carryShards, floorCv: null,
     decoy: null, acidUntil: 0, frostGuardUntil: 0, flameRushUntil: 0, noContactUntil: 0,
     chipTick: 0,
     /* dimension rogue abilities (this visit only) + draft state */
@@ -9066,7 +9205,13 @@ function dimUpdateHUD() {
    shared countdown, fired from either world, ticking in both. */
 function dimSpecialRestartMs() {
   var secs = Math.max(20, 120 - abLvl("quickhands") * 0.3 - abLvl("fogmaster") * 10);
-  return secs * 1000;
+  var ms = secs * 1000;
+  /* HALF SIGIL: a dimension-fired active restarts through here, NOT
+     through specialCountdownMs — the same halving-per-level factor
+     applies so it recharges at the sigil's rate */
+  var hs = dimAbLvl("halfsigil");
+  if (hs > 0) ms = Math.max(300, Math.round(ms * Math.pow(0.5, hs)));
+  return ms;
 }
 function dimRenderChips() {
   var wrap = $("dimChips"); if (!wrap) return;
@@ -9114,18 +9259,18 @@ function dimRenderAbChips() {
     wrap.appendChild(chip);
   });
 }
-/* ---- the dimension draft: every 25 visit kills (Jimmy's ruling,
-   2026-12-27: "Up it to 25 kills"), the dimension freezes
+/* ---- the dimension draft: every 15 visit kills (Jimmy's ruling,
+   2026-12-27 night: back down to 15), the dimension freezes
    (dimFrame early-returns while d.draftOpen, so the field, the spawner
    AND the survival timer all hold) and 3 unmaxed cards are offered.
-   ONLY this draft gate is 25 — ability-internal cadences that use
+   ONLY this draft gate is 15 — ability-internal cadences that use
    their own kill counts are ability effects, not the draft. ---- */
 function dimPoolOpen(d) {
   return DIM_ABILITIES.filter(function (a) { return ((d.abilities && d.abilities[a.id]) || 0) < 3; });
 }
 function dimMaybeDraft(d) {
   if (!d || d.draftOpen || d.dead || S.phase !== "dimension") return;
-  var earned = Math.floor((d.visitKills || 0) / 25);
+  var earned = Math.floor((d.visitKills || 0) / 15);
   if (earned <= (d.draftsGiven || 0)) return;
   var pool = dimPoolOpen(d);
   if (!pool.length) { d.draftsGiven = earned; return; } /* all maxed: consume the draft silently */
@@ -9152,6 +9297,17 @@ function pickDimAbility(id) {
   d.abilities[id] = ((d.abilities && d.abilities[id]) || 0) + 1;
   /* a fresh SECOND WIND level adds its charge to this attempt too */
   if (id === "wind") d.windLeft = dimAbLvl("wind") - (d.windUsed || 0);
+  /* HALF SIGIL lands on the spot (the Rogue Surge pattern): the
+     REMAINING time on every shared clock — Poison Fog and each
+     stolen active — halves the moment the sigil is picked */
+  if (id === "halfsigil") {
+    var nowHs = Date.now();
+    if ((S.fogReadyAt || 0) > nowHs) S.fogReadyAt = nowHs + Math.round((S.fogReadyAt - nowHs) / 2);
+    Object.keys(S.specialReadyAt || {}).forEach(function (k) {
+      var ra = S.specialReadyAt[k] || 0;
+      if (ra > nowHs) S.specialReadyAt[k] = nowHs + Math.round((ra - nowHs) / 2);
+    });
+  }
   d.draftOpen = false;
   $("dimDraft").style.display = "none";
   SFX.chime();
@@ -9199,8 +9355,12 @@ function dimFireSpecial(name) {
   var now = Date.now();
   if (now < (S.specialReadyAt[name] || 0)) return;
   var def = sp.def;
-  var dmg = Math.round(def.dmg * bossDamageMult(sp));
-  var radius = 90 * d.scale; /* ~90 CSS px, converted like the slash reach */
+  /* DIMENSION SPECIALS BUFF (Jimmy, 2026-12-27 night): inside the
+     dimension only, specials hit x1.5 damage over a x1.5 radius and
+     carry an instant FLASH burst (below) — realm and boss-fight
+     special numbers are untouched */
+  var dmg = Math.round(def.dmg * bossDamageMult(sp) * 1.5);
+  var radius = 135 * d.scale; /* ~135 CSS px, converted like the slash reach */
   var inR = [], outR = [];
   d.zombies.forEach(function (z) {
     var zdx = z.x - d.px, zdy = z.y - d.py, dist = Math.sqrt(zdx * zdx + zdy * zdy);
@@ -9217,6 +9377,9 @@ function dimFireSpecial(name) {
   d.fx.push({ x: d.px, y: d.py, r: radius, color: splashColor, life: 0.3, max: 0.3 });
   d.fx.push({ x: d.px, y: d.py, r: radius * 1.8, color: splashColor, life: 0.5, max: 0.5 });
   d.fx.push({ x: d.px, y: d.py, r: radius * 0.45, color: "#ffffff", life: 0.22, max: 0.22 });
+  /* FLASH BURST visual: a bright white dome over the whole scaled
+     radius so the flash damage below reads on screen */
+  d.fx.push({ x: d.px, y: d.py, r: radius, color: "#ffffff", life: 0.18, max: 0.18 });
   for (var rp = 0; rp < 8; rp++) {
     var ra = rp / 8 * 6.283 + Math.random() * 0.4;
     d.fx.push({ x: d.px + Math.cos(ra) * radius * 1.3, y: d.py + Math.sin(ra) * radius * 1.3, r: 15, color: splashColor, life: 0.28 + Math.random() * 0.15, max: 0.4 });
@@ -9228,6 +9391,11 @@ function dimFireSpecial(name) {
   d.floaters.push({ x: d.px, y: d.py - radius * 0.7, txt: name.toUpperCase(), color: splashColor, life: 1.0, max: 1.0 });
   if (d.floaters.length > 60) d.floaters.splice(0, d.floaters.length - 60);
   if (dmg > 0) inR.forEach(function (z) { dimDamage(d, z, dmg, false); });
+  /* FLASH BURST: on top of the technique's own hit, every zombie
+     still standing inside the scaled radius instantly takes half
+     the (already x1.5) damage again — same fire, same cooldown */
+  var flashDmg = Math.round(dmg / 2);
+  if (flashDmg > 0) inR.forEach(function (z) { if (z.hp > 0) dimDamage(d, z, flashDmg, false); });
   var survivors = inR.filter(function (z) { return z.hp > 0; });
   /* riders, keyed by the ORIGINAL boss technique (sp.tech) */
   switch (sp.tech) {
@@ -9265,7 +9433,7 @@ function dimFireSpecial(name) {
 /* POISON FOG in the dimension (Jimmy's ruling): his own special fires
    here too, off its chip. A big green SPLASH at the dimension
    specials' established strength — the burst clears the ring on the
-   same 90px radius and MORE SPLASH treatment (the 1.8x outer dome is
+   same 135px radius and MORE SPLASH treatment (the 1.8x outer dome is
    visual only) — PLUS a lingering green poison patch on the spot:
    ~6s in the shared d.zones list (drawn green via its c1/c2), ticking
    the standard zone damage into anything standing in it; zone kills
@@ -9278,7 +9446,7 @@ function dimFireFog() {
   var d = S.dim; if (!d || !d.active || d.dead) return;
   var now = Date.now();
   if (now < (S.fogReadyAt || 0)) return;
-  var radius = 90 * d.scale; /* the dimension specials' burst radius */
+  var radius = 135 * d.scale; /* the dimension specials' burst radius (x1.5 in the dimension, Jimmy 2026-12-27 night) */
   var inR = [];
   d.zombies.forEach(function (z) {
     var zdx = z.x - d.px, zdy = z.y - d.py, dist = Math.sqrt(zdx * zdx + zdy * zdy);
@@ -9296,9 +9464,14 @@ function dimFireFog() {
     var pa = Math.random() * 6.283, pv = 40 + Math.random() * 90;
     d.parts.push({ x: d.px, y: d.py, vx: Math.cos(pa) * pv, vy: Math.sin(pa) * pv - 20, life: 0.5 + Math.random() * 0.35, c: pp % 3 ? splashColor : "#ffffff" });
   }
+  /* FLASH BURST visual: a bright white dome over the whole scaled radius */
+  d.fx.push({ x: d.px, y: d.py, r: radius, color: "#ffffff", life: 0.18, max: 0.18 });
   d.floaters.push({ x: d.px, y: d.py - radius * 0.7, txt: "POISON FOG", color: splashColor, life: 1.0, max: 1.0 });
   if (d.floaters.length > 60) d.floaters.splice(0, d.floaters.length - 60);
-  inR.forEach(function (z) { dimDamage(d, z, 12, false); });
+  inR.forEach(function (z) { dimDamage(d, z, 18, false); }); /* dimension Fog burst: 18 (x1.5 of the old 12) */
+  /* FLASH BURST: every zombie still standing inside the scaled
+     radius instantly takes 9 more — same fire, same cooldown */
+  inR.forEach(function (z) { if (z.hp > 0) dimDamage(d, z, 9, false); });
   /* the lingering patch — pause-shifting and the zone tick ride the
      shared list exactly like Scorched Floor's burning zones */
   d.zones.push({ x: d.px, y: d.py, r: radius, until: now + 6000, c1: "rgba(63,174,74,.32)", c2: "rgba(150,255,140,.35)" });
@@ -9357,7 +9530,7 @@ function dimKillZombie(d, z) {
     d.parts.push({ x: z.x + rnd(-5, 5), y: z.y + rnd(-5, 5), vx: rnd(-26, 26), vy: rnd(-34, 6), life: 0.55, c: i % 3 ? "#c9b896" : "#8a7a5c" });
   }
   dimUpdateHUD();
-  /* DIMENSION DRAFT: every 25 visit kills earns a pick from the
+  /* DIMENSION DRAFT: every 15 visit kills earns a pick from the
      dimension's own pool (checked last, so the kill fully lands first) */
   dimMaybeDraft(d);
 }
@@ -9597,7 +9770,13 @@ function dimFrame(ts) {
     if (sh.mag) {
       var sstep = 300 * d.scale * dt;
       sh.x += sdx / sdist * Math.min(sstep, sdist); sh.y += sdy / sdist * Math.min(sstep, sdist);
-      if (sdist < 10) { d.shards.splice(si, 1); var shardVal = 5 + 5 * dimAbLvl("greed"); addScore(shardVal); dimAddFloater(d, d.px, d.py - 18, "+" + shardVal, "#7fd8ff"); }
+      if (sdist < 10) { d.shards.splice(si, 1); var shardVal = 5 + 5 * dimAbLvl("greed"); addScore(shardVal); dimAddFloater(d, d.px, d.py - 18, "+" + shardVal, "#7fd8ff");
+        /* SHARDS HEAL (Jimmy, 2026-12-27 night): every 10 shards
+           COLLECTED this visit (magnet pickup only — never on drop)
+           heals the dimension HP pool +5, announced in green */
+        d.shardsCollected = (d.shardsCollected || 0) + 1;
+        if (d.shardsCollected % 10 === 0) { d.hp = Math.min(d.maxHp, d.hp + 5); dimAddFloater(d, d.px, d.py - 26, "+5 \u2014 10 SHARDS", "#5dff8a"); }
+      }
     }
   }
   /* particles, floaters, burst flashes */
@@ -9692,6 +9871,15 @@ async function dimSurvive() {
     archWalk();
     return;
   }
+  if (S.dimReturn === "finale") {
+    /* Dungeon 5's owed visit is now survived (Boss 5 already dead):
+       the run does NOT complete here — the screen turns black and
+       her realm follows it. Surviving the realm (dimReturn "realm")
+       is what completes the run. */
+    enterMysticRealm();
+    return;
+  }
+  /* dimReturn "realm": her realm survived — the run is complete */
   var h = $("completeHeading"); if (h) h.textContent = "RUN COMPLETE — THE REALM IS CLEARED";
   runComplete();
 }
@@ -10201,6 +10389,7 @@ window.SB_DEBUG = {
       dimReturn: S ? S.dimReturn : null,
       shards: d ? d.shards.length : 0,
       visitKills: d ? (d.visitKills || 0) : 0,
+      shardsCollected: d ? (d.shardsCollected || 0) : 0,
       dimAbilities: d ? JSON.parse(JSON.stringify(d.abilities || {})) : {},
       dimDraftsGiven: d ? (d.draftsGiven || 0) : 0,
       draftOpen: d ? !!d.draftOpen : false,
