@@ -1392,6 +1392,13 @@ function freshState(best) {
        survive-out to hand the realm's zone clocks back their visit
        time exactly as a pause does. */
     dimDungeon: 0, dimStrikeAt: 0, dimStrikeReady: false, dimFired: false, dimStrikeDue: false, dimVisitStartAt: 0,
+    /* STAR-LAW DEFERRALS (Jimmy, restated 2026-12-28): what came due
+       while a ninja-star event owned the stage — an earned rogue draft
+       (draftDeferred, set in maybeDraft) or the boss door
+       (bossDeferred, set in startBoss) — is held, never lost, and
+       fired by starOpenWindow's resolution flush the moment the star's
+       scene completes as the block or the direct hit. */
+    draftDeferred: false, bossDeferred: false,
     startedAt: Date.now()
   };
 }
@@ -4537,10 +4544,19 @@ function armPickClock() {
 }
 function pickClockTick() {
   var now = Date.now();
-  var active = !!S && !!S.pickArmed && S.hp > 0 &&
+  var active = !!S && !!S.pickArmed && S.hp > 0 && !starSceneLive() &&
     (S.phase === "choosing" || (S.phase === "defense" && !defenseTurnBound && !hordeWindowOverTurn));
   if (!active) {
-    if (S && S.pickArmed && S.pickActive) { S.pickRemainMs = Math.max(0, S.pickDeadlineAt - now); S.pickActive = false; }
+    if (S && S.pickArmed && S.pickActive) {
+      S.pickRemainMs = Math.max(0, S.pickDeadlineAt - now);
+      /* STAR LAW: banking the clock for a star event floors the remainder
+         at 500ms — the deadline may have fallen inside the event's first
+         tick, and the player always gets a real beat to pick once the
+         scene completes; the hesitation hit itself is never lost, it
+         simply cannot land mid-scene */
+      if (starSceneLive() && S.pickRemainMs < 500) S.pickRemainMs = 500;
+      S.pickActive = false;
+    }
     return;
   }
   if (!S.pickActive) { S.pickDeadlineAt = now + S.pickRemainMs; S.pickActive = true; }
@@ -4549,6 +4565,7 @@ function pickClockTick() {
 }
 function fireHesitationHit() {
   if (!S) return;
+  if (starSceneLive()) return; /* STAR LAW: a hesitation hit never lands mid-scene — pickClockTick holds the clock (banked remainder) for the whole event, so this guard is belt-and-braces for any other caller */
   /* restart FIRST: dawdling again earns another hit every 3 seconds */
   S.pickRemainMs = 3000; S.pickDeadlineAt = Date.now() + 3000; S.pickActive = true;
   /* BOSS hesitation hits land HARDER (Jimmy): the boss's normal attack roll
@@ -4859,6 +4876,7 @@ function comboContextLive() {
 }
 function comboPressable() {
   if (!S || comboMontageActive) return false;
+  if (starSceneLive()) return false; /* STAR LAW (Jimmy, restated 2026-12-28 — combos named explicitly): the montage never fires over a live star event. The bank is untouched, so a ready combo STAYS ready and fires the moment the event resolves */
   if (boardFrozen()) return false; /* ELECTRIC FREEZE: the combo is iced with the board */
   /* EMBER CARD-BURN never locks the combo: only the two ablaze cards are dead */
   if ((S.comboBank || 0) < 4) return false;
@@ -4887,6 +4905,7 @@ function updateComboBtn() {
   if (show !== _comboShown) { _comboShown = show; syncAcqOffset(); }
 }
 function fireCombo() {
+  if (starSceneLive()) return; /* STAR LAW: the law lives here too, so no caller can fire the montage (horde or boss) over a live star event — the combo stays banked and ready */
   if (S && S.boss) { fireBossCombo(); return; }
   if (!comboPressable()) { updateComboBtn(); return; }
   S.comboBank -= 4; /* firing consumes the READY state; the bank keeps any remainder past the multiple of 4 */
@@ -5290,6 +5309,7 @@ function checkDeath() {
 
 /* ================= PLAYER ACTIONS ================= */
 function onMove(mv) {
+  if (starSceneLive()) return; /* STAR LAW (Jimmy, restated 2026-12-28): while a star event is live EVERY card tap is inert — no pick, no streak, no tap feedback over the scene. The star's film + window complete as the block or the direct hit before any pick can fire (the pick clock holds meanwhile, so the dead tap costs the player nothing) */
   if (boardFrozen()) return; /* ELECTRIC FREEZE: the board is iced — taps are dead until it thaws */
   if (S && isCardBurning(mv.id)) { burnedCardTap(mv.id); return; } /* EMBER CARD-BURN: a burning card answers with a hot crackle only — no pick, no reveal, the hesitation clock keeps running untouched */
   if (S && isCardFrozen(mv.id)) { frozenCardTap(mv.id); return; } /* FROST BOSS FREEZE: an iced card answers with a dull ice-crack only — no pick, no reveal, the hesitation clock keeps running untouched */
@@ -5314,6 +5334,7 @@ function onMove(mv) {
   doPlayerMove(mv, false, t, missed);
 }
 function onSpecial(sp) {
+  if (starSceneLive()) return; /* STAR LAW (Jimmy, restated 2026-12-28): a stolen special or Poison Fog NEVER fires over a live star event — its film would replace the star's film on the shared layer and cut the scene. The tap is inert, the countdown untouched: the special stays ready and fires the moment the event resolves (swap taps defer with it) */
   if (boardFrozen()) return; /* ELECTRIC FREEZE: specials are iced with the rest of the board */
   /* EMBER CARD-BURN never locks specials: the burn takes MOVE cards only, so Fog and the stolen actives stay live */
   if (swapArmedKey != null && S && S.stolenLoaded && S.stolenLoaded.indexOf(sp.key) >= 0) { doSwapLoaded(sp.key); return; } /* swap mode: a tap on a loaded card trades it for the armed benched special instead of firing */
@@ -6440,7 +6461,10 @@ async function afterPlayerHitBoss() {
 /* ================= DRAFT ================= */
 function maybeDraft() {
   var earned = Math.floor(S.kills / 10);
-  if (earned > S.draftsGiven) { S.draftsGiven = earned; openDraft(); return Promise.resolve(true); }
+  if (earned > S.draftsGiven) {
+    if (starSceneLive()) { S.draftDeferred = true; return Promise.resolve(true); } /* STAR LAW (Jimmy, restated 2026-12-28): the draft modal never paints over a live star event — and its phase change would cancel the event outright. The draft is OWED, not lost: draftsGiven advances only when the draft actually opens, and starOpenWindow's resolution flush re-calls maybeDraft so it opens the moment the scene completes (callers read the true return as "draft opened" and stop the flow, exactly as for a live open; pickAbility's outside-a-turn resume carries it from there) */
+    S.draftsGiven = earned; openDraft(); return Promise.resolve(true);
+  }
   return Promise.resolve(false);
 }
 function openDraft() {
@@ -7123,7 +7147,7 @@ function hordePlayActive() {
   return S.phase === "choosing" || S.phase === "waiting" || S.phase === "enemy" || S.phase === "film";
 }
 function launchHordeAttack() {
-  if (starBusy) { hordeAtkNextAt = Date.now() + 1500; return; } /* a star event owns the stage end to end (film + window): a due strike slips past it, exactly as a due star slips past an open window — its film/window must never truncate or cover the star's scene */
+  if (starSceneLive()) { hordeAtkNextAt = Date.now() + 1500; return; } /* a star event owns the stage end to end (film + window + the film's tail past an early catch): a due strike slips past it, exactly as a due star slips past an open window — its film/window must never truncate or cover the star's scene */
   hordeAtkBusy = true;
   var resumePhase = S.phase;
   hordeWindowOverTurn = (resumePhase === "waiting" || resumePhase === "enemy" || resumePhase === "film");
@@ -7162,7 +7186,7 @@ setInterval(function () {
   }
   if (hordeAtkNextAt === -1 || hordeAtkNextAt === 0) { hordeAtkNextAt = Date.now() + hordeGapMs(); return; }
   if (!hordeAtkBusy && Date.now() >= hordeAtkNextAt) {
-    if (starBusy) { hordeAtkNextAt = Date.now() + 1500; return; } /* STAR EVENT LIVE: the strike slips a beat — the star's film and window own the stage until the event resolves (launchHordeAttack carries the same guard) */
+    if (starSceneLive()) { hordeAtkNextAt = Date.now() + 1500; return; } /* STAR EVENT LIVE: the strike slips a beat — the star's film and window own the stage until the event resolves (launchHordeAttack carries the same guard) */
     if (frostZoneActive()) { hordeAtkNextAt = Date.now() + 1500; return; } /* FROST SNAP's frozen patch: the horde crawls — a due strike keeps slipping while the patch lasts */
     launchHordeAttack();
   }
@@ -7348,12 +7372,30 @@ function starOpenWindow(resumePhase) {
       starHidSam = false;
       if (!S.boss && S.hp > 0 && !moveFilmActive && !comboMontageActive && !bossComboMontageActive && !(S.dim && S.dim.active) && samEl.style.display === "none") samIdleShow();
     }
+    /* STAR-LAW DEFERRALS LAND HERE: anything that came due while the
+       event owned the stage — an earned rogue draft, the boss door —
+       was HELD, not lost, and fires once the scene has FULLY
+       completed as the block or the direct hit. If the film's tail
+       is still playing out (a fast catch resolved this window early),
+       the flush waits for the film's own end: the draft modal and
+       the boss entrance take the whole screen, and neither may cover
+       the scene's last frames. Anything registered during the tail
+       (the gates set the same flags) is flushed by starFilmOnEnded. */
+    if (starFilmPlaying) {
+      var flushWait = function () {
+        if (starSceneLive()) { pTimeout(flushWait, 120); return; }
+        flushStarDeferrals();
+      };
+      pTimeout(flushWait, 120);
+    } else flushStarDeferrals();
     if (S.hp <= 0) checkDeath();
   });
 }
 function launchStar() {
   if (!S || S.boss || S.hp <= 0 || starBusy) return;
   if (whiffBusy) { starNextAt = Date.now() + 800; return; } /* a whiff film is mid-flight: the star waits one short beat rather than share the stage — its ending blur/restore could otherwise cover the star's scene (Jimmy: the scene cannot be cut or covered) */
+  if (starFilmPlaying) { starNextAt = Date.now() + 800; return; } /* the previous event's film tail is still playing out: a new star never launches over it (the scene completes first) */
+  if (comboMontageActive || bossComboMontageActive) { starNextAt = Date.now() + 800; return; } /* a combo montage owns the stage: the star waits one short beat rather than share it — the montage's ending (draft check, pick-clock re-arm) must never land inside the star's scene, and the star's film never covers the montage. The gap re-rolls at the slip, so the star is deferred, never lost */
   var host = null;
   if (starFilmReady()) {
     /* FILM PATH — the stars are random and rogue: the film can START
@@ -7421,6 +7463,28 @@ function launchStarFilm(resumePhase, host) {
   filmPromise.then(function () { starFilmOnEnded(token, resumePhase); });
   starFilmPoll(token, resumePhase);
 }
+/* THE SCENE, as the law reads it (Jimmy, restated 2026-12-28): a star
+   event is LIVE from launch until its film has played FULL — that is
+   starBusy (film + shield window) PLUS the film's tail: on a fast
+   catch the window resolves while the clip still has up to ~1s of
+   pull-back left on its layer, and that tail is part of the scene —
+   nothing may replace, cover or resolve over it either. Every gate
+   that defers to the star (picks, specials, combos, the hesitation
+   clock, strikes, the boss door, the draft, the dimension strike)
+   reads THIS predicate, so the law has exactly one definition. */
+function starSceneLive() { return starBusy || starFilmPlaying; }
+/* STAR-LAW DEFERRAL FLUSH: fire what the event held back — the earned
+   rogue draft first (the turn flow's own order), then the boss door.
+   Called when the window resolves with the film already over, and
+   again at the film's own end for anything registered during the
+   tail. On a dead / boss / dimension outcome the flags simply clear
+   with the run state that owns them. */
+function flushStarDeferrals() {
+  if (!S) return;
+  if (S.hp <= 0 || S.boss || (S.dim && S.dim.active)) { S.draftDeferred = false; S.bossDeferred = false; return; }
+  if (S.draftDeferred) { S.draftDeferred = false; maybeDraft(); }
+  else if (S.bossDeferred) { S.bossDeferred = false; if (bossDue()) startBoss(); }
+}
 /* the event is alive only while the run is still in horde play: a boss
    entrance, death, dimension entry or any modal ends it (quit to
    title clears every pTimeout and resets starBusy, so the poll
@@ -7458,7 +7522,15 @@ function starFilmOnEnded(token, resumePhase) {
   if (token !== starFilmSeq) return;
   starFilmDone = true;
   starFilmPlaying = false;
-  if (starFilmPopped) { starFilmRelease(token); return; }
+  if (starFilmPopped) {
+    starFilmRelease(token);
+    /* the scene is FULLY over (film + window + tail): flush anything
+       the gates registered during the tail — the resolution flush in
+       starOpenWindow covers the pre-resolution registrations and
+       stands down on its own if these already fired */
+    if (!starBusy && S && (S.draftDeferred || S.bossDeferred)) flushStarDeferrals();
+    return;
+  }
   /* the film ended (or its layer was taken) without the pop firing:
      if its clock never reported, the pop falls back to this resolution
      so it is never lost — the poll loop is still running and fires it
@@ -7561,7 +7633,7 @@ function dimStrikeClean() {
   if (MODAL_PHASES.indexOf(S.phase) >= 0) return false; /* draft / steal / pick / arch / dead / dimension… */
   if (S.phase !== "choosing" && S.phase !== "waiting") return false;
   if (defenseCancel || hordeAtkBusy) return false; /* an open shield window / a rhythm strike resolving */
-  if (starBusy) return false; /* a ninja-star event owns the stage */
+  if (starSceneLive()) return false; /* a ninja-star event owns the stage (film + window + tail) */
   if (moveFilmActive || comboMontageActive || bossComboMontageActive) return false;
   /* a film PLAYING, on either layer, blocks — tested by playback
      state, never by which clip the layer holds: after a horde rhythm
@@ -8179,6 +8251,7 @@ function rollKind() {
 }
 async function startBoss() {
   if (S.boss || S.hp <= 0) return;
+  if (starSceneLive()) { S.bossDeferred = true; return; } /* STAR LAW (Jimmy, restated 2026-12-28): the boss door DEFERS while a star event is live — the entrance must never cancel the star's scene (its poll would drop the event with no block and no hit, and the defenseCancel close below would interrupt an open star window). bossDue stays true (pool clear / cycle clock), every caller is fire-and-forget, and starOpenWindow's resolution flush fires this door the moment the event resolves. The law lives here so no caller — cycle watcher, turn flow, rig — can break it */
   /* DIMENSION STRIKE FAILSAFE: this door ends THIS dungeon's horde
      phase. If this dungeon's strike never landed (its point was
      never reached, or every clean beat deferred until the door
@@ -9735,18 +9808,20 @@ function dimRenderAbChips() {
     wrap.appendChild(chip);
   });
 }
-/* ---- the dimension draft: every 15 visit kills (Jimmy's ruling,
-   2026-12-27 night: back down to 15), the dimension freezes
-   (dimFrame early-returns while d.draftOpen, so the field, the spawner
-   AND the survival timer all hold) and 3 unmaxed cards are offered.
-   ONLY this draft gate is 15 — ability-internal cadences that use
-   their own kill counts are ability effects, not the draft. ---- */
+/* ---- the dimension draft: on an earned kill count the dimension
+   freezes (dimFrame early-returns while d.draftOpen, so the field,
+   the spawner AND the survival timer all hold) and 3 unmaxed cards
+   are offered. THE GATE SPLITS BY WORLD (Jimmy, 2026-12-28): the
+   Dungeons 1–5 STRIKE visits draft every 20 kills; Dungeon 6's REALM
+   keeps every 15 kills (its 2026-12-27 ruling). ONLY this draft gate
+   carries the cadence — ability-internal cadences that use their own
+   kill counts are ability effects, not the draft. ---- */
 function dimPoolOpen(d) {
   return dimPoolList(d).filter(function (a) { return ((d.abilities && d.abilities[a.id]) || 0) < 3; });
 }
 function dimMaybeDraft(d) {
   if (!d || d.draftOpen || d.dead || S.phase !== "dimension") return;
-  var earned = Math.floor((d.visitKills || 0) / 15);
+  var earned = Math.floor((d.visitKills || 0) / (isRealm() ? 15 : 20));
   if (earned <= (d.draftsGiven || 0)) return;
   var pool = dimPoolOpen(d);
   if (!pool.length) { d.draftsGiven = earned; if (isRealm() && S.realm) S.realm.draftsGiven = d.draftsGiven; return; } /* all maxed: consume the draft silently */
@@ -10038,8 +10113,9 @@ function dimKillZombie(d, z) {
     d.parts.push({ x: z.x + rnd(-5, 5), y: z.y + rnd(-5, 5), vx: rnd(-26, 26), vy: rnd(-34, 6), life: 0.55, c: i % 3 ? "#c9b896" : "#8a7a5c" });
   }
   dimUpdateHUD();
-  /* DIMENSION DRAFT: every 15 visit kills earns a pick from the
-     dimension's own pool (checked last, so the kill fully lands first) */
+  /* DIMENSION DRAFT: an earned kill count earns a pick from the
+     dimension's own pool — every 20 kills in a strike visit, every
+     15 in the realm (checked last, so the kill fully lands first) */
   dimMaybeDraft(d);
 }
 function dimFrame(ts) {
@@ -10523,11 +10599,15 @@ function dimFrame(ts) {
       var sstep = 300 * d.scale * dt;
       sh.x += sdx / sdist * Math.min(sstep, sdist); sh.y += sdy / sdist * Math.min(sstep, sdist);
       if (sdist < 10) { d.shards.splice(si, 1); var shardVal = 5 + 5 * dimAbLvl("greed") + dimAbLvl("magnetcore") + (sh.bonus ? 25 : 0); addScore(shardVal); dimAddFloater(d, d.px, d.py - 18, "+" + shardVal, sh.bonus ? "#ffd34d" : "#7fd8ff");
-        /* SHARDS HEAL (Jimmy, 2026-12-27 night): every 10 shards
-           COLLECTED this visit (magnet pickup only — never on drop)
-           heals the dimension HP pool +5, announced in green */
+        /* SHARDS HEAL: shards COLLECTED this visit (magnet pickup
+           only — never on drop) heal the dimension HP pool +5,
+           announced in green. THE CADENCE SPLITS BY WORLD (Jimmy,
+           2026-12-28): the Dungeons 1–5 STRIKE visits heal every 50
+           collected; Dungeon 6's REALM keeps every 10 (its
+           2026-12-27 ruling). Heal amount is +5 in both worlds. */
         d.shardsCollected = (d.shardsCollected || 0) + 1;
-        if (d.shardsCollected % 10 === 0) { d.hp = Math.min(d.maxHp, d.hp + 5); dimAddFloater(d, d.px, d.py - 26, "+5 \u2014 10 SHARDS", "#5dff8a"); }
+        var healEvery = isRealm() ? 10 : 50;
+        if (d.shardsCollected % healEvery === 0) { d.hp = Math.min(d.maxHp, d.hp + 5); dimAddFloater(d, d.px, d.py - 26, "+5 \u2014 " + healEvery + " SHARDS", "#5dff8a"); }
       }
     }
   }
