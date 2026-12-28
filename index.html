@@ -9636,7 +9636,7 @@ function dimUpdateHUD() {
   }
   $("dimAttempt").textContent = d.attempt;
   $("dimScore").textContent = S.score;
-  var dk = $("dimKills"); if (dk) dk.textContent = S.kills;
+  var dk = $("dimKills"); if (dk) dk.textContent = d.visitKills || 0;
   $("dimHpText").textContent = Math.max(0, Math.ceil(d.hp)) + " / " + d.maxHp;
   $("dimHpFill").style.width = Math.max(0, d.hp / d.maxHp * 100) + "%";
   /* SHADOW DEATHS readout (Jimmy's law, 2026-12-28): always visible
