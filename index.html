@@ -623,6 +623,8 @@
     text-shadow: 0 2px 10px #000, 0 0 22px rgba(150,80,255,.8); font-variant-numeric: tabular-nums; }
   #dimClock.low { color: #ff7a7a; }
   #dimSub { font-size: 13px; font-weight: 800; letter-spacing: .06em; text-shadow: 0 1px 5px #000; margin-top: 2px; }
+  #dimDeaths { font-size: 12px; font-weight: 900; letter-spacing: .14em; color: #c9a7ff; text-shadow: 0 1px 5px #000; margin-top: 3px; }
+  #dimDeaths.warn { color: #ff5252; }
   #dimHpOuter { width: min(320px, 72vw); height: 13px; margin: 6px auto 0; background: rgba(0,0,0,.7);
     border: 1px solid rgba(255,255,255,.6); border-radius: 6px; overflow: hidden; }
   #dimHpFill { height: 100%; background: #d8232a; transition: width .15s; width: 100%; }
@@ -826,6 +828,7 @@
 
   <div class="screen" id="overScreen">
     <h2>RUN OVER</h2>
+    <p id="overCause" style="display:none;color:#ff5252;font-weight:900;letter-spacing:.08em;text-shadow:0 2px 8px #000;"></p>
     <p id="finalScore">SCORE 0</p>
     <p id="finalBest">BEST 0</p>
     <button class="bigBtn" id="againBtn" type="button">NEW RUN</button>
@@ -848,6 +851,7 @@
       <div id="dimSub">ATTEMPT <span id="dimAttempt">1</span> · SCORE <span id="dimScore">0</span> · KILLS <span id="dimKills">0</span></div>
       <div id="dimHpOuter"><div id="dimHpFill"></div></div>
       <div id="dimSub2" style="font-size:12px;font-weight:700;text-shadow:0 1px 5px #000;margin-top:3px;">SAMURAI <span id="dimHpText">100 / 100</span></div>
+      <div id="dimDeaths">SHADOW DEATHS 0 / 11</div>
       <div id="dimChips"></div>
       <div id="dimAbChips"></div>
     </div>
@@ -1358,6 +1362,16 @@ function freshState(best) {
     pickArmed: false, pickActive: false, pickRemainMs: 3000, pickDeadlineAt: 0,
     moveStreakId: null, moveStreakN: 0,
     dim: null, dimSurvived: false, dimReturn: "finale", realm: null,
+    /* SHADOW DEATHS (Jimmy's law, 2026-12-28): a RUN-SCOPED counter of
+       EVERY death inside a Mystic Shadow dimension — the mid-dungeon
+       strikes in Dungeons 1–5, the Dungeon 6 realm levels, and her
+       boss fight at the realm's end (all funnel through dimDie).
+       Deaths 1–10 reset the attempt as always; the 11TH dimension
+       death ends the run — GAME OVER, the full death wipe, back to
+       Dungeon 1. freshState zeroes it, so every new run starts at 0.
+       Dungeon (non-dimension) deaths never touch it. deathCause is
+       the game-over screen's cause line, set only by that 11th death. */
+    shadowDeaths: 0, deathCause: "",
     /* DIMENSION STRIKE (Jimmy's ruling, 2026-12-27 — SUPERSEDES his
        earlier once-per-run pick): the dimension strikes ONCE IN
        EVERY DUNGEON (1–5), each time at a random moment INSIDE that
@@ -8788,6 +8802,10 @@ async function doDeath() {
   saveBest();
   SFX.sting(); /* the death film no longer plays out in silence: the same sting that marks the boss's entrance and death marks his */
   await playClip(CLIPS.death, { rate: 0.6, ms: 3400 });
+  /* the cause line names WHY the run ended when a law sets one (the
+     11th shadow death); an ordinary death leaves it hidden */
+  var oc = $("overCause");
+  if (oc) { oc.textContent = S.deathCause || ""; oc.style.display = S.deathCause ? "block" : "none"; }
   $("finalScore").textContent = "SCORE " + S.score;
   $("finalBest").textContent = "BEST " + S.best;
   $("overScreen").style.display = "flex";
@@ -9621,6 +9639,14 @@ function dimUpdateHUD() {
   var dk = $("dimKills"); if (dk) dk.textContent = S.kills;
   $("dimHpText").textContent = Math.max(0, Math.ceil(d.hp)) + " / " + d.maxHp;
   $("dimHpFill").style.width = Math.max(0, d.hp / d.maxHp * 100) + "%";
+  /* SHADOW DEATHS readout (Jimmy's law, 2026-12-28): always visible
+     inside any dimension; warning red from 8 deaths on */
+  var ddEl = $("dimDeaths");
+  if (ddEl) {
+    var sd = S.shadowDeaths || 0;
+    ddEl.textContent = "SHADOW DEATHS " + sd + " / 11";
+    ddEl.classList.toggle("warn", sd >= 8);
+  }
   /* chip countdowns refresh on a light throttle, not every HUD tick */
   var nowMs = Date.now();
   if (nowMs - (d.chipTick || 0) > 200) { d.chipTick = nowMs; dimUpdateChips(); }
@@ -10510,6 +10536,30 @@ function dimDie() {
   var d = S.dim; if (!d || d.dead) return;
   d.dead = true;
   S.phase = "dimdead";
+  /* SHADOW DEATHS (Jimmy's law, 2026-12-28): EVERY dimension death
+     counts — strikes, realm levels, and her boss fight alike, all of
+     which funnel through here. Deaths 1–10 hold him and reset the
+     attempt as always; the 11TH ends the run outright. */
+  S.shadowDeaths = (S.shadowDeaths || 0) + 1;
+  dimUpdateHUD(); /* the readout shows the new count through the death beat */
+  if (S.shadowDeaths >= 11) {
+    dimMsgShow("THE DIMENSION CLAIMS YOU", 1600);
+    SFX.sting();
+    pTimeout(function () {
+      if (!S.dim || S.dim !== d) return;
+      dimMsgHide();
+      /* tear the dimension down and hand him to the standard RUN OVER
+         flow: death film, best saved, and the full wipe waiting in
+         newRun (abilities and stolen specials gone, Dungeon 1, base
+         kit) — with the cause named on the game-over screen */
+      if (dimRaf) { cancelAnimationFrame(dimRaf); dimRaf = 0; }
+      d.active = false;
+      $("dimLayer").style.display = "none";
+      S.deathCause = "THE DIMENSION CLAIMS YOU \u2014 11 DEATHS IN HER REALMS";
+      doDeath();
+    }, 1600);
+    return;
+  }
   dimMsgShow(isRealm() ? "THE REALM HOLDS YOU" : "THE DIMENSION HOLDS YOU", 1600); /* realm death restarts THAT level — never RUN OVER */
   SFX.sting();
   pTimeout(function () {
@@ -11195,6 +11245,7 @@ window.SB_DEBUG = {
       dimFired: S ? !!S.dimFired : null,
       dimStrikeDue: S ? !!S.dimStrikeDue : null,
       dimSurvived: S ? S.dimSurvived : null,
+      shadowDeaths: S ? (S.shadowDeaths || 0) : 0,
       dimReturn: S ? S.dimReturn : null,
       shards: d ? d.shards.length : 0,
       visitKills: d ? (d.visitKills || 0) : 0,
