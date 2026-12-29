@@ -2185,6 +2185,9 @@ function shiftPauseDeadlines(dur) {
   if (S.hordeZones) S.hordeZones.forEach(function (z) { z.until += dur; if (z.nextTick > 0) z.nextTick += dur; }); /* area-effect zones are fight clocks too: a pause must not eat them */
   if (typeof defenseHoldDeadline !== "undefined" && defenseHoldDeadline > 0) defenseHoldDeadline += dur;
   if (typeof hordeAtkNextAt !== "undefined" && hordeAtkNextAt > 0) hordeAtkNextAt += dur;
+  if (typeof bossAtkNextAt !== "undefined" && bossAtkNextAt > 0) bossAtkNextAt += dur; /* the boss rhythm clock is a fight clock too (audit fix, 2026-12-29): unshifted, a pause made the next boss strike fall due the instant the game unfroze — rig-measured, the strike's whole remaining gap was eaten by the pause */
+  if (typeof starNextAt !== "undefined" && starNextAt > 0) starNextAt += dur; /* the ninja-star clock likewise (audit fix, 2026-12-29): unshifted, the star arrived a full pause-duration early; the -1 "re-roll after the modal" sentinel is not a deadline and is left alone */
+  if (S.dimVisitStartAt > 0) S.dimVisitStartAt += dur; /* the visit clock that hands zone time back at survive-out: unshifted, a pause inside the visit was handed back to the zones a second time on top of their own shift above */
   var d = S.dim;
   if (d) {
     var df = ["acidUntil", "frostGuardUntil", "flameRushUntil", "noContactUntil"];
@@ -7313,14 +7316,26 @@ function maybeDraft() {
   var earned = Math.floor(S.kills / 10);
   if (earned > S.draftsGiven) {
     if (starSceneLive()) { S.draftDeferred = true; return Promise.resolve(true); } /* STAR LAW (Jimmy, restated 2026-12-28): the draft modal never paints over a live star event — and its phase change would cancel the event outright. The draft is OWED, not lost: draftsGiven advances only when the draft actually opens, and starOpenWindow's resolution flush re-calls maybeDraft so it opens the moment the scene completes (callers read the true return as "draft opened" and stop the flow, exactly as for a live open; pickAbility's outside-a-turn resume carries it from there) */
+    /* POOL EXHAUSTION (full-game audit fix, 2026-12-29): once every
+       ability is Lv3 the offer is empty — opening the draft then
+       strands the player on a screen with no card to pick and no
+       way out (rig-reproduced: phase "draft", 0 cards, forever).
+       The earned draft is consumed silently instead: no screen, no
+       pick, the fight goes on. */
+    if (!draftPool().length) { S.draftsGiven = earned; return Promise.resolve(false); }
     S.draftsGiven = earned; openDraft(); return Promise.resolve(true);
   }
   return Promise.resolve(false);
 }
+/* the abilities a draft can still offer: anything below Lv3 */
+function draftPool() {
+  return ABILITIES.filter(function (a) { return abLvl(a.id) < 3; });
+}
 function openDraft() {
+  var pool = draftPool();
+  if (!pool.length) return; /* belt and braces: an empty draft never opens (see maybeDraft) */
   S.phase = "draft";
   hideChoices(); idleFilm();
-  var pool = ABILITIES.filter(function (a) { return abLvl(a.id) < 3; });
   var offer = shuffle(pool.slice()).slice(0, Math.min(4, pool.length));
   var wrap = $("draftCards"); wrap.innerHTML = "";
   offer.forEach(function (a) {
@@ -8601,23 +8616,33 @@ function dimStrikeClean() {
   if (defenseCancel || hordeAtkBusy) return false; /* an open shield window / a rhythm strike resolving */
   if (starSceneLive()) return false; /* a ninja-star event owns the stage (film + window + tail) */
   if (moveFilmActive || comboMontageActive || bossComboMontageActive) return false;
-  /* a film PLAYING, on either layer, blocks — tested by playback
-     state, never by which clip the layer holds: after a horde rhythm
-     strike the back layer legitimately sits on the attack film's
-     last frame while he stands at the cards, and an identity test
-     (filmLogical === CLIPS.hordeIdle, the whiff gate's) would starve
-     the strike there forever. An ended one-shot is not playing; the
-     looping idles are not one-shots. ONE exception on the back
-     layer: the horde's own attack / crumble clips are ambient
-     wallpaper — the game itself pops shield windows and even the
-     boss entrance over them — and rhythm strikes replay them
-     back-to-back while he stands at the cards, so waiting for them
-     to finish could starve the strike for minutes. The Mystic
-     dissolve covers them like any other interruption. Every player,
-     boss and star film still blocks by this test (and by the phase
-     and busy gates around it). */
-  if (isOneShotPlayingOnFilm() && HORDE_CLIPS.indexOf(filmLogical) < 0) return false; /* back layer */
-  if (samEl && !samEl.loop && !samEl.ended && samEl.getAttribute("src") && samEl.style.display !== "none") return false; /* center layer */
+  /* NO <video> ELEMENT STATE IS READ HERE ANY MORE (full-game audit
+     fix, 2026-12-29 — Jimmy's phone report: "the realm isn't
+     launching in 1-5" on the ?b=3251 build). This gate used to also
+     test both film layers' playback state (isOneShotPlayingOnFilm
+     on the back layer; samEl.loop / samEl.ended on the center
+     layer). On the rig those reads track the game's logical state
+     and the strike fired within a second of every crossing at every
+     pace — but on Jimmy's iOS viewer <video> element state desyncs
+     from the game: this codebase already carries two scars from
+     exactly that (the whiff seat's rebuild — "a PAUSED non-loop
+     film counts as playing" there, and "that dependence is what
+     kept this seat from ever firing on Jimmy's iPhone" — and this
+     gate's own earlier starvation by a film-identity test). A layer
+     left sitting on an un-ended one-shot reads "playing" on every
+     100ms tick forever, the gate never opens, and the strike never
+     launches — dungeon after dungeon, while everything else in the
+     game (which runs on logical flags and wall-clock timers) plays
+     perfectly. The gate now decides on LOGICAL state only: every
+     film that must not be interrupted is already owned by one of
+     the flags above — move/combo films by moveFilmActive and the
+     montage flags, the star film by starSceneLive, rhythm strikes
+     by defenseCancel / hordeAtkBusy, boss and modal films by the
+     boss / phase gates. What no flag owns (a 1.1s hurt clip, a film
+     tail orphaned by its cap timer) is exactly what the Mystic
+     takeover is built to cover: mysticShadowSequence hides both
+     layers and paints her moment over the stage, the same dissolve
+     this gate always accepted over the horde's own attack films. */
   if (bossDue()) return false; /* the boss door is opening — the failsafe owns that case */
   return true;
 }
@@ -9397,6 +9422,22 @@ async function bossAnswer(t) {
   if (t != null && !turnAlive(t)) return;
   S.phase = "enemy";
   tickDots();
+  /* PLAYER DEATH BY HIS OWN POISON/BURN ROUNDS (full-game audit fix,
+     2026-12-29 — THE dungeon freeze): tickDots applies the player's
+     pending DoT rounds (Venom Spit's poison, Ember's burn, Toxic Fog,
+     Burning Ground). If they kill him, the flow below used to sail
+     on and return at the hp guard after the rhythm wait WITHOUT ever
+     calling checkDeath: no RUN OVER screen, the turn never concluded,
+     the phase stayed "enemy" — which bossPlayActive excludes, so no
+     rhythm strike could ever launch to settle-and-rescue — and the
+     boss fight froze mid-turn forever. Caught in a proper-play soak
+     (Boss 1 POISON, hp -3, state identical for 50s+) and isolated
+     deterministically on the rig. hordeAnswer has always carried
+     this exact check after its tickDots; bossAnswer was the one
+     site missing it. Death is checked before the boss's own tick
+     death: a player at 0 ends the run even if his venom also
+     finished the boss this same round. */
+  if (checkDeath()) return;
   if (S.boss.hp <= 0) { await bossDies(); return; }
   /* Fog Veil: once per boss fight */
   if (hasStolen("Fog Veil") && !S.fogVeilUsed) { S.fogVeilUsed = true; S.boss.hp -= 6; effectFlash("#3fae4a"); centerMsg("FOG VEIL \u2014 2/s \u00D7 3 ROUNDS", 1200, "#7dd87d"); if (S.boss.hp <= 0) { await bossDies(); return; } }
@@ -9437,7 +9478,8 @@ async function bossAnswer(t) {
      to settle, so two windows never share the shield. Bounded by
      the window's own life (3s + its landing film). */
   while (bossAtkBusy && S.boss && S.hp > 0) await waitMs(150);
-  if (!S.boss || S.hp <= 0) return;
+  if (!S.boss) return;
+  if (checkDeath()) return; /* a death during the rhythm wait (his strike's own settle also checks — this keeps the invariant local: bossAnswer never returns over a dead player) */
   var r = await defenseRoll(opts);
   if (t != null && !turnAlive(t)) return;
   if (r === "bossdead" || r === "dead") return;
