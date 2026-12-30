@@ -10954,10 +10954,23 @@ async function mysticShadowSequence() {
   S.pickArmed = false;
   if (MYSTIC_FIG_EL) MYSTIC_FIG_EL.src = (Math.random() < 0.5 && MYSTIC_FIG_B) ? MYSTIC_FIG_B : MYSTIC_FIG_A; /* each strike pulls a portrait at random (Jimmy, 2026-12-30) */
   $("mysticLayer").style.display = "block";
+  /* RAPID BLINK (Jimmy, 2026-12-30): her portrait strobes for the whole
+     teleport moment — plain opacity toggles on the img, no CSS animation */
+  var mysticBlink = null;
+  if (MYSTIC_FIG_EL) {
+    var blinkOn = true;
+    MYSTIC_FIG_EL.style.opacity = "1";
+    mysticBlink = setInterval(function () {
+      blinkOn = !blinkOn;
+      MYSTIC_FIG_EL.style.opacity = blinkOn ? "1" : "0";
+    }, 140);
+  }
   SFX.sting();
   mysticLaughPlay(); /* her screeching witch laugh lands WITH the pop-up */
   pTimeout(function () { playMysticVoice(); }, 1400); /* then her voice speaks her name over the laugh's tail */
   await waitMs(3500);
+  if (mysticBlink) { clearInterval(mysticBlink); mysticBlink = null; }
+  if (MYSTIC_FIG_EL) MYSTIC_FIG_EL.style.opacity = "";
   $("mysticLayer").style.display = "none";
   /* TELEPORT OUT: violet flash + the film dissolves away, then a short
      beat of the empty battlefield, then a hard cut into the dimension */
@@ -13441,13 +13454,14 @@ window.SB_DEBUG = {
         qteEl.classList.remove("danger");
       }
       /* GRAB FLASH (Jimmy, 2026-12-30): while the player is quick-time
-         grabbed, her tentacles-on-him still strobes over the chase —
-         three quick flashes (on 120 / off 90 / on 120 / off 90 / on 140),
-         pause-banked on the chase's own later() like every chase beat. */
+         grabbed, her tentacles-on-him still BLINKS RAPIDLY over the
+         chase — toggles every 90ms, four full blinks across the grab
+         beat, pause-banked on the chase's own later() like every
+         chase beat. Same rapid blink as her teleport portraits. */
       function grabFlash() {
         if (!grabFlashEl) return;
         var seq = ++grabFlashSeq;
-        var steps = [[0, 1], [120, 0], [210, 1], [330, 0], [420, 1], [560, 0]];
+        var steps = [[0, 1], [90, 0], [180, 1], [270, 0], [360, 1], [450, 0], [540, 1], [630, 0]];
         steps.forEach(function (st) {
           later(function () {
             if (seq !== grabFlashSeq) return;
