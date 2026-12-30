@@ -13022,24 +13022,77 @@ function dimDraw(d) {
       ctx.strokeStyle = "rgba(255,80,120,.7)"; ctx.lineWidth = 5;
       ctx.beginPath(); ctx.moveTo(bx2, by2); ctx.lineTo(Math.round(B.whipTele.x2), Math.round(B.whipTele.y2)); ctx.stroke(); ctx.lineWidth = 1;
     }
-    ctx.fillStyle = "rgba(0,0,0,.5)"; ctx.fillRect(bx2 - 14, by2 + 13, 28, 5);
-    ctx.fillStyle = "#0c0c12"; ctx.fillRect(bx2 - 13, by2 - 8, 26, 22); /* tattered black cloth */
-    ctx.fillStyle = "#0c0c12"; ctx.fillRect(bx2 - 16, by2 + 6, 7, 9); ctx.fillRect(bx2 + 9, by2 + 6, 7, 9); /* torn sleeves */
-    ctx.fillStyle = "#cfc4a6"; ctx.fillRect(bx2 - 13, by2 - 2, 26, 4); ctx.fillRect(bx2 - 13, by2 + 5, 26, 3); /* bandage wrappings */
-    ctx.fillStyle = "#a99c7c"; ctx.fillRect(bx2 - 13, by2 + 10, 26, 3);
-    ctx.fillStyle = "#08080d"; ctx.fillRect(bx2 - 10, by2 - 17, 20, 11); /* hood */
-    ctx.fillStyle = "#d8cdb0"; ctx.fillRect(bx2 - 8, by2 - 11, 16, 6); /* bandage mask */
-    ctx.fillStyle = "#a99c7c"; ctx.fillRect(bx2 - 8, by2 - 8, 16, 2);
-    ctx.fillStyle = "#b26bff"; ctx.fillRect(bx2 - 6, by2 - 15, 4, 3); ctx.fillRect(bx2 + 2, by2 - 15, 4, 3); /* glowing violet eyes */
-    ctx.fillStyle = "#e6ccff"; ctx.fillRect(bx2 - 5, by2 - 14, 1, 1); ctx.fillRect(bx2 + 3, by2 - 14, 1, 1);
+    /* TALLER THAN HIM, AND MEANER (Jimmy, 2026-12-30): her figure is
+       drawn in a local frame scaled by BS about her center — 32 local
+       units hood-to-sleeve become 25.6 on screen, exactly 1.5x the
+       samurai's 17 — and the drawing itself turns predatory: a hunched
+       shoulder mass under a bigger, lowered hood, long bandage strips
+       trailing off her sleeves, claw fingers at her sleeve ends,
+       bigger brighter violet eyes in a drawn glow, a violet rim-light
+       along her edges and thin smoke wisps curling off her. DRAW
+       ONLY: every gameplay test in her fight (slash reach +16, the
+       whip corridor, star/orbit hits) reads the B.x / B.y point and
+       its own constants — nothing reads BS or any rect below. */
+    var BS = 0.8;
+    ctx.save();
+    ctx.translate(bx2, by2);
+    ctx.scale(BS, BS);
+    /* thin violet smoke wisps curling off her silhouette */
+    for (var wi = 0; wi < 3; wi++) {
+      var wph = ((nowMs / 1500) + wi / 3) % 1;
+      var wx = (wi === 1 ? 0 : (wi === 0 ? -13 : 13)) + Math.round(Math.sin(nowMs / 700 + wi * 2.1) * 2);
+      var wy = -8 - Math.round(wph * 15), wsz = Math.max(2, Math.round(7 - wph * 4));
+      ctx.fillStyle = "rgba(138,77,255," + (0.20 * (1 - wph)).toFixed(2) + ")";
+      ctx.fillRect(wx - (wsz >> 1), wy, wsz, wsz);
+    }
+    ctx.fillStyle = "rgba(120,60,220,.16)"; ctx.fillRect(-17, -17, 34, 32); /* her aura rim behind the silhouette */
+    ctx.fillStyle = "rgba(0,0,0,.5)"; ctx.fillRect(-14, 13, 28, 5); /* ground shadow */
+    /* long bandage strips trailing off her sleeves, tips swaying */
+    ctx.fillStyle = "#a99c7c";
+    var swA = Math.round(Math.sin(nowMs / 280) * 2), swB = Math.round(Math.sin(nowMs / 280 + 1.7) * 2);
+    var swC = Math.round(Math.sin(nowMs / 280 + 3.4) * 2), swD = Math.round(Math.sin(nowMs / 280 + 5.1) * 2);
+    ctx.fillRect(-16, 2, 3, 7); ctx.fillRect(-17 + swA, 9, 3, 5);
+    ctx.fillRect(-16, 8, 3, 5); ctx.fillRect(-18 + swB, 13, 2, 2);
+    ctx.fillRect(13, 2, 3, 7); ctx.fillRect(14 + swC, 9, 3, 5);
+    ctx.fillRect(13, 8, 3, 5); ctx.fillRect(15 + swD, 13, 2, 2);
+    /* the hunched mass: wide shoulders over the tattered cloth */
+    ctx.fillStyle = "#0c0c12";
+    ctx.fillRect(-15, -10, 30, 9); /* hunched shoulders */
+    ctx.fillRect(-13, -8, 26, 22); /* tattered black cloth */
+    ctx.fillRect(-16, 6, 7, 9); ctx.fillRect(9, 6, 7, 9); /* torn sleeves */
+    /* violet rim-light along her edges */
+    ctx.fillStyle = "rgba(150,90,255,.55)";
+    ctx.fillRect(-15, -10, 2, 24); ctx.fillRect(13, -10, 2, 24); ctx.fillRect(-12, -17, 24, 2);
+    /* bandage wrappings, one slung diagonal across her chest */
+    ctx.fillStyle = "#cfc4a6"; ctx.fillRect(-13, -2, 26, 4); ctx.fillRect(-13, 5, 26, 3);
+    ctx.fillStyle = "#a99c7c"; ctx.fillRect(-13, 10, 26, 3);
+    ctx.save(); ctx.rotate(-0.32); ctx.fillStyle = "#bfb294"; ctx.fillRect(-14, -1, 28, 3); ctx.restore();
+    /* claw fingers fanning from her sleeve ends */
+    ctx.fillStyle = "#d8cdb0";
+    for (var ci = 0; ci < 3; ci++) {
+      var cy2 = 7 + ci * 3;
+      ctx.fillRect(-20, cy2, 5, 2); ctx.fillRect(15, cy2, 5, 2);
+      ctx.fillRect(-21, cy2 + 1, 2, 1); ctx.fillRect(20, cy2 + 1, 2, 1);
+    }
+    /* the hood, bigger and lowered over her face — a predatory hunch */
+    ctx.fillStyle = "#08080d"; ctx.fillRect(-12, -17, 24, 13);
+    ctx.fillStyle = "#cfc4a6"; ctx.fillRect(-13, -6, 3, 6); ctx.fillRect(10, -6, 3, 6); /* tattered ends beside her face */
+    ctx.fillStyle = "#d8cdb0"; ctx.fillRect(-9, -12, 18, 6); /* bandage mask */
+    ctx.fillStyle = "#a99c7c"; ctx.fillRect(-9, -9, 18, 2);
+    /* her eyes: bigger, brighter, glowing */
+    ctx.fillStyle = "rgba(178,107,255,.38)"; ctx.fillRect(-10, -17, 20, 8); /* the glow wash */
+    ctx.fillStyle = "#c07dff"; ctx.fillRect(-7, -15, 5, 4); ctx.fillRect(2, -15, 5, 4); /* glowing violet eyes */
+    ctx.fillStyle = "#f2e2ff"; ctx.fillRect(-6, -14, 2, 2); ctx.fillRect(3, -14, 2, 2);
     if (B.shield > 0) { /* her shield bubble */
       ctx.strokeStyle = "rgba(150,90,255,.8)"; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(bx2, by2, 21 + Math.sin(nowMs / 300) * 1.5, 0, 6.29); ctx.stroke(); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(0, 0, 21 + Math.sin(nowMs / 300) * 1.5, 0, 6.29); ctx.stroke(); ctx.lineWidth = 1;
     }
-    if ((B.staggerT || 0) > 0) { ctx.fillStyle = "#ffd34d"; ctx.font = "bold 9px sans-serif"; ctx.textAlign = "center"; ctx.fillText("STAGGERED", bx2, by2 - 36); ctx.textAlign = "left"; }
-    ctx.fillStyle = "rgba(0,0,0,.7)"; ctx.fillRect(bx2 - 16, by2 - 31, 32, 4); ctx.fillRect(bx2 - 16, by2 - 26, 32, 4);
-    ctx.fillStyle = "#8a4dff"; ctx.fillRect(bx2 - 16, by2 - 31, Math.round(32 * Math.max(0, B.shield) / B.maxShield), 4);
-    ctx.fillStyle = "#d8232a"; ctx.fillRect(bx2 - 16, by2 - 26, Math.round(32 * Math.max(0, B.hp) / B.maxHp), 4);
+    ctx.restore();
+    if ((B.staggerT || 0) > 0) { ctx.fillStyle = "#ffd34d"; ctx.font = "bold 9px sans-serif"; ctx.textAlign = "center"; ctx.fillText("STAGGERED", bx2, by2 - 31); ctx.textAlign = "left"; }
+    var barW = Math.round(32 * BS);
+    ctx.fillStyle = "rgba(0,0,0,.7)"; ctx.fillRect(bx2 - barW / 2, by2 - 27, barW, 4); ctx.fillRect(bx2 - barW / 2, by2 - 22, barW, 4);
+    ctx.fillStyle = "#8a4dff"; ctx.fillRect(bx2 - barW / 2, by2 - 27, Math.round(barW * Math.max(0, B.shield) / B.maxShield), 4);
+    ctx.fillStyle = "#d8232a"; ctx.fillRect(bx2 - barW / 2, by2 - 22, Math.round(barW * Math.max(0, B.hp) / B.maxHp), 4);
   }
   /* the samurai from above: black robes, topknot, sleeve daggers */
   var px = Math.round(d.px), py = Math.round(d.py);
@@ -17965,11 +18018,49 @@ window.SB_DEBUG = {
           drawSprite(IMG.shld[fi], sp.x, sp.y, h, false, ang + Math.PI / 2, z.flash);
           drawZombieTentacles(z, sp, h);
         } else if (z.kind === "mpopup") {
+          /* HER POP-UP (board 16 shrink phase): drawn as the same
+             figure as her boss draw — mh = 90 * SCALE is exactly 1.5x
+             the player's drawn height (60 * SCALE) — with the same
+             menace: violet rim-light, a hunched swaying lean, trailing
+             bandage strips, bigger glowing eyes, smoke wisps. DRAW
+             ONLY: her whip, popT and every hit test read world-unit
+             distances, never mh. */
+          var mh = 90 * SCALE;
           ctx.save();
+          for (var wi = 0; wi < 2; wi++) {
+            var wph = ((S.elapsed / 1.6) + z.seed + wi / 2) % 1;
+            var wx = sp.x + (wi === 0 ? mh * 0.30 : -mh * 0.28) + Math.sin(S.elapsed * 1.1 + wi * 2.1 + z.seed) * mh * 0.05;
+            var wy = sp.y - mh * 0.05 - wph * mh * 0.40;
+            ctx.fillStyle = "rgba(147,51,234," + (0.14 * (1 - wph)).toFixed(2) + ")";
+            ctx.beginPath(); ctx.ellipse(wx, wy, mh * (0.09 - wph * 0.04), mh * (0.045 - wph * 0.018), 0.5, 0, 6.29); ctx.fill();
+          }
+          var lean2 = 0.055 + Math.sin(S.elapsed * 1.4 + z.seed) * 0.03;
+          ctx.globalAlpha = 0.5;
+          drawSpriteF(IMG.disap[fi], sp.x, sp.y, mh * 1.05, false, lean2, "brightness(0.5) hue-rotate(215deg) saturate(2.6)");
           ctx.globalAlpha = 0.92;
-          drawSpriteF(IMG.disap[fi], sp.x, sp.y, h * 1.25, false, 0, "hue-rotate(210deg) saturate(1.8) brightness(1.1)");
+          drawSpriteF(IMG.disap[fi], sp.x, sp.y, mh, false, lean2, "hue-rotate(210deg) saturate(1.8) brightness(1.1)");
           ctx.restore();
-          glowDot(sp.x, sp.y, h * 0.8, "147,51,234", 0.30);
+          ctx.save();
+          ctx.fillStyle = "rgba(207,196,174,0.85)";
+          var stripAt2 = function (sx, sy, len, sway) {
+            ctx.save(); ctx.translate(sx, sy); ctx.rotate(sway);
+            ctx.beginPath(); ctx.moveTo(-mh * 0.016, 0); ctx.lineTo(mh * 0.016, 0); ctx.lineTo(mh * 0.006, len); ctx.lineTo(-mh * 0.010, len); ctx.closePath(); ctx.fill();
+            ctx.restore();
+          };
+          stripAt2(sp.x - mh * 0.335, sp.y + mh * 0.10, mh * 0.30, -0.16 + Math.sin(S.elapsed * 2.3 + z.seed) * 0.09);
+          stripAt2(sp.x + mh * 0.335, sp.y + mh * 0.10, mh * 0.34, 0.16 + Math.sin(S.elapsed * 2.3 + z.seed + 1.9) * 0.09);
+          ctx.restore();
+          var ey2 = sp.y - mh * 0.16;
+          glowDot(sp.x, ey2, mh * 0.34, "178,102,255", 0.32);
+          ctx.save();
+          ctx.fillStyle = "#d8b4fe";
+          ctx.beginPath(); ctx.arc(sp.x - mh * 0.07, ey2, Math.max(2, SCALE * 3.4), 0, 6.29); ctx.fill();
+          ctx.beginPath(); ctx.arc(sp.x + mh * 0.07, ey2, Math.max(2, SCALE * 3.4), 0, 6.29); ctx.fill();
+          ctx.fillStyle = "#f7edff";
+          ctx.beginPath(); ctx.arc(sp.x - mh * 0.07, ey2, Math.max(1, SCALE * 1.4), 0, 6.29); ctx.fill();
+          ctx.beginPath(); ctx.arc(sp.x + mh * 0.07, ey2, Math.max(1, SCALE * 1.4), 0, 6.29); ctx.fill();
+          ctx.restore();
+          glowDot(sp.x, sp.y, mh * 0.8, "147,51,234", 0.30);
         } else {
           drawSprite(IMG.zomw[fi], sp.x, sp.y, h, false, ang + Math.PI / 2, z.flash);
         }
@@ -17984,7 +18075,7 @@ window.SB_DEBUG = {
         }
         if (z.slowT > 0) drawFrostCluster(sp.x, sp.y - h * 0.42, z.seed + 3);
         if ((z.kind === "brute" || z.hp < z.maxhp) && !z.noDie) {
-          var bw = 30 * SCALE, bx = sp.x - bw / 2, by = sp.y - h * 0.58;
+          var bw = 30 * SCALE, bx = sp.x - bw / 2, by = sp.y - (z.kind === "mpopup" ? 50 * SCALE : h * 0.58); /* her pop-up figure stands taller (90 * SCALE): its bar rides above her hood, not across it */
           ctx.fillStyle = "rgba(5,2,12,0.7)";
           ctx.fillRect(bx, by, bw, 4);
           ctx.fillStyle = KIND_BAR[z.kind] || "#b3a284";
@@ -18343,20 +18434,79 @@ window.SB_DEBUG = {
       }
       function drawMysticFigure(e, isDecoy) {
         var sp = w2s(e.x, e.y);
-        var h = 86 * SCALE;
+        /* TALLER THAN HIM, AND MEANER (Jimmy, 2026-12-30): h = 90 is
+           exactly 1.5x the player's drawn height (60 * SCALE), and the
+           figure turns predatory — a violet rim-light silhouette
+           behind her, a hunched swaying lean, long tattered bandage
+           strips trailing off her, claw fingers at her hands, bigger
+           brighter glowing eyes, thin violet smoke wisps curling off
+           her. DRAW ONLY: h feeds nothing but this drawing (and the
+           tentacle strokes drawn from it) — every hit, hold, whip and
+           teleport test in her fight reads world-unit distances
+           between e.x/e.y and the player, never h. */
+        var h = 90 * SCALE;
         shadow(sp.x, sp.y + 20 * SCALE * 0.62, h * 0.3, h * 0.11, 0.4);
         glowDot(sp.x, sp.y, h * 0.95, "147,51,234", isDecoy ? 0.22 : 0.34);
         var fi = Math.floor(e.walkT * 5.1) % 6;
+        var bobY = sp.y + Math.sin(S.elapsed * 2 + e.seed) * 3 * SCALE;
+        var lean = 0.055 + Math.sin(S.elapsed * 1.4 + e.seed) * 0.03; /* the hunched, predatory sway */
+        /* thin violet smoke wisps curling off her silhouette */
         ctx.save();
-        ctx.globalAlpha = isDecoy ? 0.75 : 0.97;
-        drawSpriteF(IMG.disap[fi], sp.x, sp.y + Math.sin(S.elapsed * 2 + e.seed) * 3 * SCALE, h,
-                    false, 0, e.flash > 0 ? "brightness(2.2)" : "hue-rotate(210deg) saturate(1.9) brightness(1.12)");
+        for (var wi = 0; wi < 3; wi++) {
+          var wph = ((S.elapsed / 1.6) + e.seed + wi / 3) % 1;
+          var wx = sp.x + (wi === 1 ? -h * 0.30 : wi === 0 ? h * 0.30 : h * 0.05) + Math.sin(S.elapsed * 1.1 + wi * 2.1 + e.seed) * h * 0.05;
+          var wy = bobY - h * 0.05 - wph * h * 0.42;
+          ctx.fillStyle = "rgba(147,51,234," + ((isDecoy ? 0.10 : 0.16) * (1 - wph)).toFixed(2) + ")";
+          ctx.beginPath(); ctx.ellipse(wx, wy, h * (0.10 - wph * 0.05), h * (0.05 - wph * 0.02), 0.5, 0, 6.29); ctx.fill();
+        }
+        ctx.restore();
+        /* violet rim-light: her own silhouette, a breath larger and
+           violet-dark, peeking out around the figure's edges */
+        ctx.save();
+        ctx.globalAlpha = isDecoy ? 0.38 : 0.55;
+        drawSpriteF(IMG.disap[fi], sp.x, bobY, h * 1.05, false, lean, "brightness(0.5) hue-rotate(215deg) saturate(2.6)");
         ctx.restore();
         ctx.save();
-        ctx.fillStyle = "#d8b4fe";
+        ctx.globalAlpha = isDecoy ? 0.75 : 0.97;
+        drawSpriteF(IMG.disap[fi], sp.x, bobY, h,
+                    false, lean, e.flash > 0 ? "brightness(2.2)" : "hue-rotate(210deg) saturate(1.9) brightness(1.12)");
+        ctx.restore();
+        /* long tattered bandage strips trailing off her sides */
+        ctx.save();
+        ctx.fillStyle = isDecoy ? "rgba(207,196,174,0.55)" : "rgba(207,196,174,0.9)";
+        var stripAt = function (sx, sy, len, sway) {
+          ctx.save(); ctx.translate(sx, sy); ctx.rotate(sway);
+          ctx.beginPath(); ctx.moveTo(-h * 0.016, 0); ctx.lineTo(h * 0.016, 0); ctx.lineTo(h * 0.006, len); ctx.lineTo(-h * 0.010, len); ctx.closePath(); ctx.fill();
+          ctx.restore();
+        };
+        stripAt(sp.x - h * 0.335, bobY + h * 0.10, h * 0.30, -0.16 + Math.sin(S.elapsed * 2.3 + e.seed) * 0.09);
+        stripAt(sp.x + h * 0.335, bobY + h * 0.10, h * 0.34, 0.16 + Math.sin(S.elapsed * 2.3 + e.seed + 1.9) * 0.09);
+        stripAt(sp.x - h * 0.20, bobY + h * 0.30, h * 0.22, -0.10 + Math.sin(S.elapsed * 2.7 + e.seed + 3.7) * 0.08);
+        ctx.restore();
+        /* claw fingers fanning at her hands */
+        ctx.save();
+        ctx.fillStyle = isDecoy ? "rgba(232,220,192,0.55)" : "rgba(232,220,192,0.95)";
+        var clawAt = function (sx, sy, dir) {
+          for (var ci = 0; ci < 3; ci++) {
+            var ca = (0.5 + ci * 0.38) * dir;
+            ctx.save(); ctx.translate(sx, sy); ctx.rotate(ca);
+            ctx.beginPath(); ctx.moveTo(-h * 0.008, 0); ctx.lineTo(h * 0.008, 0); ctx.lineTo(0, h * 0.105); ctx.closePath(); ctx.fill();
+            ctx.restore();
+          }
+        };
+        clawAt(sp.x - h * 0.315, bobY + h * 0.17, -1);
+        clawAt(sp.x + h * 0.315, bobY + h * 0.17, 1);
+        ctx.restore();
+        /* her eyes: bigger, brighter, with a drawn glow and hot cores */
         var ey = sp.y - h * 0.16;
-        ctx.beginPath(); ctx.arc(sp.x - h * 0.07, ey, Math.max(1.6, SCALE * 2.6), 0, 6.29); ctx.fill();
-        ctx.beginPath(); ctx.arc(sp.x + h * 0.07, ey, Math.max(1.6, SCALE * 2.6), 0, 6.29); ctx.fill();
+        glowDot(sp.x, ey, h * 0.34, "178,102,255", isDecoy ? 0.22 : 0.36);
+        ctx.save();
+        ctx.fillStyle = "#d8b4fe";
+        ctx.beginPath(); ctx.arc(sp.x - h * 0.07, ey, Math.max(2, SCALE * 3.4), 0, 6.29); ctx.fill();
+        ctx.beginPath(); ctx.arc(sp.x + h * 0.07, ey, Math.max(2, SCALE * 3.4), 0, 6.29); ctx.fill();
+        ctx.fillStyle = "#f7edff";
+        ctx.beginPath(); ctx.arc(sp.x - h * 0.07, ey, Math.max(1, SCALE * 1.4), 0, 6.29); ctx.fill();
+        ctx.beginPath(); ctx.arc(sp.x + h * 0.07, ey, Math.max(1, SCALE * 1.4), 0, 6.29); ctx.fill();
         ctx.restore();
         drawZombieTentacles({ seed: e.seed, grabT: 0, x: e.x, y: e.y }, sp, h);
       }
