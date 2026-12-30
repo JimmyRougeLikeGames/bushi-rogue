@@ -161,6 +161,13 @@
   /* ---------- center text ---------- */
   #centerMsg { position: absolute; left: 0; right: 0; top: 30%; text-align: center; z-index: 25; pointer-events: none;
     font-size: clamp(20px, 5.4vw, 34px); font-weight: 900; letter-spacing: .08em; text-shadow: 0 2px 10px #000, 0 0 22px rgba(0,0,0,.9); opacity: 0; transition: opacity .2s; padding: 0 16px; }
+  /* ABILITY READOUT (Jimmy, 2026-12-30): every ability used — his or the
+     enemy's — prints its name + what it does here, held a full 3 seconds
+     so it can be read. Plain text, no box, never touchable, high in the
+     field where it never covers a fighter. */
+  #abilityReadout { position: absolute; left: 0; right: 0; top: calc(env(safe-area-inset-top, 0px) + 168px); text-align: center; z-index: 23; pointer-events: none; display: none; padding: 0 18px; }
+  #abilityReadoutName { font-size: 17px; font-weight: 900; letter-spacing: .1em; text-transform: uppercase; text-shadow: 0 2px 8px #000, 0 0 14px rgba(0,0,0,.9); }
+  #abilityReadoutText { font-size: 13.5px; font-weight: 700; color: #fff; margin-top: 2px; text-shadow: 0 1px 6px #000, 0 0 10px rgba(0,0,0,.9); }
   #banner { position: absolute; left: 0; right: 0; top: calc(env(safe-area-inset-top, 0px) + 118px); text-align: center; z-index: 24; pointer-events: none;
     font-size: clamp(15px, 4vw, 22px); font-weight: 900; letter-spacing: .14em; text-shadow: 0 2px 8px #000; opacity: 0; transition: opacity .4s; }
   #archText { position: absolute; left: 0; right: 0; top: 12%; text-align: center; z-index: 26; pointer-events: none; display: none;
@@ -662,6 +669,8 @@
   #dimDeaths { font-size: 12px; font-weight: 900; letter-spacing: .14em; color: #c9a7ff; text-shadow: 0 1px 5px #000; margin-top: 3px; opacity: .85; }
   #dimDeaths.warn { color: #ff5252; }
   #dimBossClock { display: none; font-size: 13px; font-weight: 900; letter-spacing: .12em; color: #ffd34d; text-shadow: 0 1px 5px #000; margin-top: 3px; opacity: .9; }
+  #dimAbility { min-height: 17px; font-size: 12.5px; font-weight: 700; color: #fff; text-shadow: 0 1px 5px #000; margin-top: 3px; opacity: .92; }
+  #dimAbilityName { font-weight: 900; letter-spacing: .08em; margin-right: 6px; }
   #dimDraftClock { font-size: clamp(22px, 6.5vw, 32px); font-weight: 900; color: #fff; text-shadow: 0 2px 8px #000; line-height: 1.05; }
   #dimDraftBoss { font-size: 13px; font-weight: 900; letter-spacing: .12em; color: #ffd34d; text-shadow: 0 1px 5px #000; margin: 2px 0 10px; }
   .bossClockMirror { font-size: 13px; font-weight: 900; letter-spacing: .12em; color: #ffd34d; text-shadow: 0 1px 5px #000; margin-bottom: 8px; }
@@ -1117,6 +1126,12 @@
         color: var(--danger); text-shadow: 0 0 12px rgba(255, 40, 60, 0.7), 0 2px 4px rgba(0,0,0,0.9);
         animation: mcr-pulse 0.6s ease-in-out infinite alternate;
       }
+#realm-root #mcr-ability {
+        min-height: 17px; margin-top: 6px; text-align: center;
+        font-size: 12.5px; font-weight: 700; color: #fff;
+        text-shadow: 0 1px 5px rgba(0,0,0,0.9);
+      }
+#realm-root #mcr-ability-name { font-weight: 900; letter-spacing: 0.08em; margin-right: 6px; }
 #realm-root #mcr-warn.on { display: block; }
 @keyframes mcr-pulse { from { opacity: 0.55; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
@@ -1318,6 +1333,7 @@
 
   <div id="banner"></div>
   <div id="centerMsg"></div>
+  <div id="abilityReadout"><div id="abilityReadoutName"></div><div id="abilityReadoutText"></div></div>
   <div id="blockedFlash">BLOCKED</div>
   <div id="archText">DUNGEON 1</div>
   <div id="cardStack"><div id="comboRow"><button id="comboBtn" type="button"><span class="cNm">COMBO</span><span class="cSub" id="comboSub">0/4</span></button></div><div id="acquiredRow"></div><div id="yourMoveLabel" aria-hidden="true">Your Move · 你的回合</div><div id="cards"></div></div>
@@ -1389,6 +1405,7 @@
       <div id="dimSub2" style="font-size:12px;font-weight:700;text-shadow:0 1px 5px #000;margin-top:3px;">SAMURAI <span id="dimHpText">100 / 100</span></div>
       <div id="dimDeaths">SHADOW DEATHS 0 / 7</div>
       <div id="dimBossClock">BOSS IN 2:50</div>
+      <div id="dimAbility"><span id="dimAbilityName"></span><span id="dimAbilityText"></span></div>
       <div id="dimChips"></div>
       <div id="dimAbChips"></div>
     </div>
@@ -1540,6 +1557,7 @@
             <div class="stat"><div class="k">DEATHS</div><div class="v" id="mcr-deaths-v">0 / 7</div></div>
           </div>
         </div>
+        <div id="mcr-ability"><span id="mcr-ability-name"></span><span id="mcr-ability-text"></span></div>
         <div id="mcr-warn">FINAL STRETCH — HOLD ON</div>
       </div>
 
@@ -4521,6 +4539,105 @@ function banner(text, ms) {
   var b = $("banner"); b.textContent = text; b.style.opacity = 1;
   pTimeout(function () { b.style.opacity = 0; }, ms || 2600);
 }
+/* ================= ABILITY READOUT (Jimmy, 2026-12-30) =================
+   "When an ability is used from player or enemies it need to be put on
+   screen what it does and up long enough to read." Every ability fire
+   in the filmed game — an enemy technique, a fired stolen special, a
+   stolen passive proc, a horde draft proc, a dungeon theme sting, a
+   card freeze/burn — announces itself on #abilityReadout: the name
+   (gold for the player's own, the kind color for an enemy technique,
+   ember-red for other enemy/dungeon events) over one plain-words line
+   saying what it does, held a full 3 seconds. A small queue (max 3)
+   gives every announcement its own full hold; the same name firing
+   again inside 5 seconds is suppressed, so a proc that lands on every
+   hit cannot spam the line. The hold runs on pTimeout, so a pause
+   banks it like every other fight clock. Presentation only — nothing
+   here touches a number. */
+var ABILITY_INFO = {
+  /* enemy boss techniques */
+  "Venom Spit":    { side: "enemy", kind: "POISON",   text: "Enemy ability — poisons you: 12 damage as the venom burns" },
+  "Toxic Fog":     { side: "enemy", kind: "POISON",   text: "Enemy ability — toxic fog: 2 damage a round for 3 rounds" },
+  "Acid Splash":   { side: "enemy", kind: "POISON",   text: "Enemy ability — a heavy acid-soaked hit" },
+  "Storm Blink":   { side: "enemy", kind: "ELECTRIC", text: "Enemy ability — UNBLOCKABLE: he vanishes and strikes through your guard" },
+  "Chain Lightning": { side: "enemy", kind: "ELECTRIC", text: "Enemy ability — 6 damage gets through even if you block" },
+  "Thunder Clap":  { side: "enemy", kind: "ELECTRIC", text: "Enemy ability — 18 damage, and your next choice comes out delayed" },
+  "Ember Burst":   { side: "enemy", kind: "FIRE",     text: "Enemy ability — 16 damage, sets you burning, and can set two of your cards on fire" },
+  "Burning Ground": { side: "enemy", kind: "FIRE",    text: "Enemy ability — the ground burns: 3 damage a round for 3 rounds" },
+  "Flame Charge":  { side: "enemy", kind: "FIRE",     text: "Enemy ability — a charging flame slam: 20 damage" },
+  "Chill Aura":    { side: "enemy", kind: "FROST",    text: "Enemy ability — a cold hit, and his aura shrinks your block window" },
+  "Ice Armor":     { side: "enemy", kind: "FROST",    text: "Enemy ability — an armored hit; his ice armor halves the damage he takes" },
+  "Freeze Snap":   { side: "enemy", kind: "FROST",    text: "Enemy ability — 14 damage, and your next move hits at half power" },
+  "Shadow Decoys": { side: "enemy", kind: "SHADOW",   text: "Enemy ability — he strikes from behind a decoy; his decoys can fool your attacks" },
+  "Blink Strike":  { side: "enemy", kind: "SHADOW",   text: "Enemy ability — UNBLOCKABLE: a vanishing strike through your guard" },
+  "Dark Veil":     { side: "enemy", kind: "SHADOW",   text: "Enemy ability — he veils himself for 2 rounds; your attacks can miss him entirely" },
+  /* the player's fired stolen actives */
+  "Venom Edge":    { side: "player", text: "Your ability — poison 3 a second for 4 seconds" },
+  "Storm Step":    { side: "player", text: "Your ability — vanish and strike for 8" },
+  "Flame Rush":    { side: "player", text: "Your ability — rush him: 10 + 10, two hits" },
+  "Frost Snap":    { side: "player", text: "Your ability — 14 damage, and his next attack is halved" },
+  "Blink Counter": { side: "player", text: "Your ability — a vanishing counter-strike for 12" },
+  "Veil Step":     { side: "player", text: "Your ability — shrouded: his next attack misses completely" },
+  "Poison Fog":    { side: "player", text: "Your ability — a poison cloud that kills and hangs over the horde" },
+  /* the player's stolen passives (fire only when the proc lands) */
+  "Fog Veil":      { side: "player", text: "Your passive — fog bursts on the boss for 6" },
+  "Acid Blood":    { side: "player", text: "Your passive — under half HP, your attacker takes 10" },
+  "Chain Brand":   { side: "player", text: "Your passive — your hit arcs +8 lightning" },
+  "Thunder Palm":  { side: "player", text: "Your passive — your hit stuns: his next attack is cancelled" },
+  "Ember Heart":   { side: "player", text: "Your passive — your hit bursts +6 fire" },
+  "Scorched Floor": { side: "player", text: "Your passive — the boss burns 3 a round for 3 rounds" },
+  "Frost Guard":   { side: "player", text: "Your passive — after your block, his next attack hits 20% softer" },
+  "Ice Skin":      { side: "player", text: "Your passive — the first hit you take this fight is halved" },
+  "Shadow Double": { side: "player", text: "Your passive — his attack hit your decoy and missed" },
+  /* horde draft abilities (fire only when the proc lands) */
+  "Counter Blade": { side: "player", text: "Your ability — your block deals 8 back to the attacker" },
+  "Corpse Chain":  { side: "player", text: "Your ability — a kill chains to one more zombie" },
+  "Star Hunter":   { side: "player", text: "Your ability — the star you caught blasts the horde" },
+  "Smoke Step":    { side: "player", text: "Your ability — smoke bursts at your feet and drags zombies down" },
+  "Blood Frenzy":  { side: "player", text: "Your ability — FRENZY: this move's kills are doubled" },
+  "Vampire Edge":  { side: "player", text: "Your ability — every 12 kills heals you" },
+  "Ghost Step":    { side: "player", text: "Your ability — you ghost-stepped the hit: no damage" },
+  "Thorn Wrap":    { side: "player", text: "Your ability — thorns bite the attacker back" },
+  /* dungeon / card events */
+  "ACID BURN":     { side: "enemy", text: "Dungeon ability — acid burn: 1 damage a second for 6 seconds" },
+  "ELECTRIC SHOCK": { side: "enemy", text: "Dungeon ability — shock freezes your choices for 3 seconds" },
+  "ARMORED HORDE": { side: "enemy", text: "Dungeon ability — the horde's armor blocked that strike" },
+  "CARDS FROZEN":  { side: "enemy", text: "Enemy ability — two of your cards are frozen for 4 seconds" },
+  "CARDS ABLAZE":  { side: "enemy", text: "Enemy ability — two of your cards burn, unusable for 3.5 seconds" }
+};
+var abilityQueue = [];
+var abilityShowing = null;
+var abilityLastShown = {};
+var abilityTimer = null;
+function showAbility(name, overrideText) {
+  var info = ABILITY_INFO[name];
+  if (!info && !overrideText) return;
+  var now = Date.now();
+  if (abilityLastShown[name] && now - abilityLastShown[name] < 5000) return; /* same name inside 5s: suppressed (proc spam) */
+  if (abilityShowing === name) return;
+  for (var i = 0; i < abilityQueue.length; i++) if (abilityQueue[i].name === name) return;
+  if (abilityQueue.length >= 3) return; /* queue cap: the freshest news waits for no one */
+  abilityQueue.push({ name: name, text: overrideText || info.text, side: info ? info.side : "player", kind: info ? info.kind : null });
+  abilityPump();
+}
+function abilityPump() {
+  if (abilityShowing || !abilityQueue.length) return;
+  var el = $("abilityReadout"); if (!el) { abilityQueue.length = 0; return; }
+  var item = abilityQueue.shift();
+  abilityShowing = item.name;
+  abilityLastShown[item.name] = Date.now();
+  var nm = $("abilityReadoutName"), tx = $("abilityReadoutText");
+  nm.textContent = item.name;
+  nm.style.color = item.side === "enemy" ? ((item.kind && KINDS[item.kind]) ? KINDS[item.kind].color : "#ff8a7a") : "#ffd34d";
+  tx.textContent = item.text;
+  el.style.display = "block";
+  pClearTimeout(abilityTimer);
+  abilityTimer = pTimeout(function () {
+    el.style.display = "none";
+    abilityShowing = null;
+    abilityPump();
+  }, 3000);
+}
+
 function effectFlash(color, ms) {
   var e = $("effectFlash"); e.style.background = color; e.style.opacity = 0.45;
   pTimeout(function () { e.style.opacity = 0; }, ms || 220);
@@ -5707,7 +5824,7 @@ function killZombies(n, silent, noComboCharge, specKind) {
     if (ccLvl > 0) {
       var ccBonus = 0;
       for (var cci = 0; cci < n; cci++) if (Math.random() < 0.15 * ccLvl) ccBonus++;
-      if (ccBonus > 0) { credited = n + ccBonus; S.kills += ccBonus; }
+      if (ccBonus > 0) { credited = n + ccBonus; S.kills += ccBonus; showAbility("Corpse Chain"); }
     }
     /* BLOOD FRENZY (horde only): every real horde kill credited at
        this seat feeds the streak — moves, Fog, specials, combo, any
@@ -5740,7 +5857,7 @@ function killZombies(n, silent, noComboCharge, specKind) {
         S.vampEdgeKills -= vePays * 12;
         var veWanted = vePays * veLvl;
         var veActual = Math.min(S.maxHp, S.hp + veWanted) - S.hp;
-        if (veActual > 0) { S.hp += veActual; healFloater(veActual); vampEdgeHeals++; }
+        if (veActual > 0) { S.hp += veActual; healFloater(veActual); vampEdgeHeals++; showAbility("Vampire Edge"); }
       }
     }
   }
@@ -6180,13 +6297,13 @@ function damageBoss(amount, opts) {
   bossMidGrowlCheck(); /* crossing half health earns a growl (once per boss) */
   bossHitReaction(b.kind); /* the landed hit bursts in HIS kind over the neutral film */
   /* stolen passive procs on a landed hit */
-  if (stolenPct("Chain Brand", 0.25)) { b.hp -= Math.round(8 * bossDamageMult(S.stolenOwned["Chain Brand"])); effectFlash("#3f7fe0"); centerMsg("CHAIN BRAND +8", 1000, "#7fb2ff"); }
-  if (stolenPct("Ember Heart", 0.20)) { b.hp -= Math.round(6 * bossDamageMult(S.stolenOwned["Ember Heart"])); effectFlash("#e07b2a"); centerMsg("EMBER HEART +6", 1000, "#ffb066"); }
-  if (stolenPct("Thunder Palm", 0.20)) { S.bossStunned = true; centerMsg("THUNDER PALM \u2014 STUNNED", 1200, "#7fb2ff"); }
+  if (stolenPct("Chain Brand", 0.25)) { b.hp -= Math.round(8 * bossDamageMult(S.stolenOwned["Chain Brand"])); effectFlash("#3f7fe0"); centerMsg("CHAIN BRAND +8", 1000, "#7fb2ff"); showAbility("Chain Brand"); }
+  if (stolenPct("Ember Heart", 0.20)) { b.hp -= Math.round(6 * bossDamageMult(S.stolenOwned["Ember Heart"])); effectFlash("#e07b2a"); centerMsg("EMBER HEART +6", 1000, "#ffb066"); showAbility("Ember Heart"); }
+  if (stolenPct("Thunder Palm", 0.20)) { S.bossStunned = true; showAbility("Thunder Palm"); centerMsg("THUNDER PALM \u2014 STUNNED", 1200, "#7fb2ff"); }
   /* FROST SNAP is a fireable ACTIVE now (Jimmy's guarantee law): no
      passive proc here \u2014 its halving rides the fired card in
      doStolenActive. */
-  if (hasStolen("Scorched Floor") && S.scorchedRounds === 0 && !S._scorchStarted) { S.scorchedRounds = 3; S._scorchStarted = true; }
+  if (hasStolen("Scorched Floor") && S.scorchedRounds === 0 && !S._scorchStarted) { S.scorchedRounds = 3; S._scorchStarted = true; showAbility("Scorched Floor"); }
   if (b.techs.indexOf("Acid Splash") >= 0 && !S.acidSplashUsed && b.hp <= b.maxHp / 2 && b.hp > 0) {
     S.acidSplashUsed = true; S.playerNextHalf = true; centerMsg("ACID SPLASH \u2014 NEXT ATTACK HALVED", 1400, "#7dd87d");
   }
@@ -6204,7 +6321,7 @@ function damagePlayer(amount, opts) {
   if (S.bossNextHalf) { dmg = Math.floor(dmg / 2); S.bossNextHalf = false; }
   if (opts.chainThrough) dmg = amount; /* Chain Lightning: 6 gets through a block */
   dmg = Math.max(1, dmg);
-  if (S.boss && hasStolen("Ice Skin") && !S.iceSkinUsed) { dmg = Math.floor(dmg / 2); S.iceSkinUsed = true; centerMsg("ICE SKIN \u2014 HALVED", 1000, "#bfe3ec"); }
+  if (S.boss && hasStolen("Ice Skin") && !S.iceSkinUsed) { dmg = Math.floor(dmg / 2); S.iceSkinUsed = true; showAbility("Ice Skin"); centerMsg("ICE SKIN \u2014 HALVED", 1000, "#bfe3ec"); }
   S.hp -= dmg;
   hurtFloater(dmg); /* Jimmy 2026-12-28: every enemy landing prints its true deducted amount at the samurai */
   hurtFlash(); if (!opts.noHurt) SFX.hurt();
@@ -6212,11 +6329,13 @@ function damagePlayer(amount, opts) {
   /* Acid Blood */
   if (hasStolen("Acid Blood") && S.hp > 0 && S.hp <= S.maxHp / 2 && S.boss) {
     S.boss.hp -= Math.round(10 * bossDamageMult(S.stolenOwned["Acid Blood"]));
+    showAbility("Acid Blood");
     centerMsg("ACID BLOOD \u2014 10 BACK", 1100, "#7dd87d");
   }
   /* Thorn Wrap */
   var thorn = abLvl("thorn") * 6;
   if (thorn > 0) {
+    showAbility("Thorn Wrap");
     if (S.boss) { S.boss.hp -= thorn; }
     else killZombies(1, true);
     centerMsg("THORN WRAP " + thorn, 900);
@@ -6311,6 +6430,7 @@ async function doFog(t) {
        the transition, same as doStolenActive's solo path. */
     var fogHoldT0 = Date.now();
     var fogHold = waitMs((SOLO_SPECIAL_MS["Poison Fog"] || 6000) + 900);
+    showAbility("Poison Fog", "Your ability — 40 damage and blinds his next 2 attacks");
     showSoloScreen("Poison Fog", "POISON FOG", KINDS.POISON.color);
     await playSoloClip(CLIPS.specFogSolo, { ms: 6000 });
     await fogHold;
@@ -6330,6 +6450,7 @@ async function doFog(t) {
   /* angle reversal is a BAKED mirrored encode (fogR), never a CSS flip —
      iOS ignores transforms/filters on the video layer, so the mirror has
      to live in the file itself */
+  showAbility("Poison Fog", "Your ability — a poison cloud that kills and hangs over the horde");
   var fogSrc = rollAngle("fog") ? CLIPS.fogR : CLIPS.fog;
   armBlurSnap(fogSrc);
   await playClip(fogSrc, { rate: 0.6, ms: 3200 });
@@ -6390,6 +6511,7 @@ function hordeSpecialFx(key, t) {
 }
 async function doStolenActive(key, t) {
   var sp = S.stolenOwned[key]; if (!sp) { showChoices(); return; }
+  showAbility(key); /* ABILITY READOUT: the fired special prints what it does */
   hideSam(); /* his strike film takes the full stage */
   /* FILM-SYNCED SOUND (Jimmy: "every karate or samurai sound in all
      clips"): every stolen-special fire — boss or horde — plays the
@@ -7346,6 +7468,7 @@ async function doPlayerMove(mv, isSecond, t, missed) {
       SFX.clang(true);
       effectFlash("#cfd6de", 280);
       centerMsg("BLOCKED BY THE HORDE", 1300, "#cfd6de");
+      showAbility("ARMORED HORDE");
       samIdleShow();
       hordeStageIdle();
       hordeAnswer(t);
@@ -7362,14 +7485,14 @@ async function doPlayerMove(mv, isSecond, t, missed) {
     /* BLOOD FRENZY: an armed frenzy doubles THIS landed move's kills
        (after every addition and the ARMORED halving) and is spent */
     var frenzyHit = false;
-    if (S.frenzyArmed && abLvl("bloodfrenzy") > 0) { kills *= 2; S.frenzyArmed = false; frenzyHit = true; }
+    if (S.frenzyArmed && abLvl("bloodfrenzy") > 0) { kills *= 2; S.frenzyArmed = false; frenzyHit = true; showAbility("Blood Frenzy"); }
     killZombies(kills);
     /* SMOKE STEP: a landed move only (never a whiff, never the
        ARMORED-blocked early return above, never Fog / specials /
        combo) — a grey smoke burst at his feet drags +1 zombie per
        level down with it */
     var ssLvl = abLvl("smokestep");
-    if (ssLvl > 0) { spawnSmokeAtSamurai(); killZombies(ssLvl, false, false, "none"); }
+    if (ssLvl > 0) { spawnSmokeAtSamurai(); killZombies(ssLvl, false, false, "none"); showAbility("Smoke Step"); }
     bladeConnect(mv, kills, flip, connectClaim);
     if (mv.push) S.pushbackNext = true;
     S.crumbleAlt = !S.crumbleAlt;
@@ -7726,7 +7849,7 @@ function defenseRoll(opts) {
     if (!opts.star) {
     if (S.veilNext) { S.veilNext = false; centerMsg("VEIL \u2014 ATTACK MISSED YOU", 1200, "#c9a7ff"); later(function () { done("missed"); }, 700); return; }
     if (opts.hordeStrike && mistZoneActive()) { centerMsg("MIST \u2014 IT LOST YOU", 1100, "#c9a7ff"); later(function () { done("missed"); }, 700); return; } /* VEIL STEP's mist (horde strikes only): while the mist hangs, the horde swings at where he was — the strike whiffs without ever opening its window */
-    if (hasStolen("Shadow Double") && Math.random() < 0.15) { centerMsg("SHADOW DOUBLE \u2014 DECOY HIT", 1200, "#c9a7ff"); later(function () { done("missed"); }, 700); return; }
+    if (hasStolen("Shadow Double") && Math.random() < 0.15) { showAbility("Shadow Double"); centerMsg("SHADOW DOUBLE \u2014 DECOY HIT", 1200, "#c9a7ff"); later(function () { done("missed"); }, 700); return; }
     if (S.boss && S.bossBlind > 0) { S.bossBlind--; centerMsg("BOSS BLINDED \u2014 MISSED", 1100, "#7dd87d"); later(function () { done("missed"); }, 700); return; }
     if (S.bossStunned) { S.bossStunned = false; centerMsg("HIS ATTACK CANCELLED", 1100, "#ffd34d"); later(function () { done("missed"); }, 700); return; }
     }
@@ -7907,7 +8030,7 @@ function defenseRoll(opts) {
          riding beside Block Surge in silence like it does */
       var bbHeal = abLvl("blockboon") * 1;
       if (bbHeal > 0) { var bbBefore = S.hp; S.hp = Math.min(S.maxHp, S.hp + bbHeal); if (S.hp > bbBefore) blockBoonHeals++; }
-      if (hasStolen("Frost Guard")) S.bossNextSoft = true;
+      if (hasStolen("Frost Guard")) { S.bossNextSoft = true; showAbility("Frost Guard"); }
       updateHUD();
       if (opts.star && opts.onStarBlock) opts.onStarBlock(); /* the star deflects off the shield at the catch instant */
       /* the catch resolves through this continuation when the block film's
@@ -7930,6 +8053,7 @@ function defenseRoll(opts) {
         centerMsg("BLOCKED +5", 1000, "#ffe98a");
         var cb = abLvl("counter") * 8;
         if (cb > 0) {
+          showAbility("Counter Blade");
           if (S.boss) { S.boss.hp -= cb; centerMsg("COUNTER BLADE " + cb, 1000); if (S.boss.hp <= 0) { await bossDies(); done("bossdead"); return; } }
           else killZombies(1, true);
           updateHUD();
@@ -8400,6 +8524,7 @@ function starCatchFx() {
 function starHunterBlast() {
   var lvl = abLvl("starhunter");
   if (lvl <= 0 || !S || S.boss || (S.dim && S.dim.active)) return;
+  showAbility("Star Hunter");
   effectFlash("#fff3b0", 260);
   killZombies(2 * lvl, false, false, "none");
 }
@@ -8791,7 +8916,7 @@ function startAcidBurn() {
   var fresh = !(S.acidTicksLeft > 0);
   S.acidTicksLeft = ACID_BURN_SECONDS; /* refresh on a new landing — never stacks */
   var chip = $("acidChip"); if (chip) chip.style.display = "flex";
-  if (fresh) centerMsg("ACID BURN", 1100, "#9be15d");
+  if (fresh) { centerMsg("ACID BURN", 1100, "#9be15d"); showAbility("ACID BURN"); }
   if (acidTimer != null) return; /* the running chain reads the refreshed count */
   acidTimer = pTimeout(acidTick, 1000);
 }
@@ -8849,7 +8974,7 @@ function boardFrozen() { return !!S && (S.frozenUntil || 0) > Date.now(); }
 function themeStingOnLand(opts) {
   if (!opts || !opts.hordeStrike || !S || S.boss) return;
   if (S.theme === "acid") startAcidBurn();
-  else if (S.theme === "electric" && !boardFrozen() && Math.random() < ELECTRIC_FREEZE_CHANCE) startFreeze();
+  else if (S.theme === "electric" && !boardFrozen() && Math.random() < ELECTRIC_FREEZE_CHANCE) { startFreeze(); showAbility("ELECTRIC SHOCK"); }
 }
 function freezeSound() {
   /* tone/noise carry their own muted/context guards — an icy shimmer:
@@ -8920,6 +9045,7 @@ function maybeRollCardFreeze(tech, b) {
   if (Math.random() >= FROST_CARD_FREEZE_CHANCE) return false;
   S.pendingCardFreeze = true;
   applyCardFreeze(); /* lands at once if a set is live; mid-answer it stays pending for the next presentation */
+  showAbility("CARDS FROZEN");
   return true;
 }
 function applyCardFreeze() {
@@ -9055,6 +9181,7 @@ function maybeBoardBurn(b) {
   if (cardBurnBusy()) return false; /* one burn at a time: no re-roll while cards are ablaze or a burn is pending */
   if (Math.random() >= EMBER_BOARD_BURN_CHANCE) return false;
   triggerCardBurn();
+  showAbility("CARDS ABLAZE");
   return true;
 }
 function triggerCardBurn() {
@@ -9264,6 +9391,7 @@ function ghostStepRoll() {
 }
 function ghostDodge() {
   ghostDodges++;
+  showAbility("Ghost Step");
   var stage = $("stage"); if (!stage || !S) return;
   var W = stage.clientWidth || 0, H = stage.clientHeight || 0;
   var d = document.createElement("div");
@@ -9522,7 +9650,7 @@ async function bossAnswer(t) {
   if (checkDeath()) return;
   if (S.boss.hp <= 0) { await bossDies(); return; }
   /* Fog Veil: once per boss fight */
-  if (hasStolen("Fog Veil") && !S.fogVeilUsed) { S.fogVeilUsed = true; S.boss.hp -= 6; effectFlash("#3fae4a"); centerMsg("FOG VEIL \u2014 2/s \u00D7 3 ROUNDS", 1200, "#7dd87d"); if (S.boss.hp <= 0) { await bossDies(); return; } }
+  if (hasStolen("Fog Veil") && !S.fogVeilUsed) { S.fogVeilUsed = true; showAbility("Fog Veil"); S.boss.hp -= 6; effectFlash("#3fae4a"); centerMsg("FOG VEIL \u2014 2/s \u00D7 3 ROUNDS", 1200, "#7dd87d"); if (S.boss.hp <= 0) { await bossDies(); return; } }
   var b = S.boss;
   var tech = pick(b.techs);
   var baseDmg = rnd(15, 22) + b.dmgBonus;
@@ -9532,6 +9660,7 @@ async function bossAnswer(t) {
   var techKind = TECH_KIND[tech] || b.kind;
   opts.fxKind = techKind;
   centerMsg(tech.toUpperCase(), 1100, KINDS[techKind].color);
+  showAbility(tech); /* ABILITY READOUT: his technique prints what it does, held long enough to read */
   effectFlash(KINDS[techKind].color, 260);
   bossKindBurst(techKind, tech); /* the technique's effect bursts over the boss as it fires */
   growlPlay(); /* every technique the boss fires growls */
@@ -10426,6 +10555,7 @@ function dimHurt(d, dmg, txt, color) {
       d.windLeft -= 1; d.windUsed = (d.windUsed || 0) + 1;
       d.hp = 25;
       dimAddFloater(d, d.px, d.py - 22, "SECOND WIND", "#ffd34d");
+      showDimAbility("SECOND WIND");
       d.fx.push({ x: d.px, y: d.py, r: 34, color: "#ffd34d", life: 0.35, max: 0.35 });
       SFX.chime();
       dimRenderAbChips();
@@ -10446,6 +10576,7 @@ function dimEnemyStarHit(d) {
     d.aegisFlashT = 0.35;
     d.fx.push({ x: d.px, y: d.py, r: 20, color: "#ffe98a", life: 0.3, max: 0.3 });
     dimAddFloater(d, d.px, d.py - 14, "AEGIS BLOCK", "#ffe98a");
+    showDimAbility("AEGIS SHIELD");
     SFX.clang(false);
     return false;
   }
@@ -10629,6 +10760,7 @@ function realmBossUpdate(d, dt, nowMs) {
       d.fx.push({ x: (B.x + T2.x2) / 2, y: (B.y + T2.y2) / 2, r: 26, color: "#ff5f8a", life: 0.25, max: 0.25 });
       SFX.whoosh("slash");
       if (!(d.invisT > 0) && realmSegDist(d.px, d.py, B.x, B.y, T2.x2, T2.y2) <= 19) {
+        showDimAbility("TENTACLE WHIP");
         if (dimHurt(d, 8, "-8 WHIP", "#ff5f8a")) return;
         d.whipGrab = { strikes: 0, t: 1.5 };
         dimAddFloater(d, d.px, d.py - 22, "ROOTED — SLASH FREE!", "#ff5f8a");
@@ -11489,6 +11621,53 @@ function dimSweepDead(d) {
     if (d.zombies[i].hp <= 0) { dimKillZombie(d, d.zombies[i]); d.zombies.splice(i, 1); }
   }
 }
+/* ============ DIMENSION ABILITY READOUT (Jimmy, 2026-12-30) ============
+   The same law inside her worlds: a fired special, an Aegis save, a
+   Second Wind save or her tentacle whip prints name + what it does on
+   the #dimAbility line under the realm clocks, held a full 3 seconds,
+   same-name repeats inside 5s suppressed, a small queue behind it.
+   Player texts are shared with the filmed game's ABILITY_INFO; the
+   dimension-only entries live in DIM_ABILITY_EXTRA. Plain setTimeout:
+   the line is cosmetic and the dimension banks its own pauses through
+   its frame loop. */
+var DIM_ABILITY_EXTRA = {
+  "Poison Fog":    { side: "player", text: "Your ability — a poison burst and a lingering cloud" },
+  "AEGIS SHIELD":  { side: "player", text: "Your ability — Aegis ate the hit whole" },
+  "SECOND WIND":   { side: "player", text: "Your ability — Second Wind pulls you back from death" },
+  "TENTACLE WHIP": { side: "her",    text: "Her ability — 8 damage and roots you: slash free!" }
+};
+var dimAbilityQueue = [];
+var dimAbilityShowing = null;
+var dimAbilityLast = {};
+var dimAbilityTimer = null;
+function showDimAbility(name, overrideText) {
+  var info = DIM_ABILITY_EXTRA[name] || ABILITY_INFO[name];
+  if (!info && !overrideText) return;
+  var now = Date.now();
+  if (dimAbilityLast[name] && now - dimAbilityLast[name] < 5000) return;
+  if (dimAbilityShowing === name) return;
+  for (var i = 0; i < dimAbilityQueue.length; i++) if (dimAbilityQueue[i].name === name) return;
+  if (dimAbilityQueue.length >= 3) return;
+  dimAbilityQueue.push({ name: name, text: overrideText || info.text, side: info ? (info.side || "player") : "player" });
+  dimAbilityPump();
+}
+function dimAbilityPump() {
+  if (dimAbilityShowing || !dimAbilityQueue.length) return;
+  var el = $("dimAbility"); if (!el) { dimAbilityQueue.length = 0; return; }
+  var item = dimAbilityQueue.shift();
+  dimAbilityShowing = item.name;
+  dimAbilityLast[item.name] = Date.now();
+  var nm = $("dimAbilityName"), tx = $("dimAbilityText");
+  nm.textContent = item.name;
+  nm.style.color = item.side === "her" ? "#c9a7ff" : "#ffd34d";
+  tx.textContent = item.text;
+  if (dimAbilityTimer) clearTimeout(dimAbilityTimer);
+  dimAbilityTimer = setTimeout(function () {
+    nm.textContent = ""; tx.textContent = "";
+    dimAbilityShowing = null;
+    dimAbilityPump();
+  }, 3000);
+}
 function dimFireSpecial(name) {
   if (!S || S.phase !== "dimension") return;
   var d = S.dim; if (!d || !d.active || d.dead) return;
@@ -11496,6 +11675,7 @@ function dimFireSpecial(name) {
   var now = Date.now();
   if (now < (S.specialReadyAt[name] || 0)) return;
   var def = sp.def;
+  showDimAbility(name); /* ABILITY READOUT: the fired special prints what it does */
   /* DIMENSION SPECIALS BUFF (Jimmy, 2026-12-27 night): inside the
      dimension only, specials hit x1.5 damage over a x1.5 radius and
      carry an instant FLASH burst (below) — realm and boss-fight
@@ -11629,6 +11809,7 @@ function dimFireFog() {
   var d = S.dim; if (!d || !d.active || d.dead) return;
   var now = Date.now();
   if (now < (S.fogReadyAt || 0)) return;
+  showDimAbility("Poison Fog");
   var radius = 135 * d.scale * dimReachMult(d); /* the dimension specials' burst radius (x1.5 in the dimension, Jimmy 2026-12-27 night) */
   var inR = [];
   d.zombies.forEach(function (z) {
@@ -12220,6 +12401,7 @@ function dimFrame(ts) {
           d.aegisFlashT = 0.35;
           d.fx.push({ x: d.px, y: d.py, r: 20, color: "#ffe98a", life: 0.3, max: 0.3 });
           dimAddFloater(d, d.px, d.py - 14, "AEGIS BLOCK", "#ffe98a");
+          showDimAbility("AEGIS SHIELD");
           SFX.clang(false);
         } else {
           cdmg = DIM_CONTACT_DMG - stoneLvl * 2 - wideLvl * 1;
@@ -12246,6 +12428,7 @@ function dimFrame(ts) {
           d.windLeft -= 1; d.windUsed = (d.windUsed || 0) + 1;
           d.hp = 25;
           dimAddFloater(d, d.px, d.py - 22, "SECOND WIND", "#ffd34d");
+          showDimAbility("SECOND WIND");
           d.fx.push({ x: d.px, y: d.py, r: 34, color: "#ffd34d", life: 0.35, max: 0.35 });
           SFX.chime();
           dimRenderAbChips();
@@ -14839,6 +15022,51 @@ window.SB_DEBUG = {
       function addFloater(x, y, text, color) {
         S.floaters.push({ x: x, y: y, text: text, color: color, t: 0 });
       }
+      // ABILITY READOUT (Jimmy, 2026-12-30): her powers and the NG+
+      // TENTACLES print name + what they do on the #mcr-ability line
+      // under the HUD stats, held a full 3 seconds, same-name repeats
+      // inside 5s suppressed, a small queue behind it. Plain timers —
+      // the line is cosmetic.
+      var MCR_ABILITY_INFO = {
+        "VIOLET NOVA":   { color: "#c084fc", text: "Her ability — she teleports off and fires a ring of 12 stars" },
+        "TENTACLE HOLD": { color: "#c084fc", text: "Her ability — held 5 seconds: burn, poison and bleeding. Slash the tentacle to break free" },
+        "SHADOW SPLIT":  { color: "#c084fc", text: "Her ability — she splits off a decoy that cracks its own whips" },
+        "TENTACLES":     { color: "#ffd34d", text: "Your ability — ghost tentacles sweep with burn, poison and bleed; nothing can hurt you for 6 seconds" }
+      };
+      var mcrAbilityQueue = [];
+      var mcrAbilityShowing = null;
+      var mcrAbilityLast = {};
+      var mcrAbilityTimer = null;
+      function showMcrAbility(name) {
+        var info = MCR_ABILITY_INFO[name];
+        if (!info) return;
+        var now = Date.now();
+        if (mcrAbilityLast[name] && now - mcrAbilityLast[name] < 5000) return;
+        if (mcrAbilityShowing === name) return;
+        if (mcrAbilityQueue.indexOf(name) >= 0) return;
+        if (mcrAbilityQueue.length >= 3) return;
+        mcrAbilityQueue.push(name);
+        mcrAbilityPump();
+      }
+      function mcrAbilityPump() {
+        if (mcrAbilityShowing || !mcrAbilityQueue.length) return;
+        var name = mcrAbilityQueue.shift();
+        var info = MCR_ABILITY_INFO[name];
+        var nm = document.getElementById("mcr-ability-name"), tx = document.getElementById("mcr-ability-text");
+        if (!nm || !tx) { mcrAbilityQueue.length = 0; return; }
+        mcrAbilityShowing = name;
+        mcrAbilityLast[name] = Date.now();
+        nm.textContent = name;
+        nm.style.color = info.color;
+        tx.textContent = info.text;
+        if (mcrAbilityTimer) clearTimeout(mcrAbilityTimer);
+        mcrAbilityTimer = setTimeout(function () {
+          nm.textContent = ""; tx.textContent = "";
+          mcrAbilityShowing = null;
+          mcrAbilityPump();
+        }, 3000);
+      }
+
       function hurtPlayer(n) {
         if (S.phase !== "play") return false;
         // NG+ TENTACLES: while they sweep, nothing touches him
@@ -15621,6 +15849,7 @@ window.SB_DEBUG = {
           clampToArena(S.decoy, 30);
           spawnParts(S.decoy.x, S.decoy.y, ["#7a5fa0", "#c084fc"], 20, 55, 0.5, 4);
           addFloater(S.decoy.x, S.decoy.y - 52, "SHADOW SPLIT", "#c084fc");
+          showMcrAbility("SHADOW SPLIT");
         }
         if (m.hp <= 0) mysticVanish();
       }
@@ -15683,6 +15912,7 @@ window.SB_DEBUG = {
                            vx: Math.cos(na) * 190, vy: Math.sin(na) * 190, t: 0 });
           }
           addFloater(m.x, m.y - 56, "VIOLET NOVA", "#c084fc");
+          showMcrAbility("VIOLET NOVA");
         }
         if (S.decoy) {
           var dc = S.decoy;
@@ -15709,6 +15939,7 @@ window.SB_DEBUG = {
               if (Math.hypot(p.x - t.x, p.y - t.y) < 34 && S.invulnT <= 0) {
                 t.state = "held";
                 t.holdT = 5;
+                showMcrAbility("TENTACLE HOLD");
                 if (!hurtPlayer(6) && S.phase === "play") {
                   addFloater(p.x, p.y - 50, "GRABBED — CUT FREE", "#c084fc");
                 }
@@ -15789,6 +16020,7 @@ window.SB_DEBUG = {
       function fireTentacles() {
         if (!S.ngplus || S.phase !== "play" || S.tentCd > 0) return;
         S.tentCd = 26;
+        showMcrAbility("TENTACLES");
         S.tentT = 6;
         S.invulnT = 6;
         S.tentSweep = 0;
