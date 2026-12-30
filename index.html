@@ -117,8 +117,8 @@
   #bossBarWrap { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 52px); left: 50%; transform: translateX(-50%); width: min(430px, 62vw); text-align: center; display: none; }
   #bossBarWrap .barOuter { width: 100%; max-width: none; height: 13px; margin: 3px auto 0; }
   #bossBarFill { height: 100%; transition: width .25s; }
-  #muteBtn { position: absolute; right: calc(env(safe-area-inset-right, 0px) + 8px); bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 300px + var(--acq-offset, 0px));
-    /* Jimmy 2026-12-28: the SOUND toggle moves UP the right side, far clear of the acquired-specials row below it (was +128px, hugging the specials) — mid-screen it clears the radar above and the whole card stack below at phone heights, and it still rides --acq-offset so the gap over the specials row never shrinks */
+  #muteBtn { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 8px); left: calc(50% + 28px); right: auto; bottom: auto;
+    /* Jimmy 2026-12-29: the SOUND toggle comes OUT of the play field entirely — mid-right it sat on top of gameplay (his boss-fight screenshot). It now rides in the top HUD strip beside the gold pause button, over no fighter, no card and no part of the field. */
     pointer-events: auto; background: rgba(0,0,0,.55); color: #f2ede4; border: 1px solid rgba(255,255,255,.4);
     border-radius: 8px; font-size: 11px; font-weight: 700; padding: 8px 10px; min-height: 36px; min-width: 44px; cursor: pointer; z-index: 44; }
   /* ---------- PAUSE: gold button top-center + full-stage overlay ---------- */
@@ -647,24 +647,29 @@
        dimension too — the header starts below it, so the button never
        covers the LEVEL 6 title or the survival clock. */
     padding: calc(env(safe-area-inset-top, 0px) + 54px) 12px 10px;
-    background: linear-gradient(180deg, rgba(0,0,0,.78), rgba(0,0,0,0)); }
-  #dimTitle { font-size: clamp(15px, 4.4vw, 22px); font-weight: 900; letter-spacing: .14em; color: #e6d5ff; text-shadow: 0 2px 8px #000; }
-  #dimLevel { display: none; font-size: clamp(13px, 4vw, 19px); font-weight: 900; letter-spacing: .18em; color: #ffd34d; text-shadow: 0 2px 8px #000, 0 0 16px rgba(255,211,77,.55); margin-top: 2px; }
-  #dimClock { font-size: clamp(34px, 11vw, 54px); font-weight: 900; letter-spacing: .06em; color: #fff; line-height: 1.05;
+    /* TRANSPARENT TEXT (Jimmy, 2026-12-29): in every Vampire-Survivors
+       realm the readout text is see-through — no opaque panel behind
+       it and the text itself at reduced opacity — so the playfield
+       reads through it and nothing clutters the fight. Numbers keep
+       their size, weight and shadows so they still read at a glance. */
+    background: linear-gradient(180deg, rgba(0,0,0,.30), rgba(0,0,0,0)); }
+  #dimTitle { font-size: clamp(15px, 4.4vw, 22px); font-weight: 900; letter-spacing: .14em; color: #e6d5ff; text-shadow: 0 2px 8px #000; opacity: .85; }
+  #dimLevel { display: none; font-size: clamp(13px, 4vw, 19px); font-weight: 900; letter-spacing: .18em; color: #ffd34d; text-shadow: 0 2px 8px #000, 0 0 16px rgba(255,211,77,.55); margin-top: 2px; opacity: .85; }
+  #dimClock { font-size: clamp(34px, 11vw, 54px); font-weight: 900; letter-spacing: .06em; color: #fff; line-height: 1.05; opacity: .88;
     text-shadow: 0 2px 10px #000, 0 0 22px rgba(150,80,255,.8); font-variant-numeric: tabular-nums; }
   #dimClock.low { color: #ff7a7a; }
-  #dimSub { font-size: 13px; font-weight: 800; letter-spacing: .06em; text-shadow: 0 1px 5px #000; margin-top: 2px; }
-  #dimDeaths { font-size: 12px; font-weight: 900; letter-spacing: .14em; color: #c9a7ff; text-shadow: 0 1px 5px #000; margin-top: 3px; }
+  #dimSub { font-size: 13px; font-weight: 800; letter-spacing: .06em; text-shadow: 0 1px 5px #000; margin-top: 2px; opacity: .85; }
+  #dimDeaths { font-size: 12px; font-weight: 900; letter-spacing: .14em; color: #c9a7ff; text-shadow: 0 1px 5px #000; margin-top: 3px; opacity: .85; }
   #dimDeaths.warn { color: #ff5252; }
-  #dimHpOuter { width: min(320px, 72vw); height: 13px; margin: 6px auto 0; background: rgba(0,0,0,.7);
-    border: 1px solid rgba(255,255,255,.6); border-radius: 6px; overflow: hidden; }
+  #dimHpOuter { width: min(320px, 72vw); height: 13px; margin: 6px auto 0; background: rgba(0,0,0,.32);
+    border: 1px solid rgba(255,255,255,.45); border-radius: 6px; overflow: hidden; }
   #dimHpFill { height: 100%; background: #d8232a; transition: width .15s; width: 100%; }
   #dimMsg { position: absolute; left: 0; right: 0; top: 36%; z-index: 4; text-align: center; pointer-events: none;
     font-size: clamp(22px, 6.4vw, 36px); font-weight: 900; letter-spacing: .1em; color: #fff; padding: 0 16px;
     text-shadow: 0 2px 12px #000, 0 0 26px rgba(150,80,255,.95); opacity: 0; transition: opacity .2s; }
   #dimHint { position: absolute; left: 0; right: 0; z-index: 3; text-align: center; pointer-events: none;
     bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 12px);
-    font-size: 12px; font-weight: 700; letter-spacing: .12em; color: rgba(240,235,255,.85); text-shadow: 0 1px 5px #000; }
+    font-size: 12px; font-weight: 700; letter-spacing: .12em; color: rgba(240,235,255,.85); text-shadow: 0 1px 5px #000; opacity: .8; }
   /* stolen-special chips inside the dimension: DOM above the canvas, so a
      tap on a chip fires the special and never starts a canvas drag */
   #dimChips { display: flex; flex-wrap: wrap; gap: 7px; justify-content: center; margin-top: 8px; pointer-events: none; }
@@ -672,16 +677,16 @@
      pills, bright text; READY is gold and glowing like the realm's
      acquired row, charging is dimmed with its seconds showing */
   .dimChip { pointer-events: auto; font-size: 15px; font-weight: 900; letter-spacing: .05em;
-    background: rgba(8,8,12,.94); border: 2px solid rgba(255,255,255,.5); border-radius: 999px;
+    background: rgba(8,8,12,.38); border: 2px solid rgba(255,255,255,.5); border-radius: 999px;
     padding: 10px 16px; min-height: 44px; cursor: pointer; color: #ffffff; text-shadow: 0 1px 3px #000; }
-  .dimChip.ready { border-color: #ffd34d; color: #ffd34d; background: rgba(46,34,4,.95);
+  .dimChip.ready { border-color: #ffd34d; color: #ffd34d; background: rgba(46,34,4,.45);
     box-shadow: 0 0 12px rgba(255,211,77,.65), inset 0 0 8px rgba(255,211,77,.25); }
   .dimChip.cooling { opacity: .6; color: #d8d2c4; cursor: default; }
   /* DIMENSION rogue ability chips: this visit's own draft picks, shown
      under the stolen-special chips — display only, never interactive */
   #dimAbChips { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; margin-top: 5px; }
-  .dimAbChip { font-size: 10px; font-weight: 800; letter-spacing: .04em; color: #e6d5ff;
-    background: rgba(24,8,48,.85); border: 1.5px solid rgba(170,120,255,.85); border-radius: 999px;
+  .dimAbChip { font-size: 10px; font-weight: 800; letter-spacing: .04em; color: #e6d5ff; opacity: .9;
+    background: rgba(24,8,48,.38); border: 1.5px solid rgba(170,120,255,.85); border-radius: 999px;
     padding: 3px 8px; text-shadow: 0 1px 2px #000; display: inline-flex; flex-direction: column; justify-content: center; }
   /* TIMED ability chip: the 4s clock as a draining gold bar */
   .dimAbChip .abBar { display: block; height: 3px; margin-top: 2px; background: rgba(255,255,255,.18);
@@ -689,13 +694,13 @@
   .dimAbChip .abBar i { display: block; height: 100%; background: #ffd34d; border-radius: 2px; }
   /* DIMENSION DRAFT overlay: freezes the whole dimension while it is up */
   #dimDraft { position: absolute; inset: 0; z-index: 6; display: none; flex-direction: column;
-    align-items: center; justify-content: center; background: rgba(4,0,12,.74); padding: 16px 10px; }
+    align-items: center; justify-content: center; background: rgba(4,0,12,.58); padding: 16px 10px; }
   #dimDraftTitle { font-size: clamp(16px, 5vw, 24px); font-weight: 900; letter-spacing: .1em;
     color: #e6d5ff; text-shadow: 0 2px 10px #000, 0 0 22px rgba(150,80,255,.8); text-align: center; }
   #dimDraftSub { font-size: 12px; font-weight: 700; color: #c9b8ef; text-shadow: 0 1px 5px #000;
     margin-top: 5px; text-align: center; }
   #dimDraftCards { display: flex; gap: 8px; justify-content: center; margin-top: 16px; width: 100%; max-width: 560px; }
-  .dimDraftCard { flex: 1 1 0; min-width: 0; background: rgba(18,10,34,.95); border: 1.5px solid rgba(170,120,255,.8);
+  .dimDraftCard { flex: 1 1 0; min-width: 0; background: rgba(18,10,34,.85); border: 1.5px solid rgba(170,120,255,.8);
     border-radius: 14px; color: #f2ede4; padding: 12px 8px 10px; cursor: pointer; text-align: center;
     font-family: inherit; box-shadow: 0 4px 18px rgba(0,0,0,.6); }
   .dimDraftCard .nm { font-size: 14px; font-weight: 900; letter-spacing: .03em; color: #e6d5ff; }
@@ -1049,13 +1054,13 @@
 #realm-root .hp-wrap { flex: 1 1 auto; min-width: 0; }
 #realm-root .hp-label {
         font-size: 11px; font-weight: 700; letter-spacing: 0.14em;
-        color: var(--violet-hi); margin-bottom: 4px;
+        color: var(--violet-hi); margin-bottom: 4px; opacity: 0.85;
         text-shadow: 0 1px 4px rgba(0,0,0,0.8);
       }
 #realm-root .hp-label b { color: var(--gold); }
 #realm-root .hp-track {
         height: 12px;
-        background: rgba(16, 10, 5, 0.72);
+        background: rgba(16, 10, 5, 0.36);
         border: 2px solid var(--line);
         border-radius: 999px;
         overflow: hidden;
@@ -1070,7 +1075,7 @@
 #realm-root #mcr-powers { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
 #realm-root #mcr-powers .chip {
         font-size: 9.5px; font-weight: 800; letter-spacing: 0.08em;
-        color: #efe0c2; background: rgba(26, 18, 10, 0.78);
+        color: #efe0c2; background: rgba(26, 18, 10, 0.35); opacity: 0.9;
         border: 1px solid var(--line); padding: 2px 8px;
         border-radius: 999px;
         text-shadow: 0 1px 2px rgba(0,0,0,0.8);
@@ -1083,7 +1088,9 @@
 #realm-root #mcr-powers .chip.frost { border-color: rgba(168, 197, 214, 0.9); color: #e8eef0; }
 #realm-root #mcr-powers .chip.shadow { border-color: rgba(163, 93, 85, 0.95); color: #f0d9c8; }
 #realm-root .hud-stats { display: flex; gap: 12px; flex: 0 0 auto; }
-#realm-root .stat { text-align: right; }
+/* TRANSPARENT TEXT (Jimmy, 2026-12-29): the realm's readout stats are
+   see-through like the dimension's — the field reads through them */
+#realm-root .stat { text-align: right; opacity: 0.85; }
 #realm-root .stat .k {
         font-size: 10px; font-weight: 700; letter-spacing: 0.14em;
         color: var(--violet-hi); text-shadow: 0 1px 4px rgba(0,0,0,0.8);
@@ -1106,7 +1113,7 @@
 #realm-root #mcr-warn { animation: none; }
 }
 #realm-root #mcr-board-banner {
-        position: absolute; left: 0; right: 0; top: 34%;
+        position: absolute; left: 0; right: 0; top: 34%; opacity: 0.92;
         text-align: center; z-index: 9; pointer-events: none;
       }
 #realm-root #mcr-board-banner[hidden] { display: none; }
@@ -1366,7 +1373,7 @@
       <div id="dimSub">ATTEMPT <span id="dimAttempt">1</span> · SCORE <span id="dimScore">0</span> · KILLS <span id="dimKills">0</span></div>
       <div id="dimHpOuter"><div id="dimHpFill"></div></div>
       <div id="dimSub2" style="font-size:12px;font-weight:700;text-shadow:0 1px 5px #000;margin-top:3px;">SAMURAI <span id="dimHpText">100 / 100</span></div>
-      <div id="dimDeaths">SHADOW DEATHS 0 / 11</div>
+      <div id="dimDeaths">SHADOW DEATHS 0 / 7</div>
       <div id="dimChips"></div>
       <div id="dimAbChips"></div>
     </div>
@@ -1512,6 +1519,7 @@
             <div class="stat"><div class="k">BOARD</div><div class="v" id="mcr-board-v">1</div></div>
             <div class="stat"><div class="k">LEFT</div><div class="v" id="mcr-left-v">220</div></div>
             <div class="stat"><div class="k">KILLS</div><div class="v" id="mcr-kills-v">0</div></div>
+            <div class="stat"><div class="k">DEATHS</div><div class="v" id="mcr-deaths-v">0 / 7</div></div>
           </div>
         </div>
         <div id="mcr-warn">FINAL STRETCH — HOLD ON</div>
@@ -2073,11 +2081,13 @@ function freshState(best) {
        EVERY death inside a Mystic Shadow dimension — the mid-dungeon
        strikes in Dungeons 1–5, the Dungeon 6 realm levels, and her
        boss fight at the realm's end (all funnel through dimDie).
-       Deaths 1–10 reset the attempt as always; the 11TH dimension
+       Deaths 1–6 reset the attempt as always; the 7TH dimension
        death ends the run — GAME OVER, the full death wipe, back to
-       Dungeon 1. freshState zeroes it, so every new run starts at 0.
-       Dungeon (non-dimension) deaths never touch it. deathCause is
-       the game-over screen's cause line, set only by that 11th death. */
+       Dungeon 1. (The limit was 11 until Jimmy cut it to 7,
+       2026-12-29.) freshState zeroes it, so every new run starts at
+       0. Dungeon (non-dimension) deaths never touch it. deathCause
+       is the game-over screen's cause line, set only by that 7th
+       death. */
     shadowDeaths: 0, deathCause: "",
     /* DIMENSION STRIKE (Jimmy's ruling, 2026-12-27 — SUPERSEDES his
        earlier once-per-run pick): the dimension strikes ONCE IN
@@ -2202,7 +2212,7 @@ function shiftPauseDeadlines(dur) {
 }
 var pauseCountingIn = false;
 var pauseEpoch = 0;
-var pauseFilmResume = false, pauseSamResume = false, pauseSoloResume = false, pauseMusicResume = false, pauseACResume = false, pauseParallaxResume = false, pauseChaseResume = false;
+var pauseFilmResume = false, pauseSamResume = false, pauseSoloResume = false, pauseMusicResume = false, pauseMusicCued = false, pauseACResume = false, pauseParallaxResume = false, pauseChaseResume = false;
 function pauseEligible() {
   if (!S || S.paused || pauseCountingIn) return false;
   if (S.hp <= 0) return false;
@@ -2231,8 +2241,19 @@ function pauseGame() {
   try { soloEl.pause(); } catch (e) {} /* a pause mid-solo freezes the cutaway scene with everything else */
   if (parallaxFilmEl) { try { parallaxFilmEl.pause(); } catch (e) {} } /* a pause mid-ending freezes the Parallax film with everything else */
   pauseMusicResume = false;
+  pauseMusicCued = false;
   if (typeof musicCur !== "undefined" && musicCur && typeof musicEls !== "undefined" && musicEls[musicCur]) {
     pauseMusicResume = !musicEls[musicCur].paused;
+    /* MUSIC AFTER PAUSE (Jimmy, 2026-12-29 — "After pause music stops
+       playing"): bank CUED separately from PLAYING. The old bank only
+       remembered whether the track was playing at pause time — if
+       iOS had already system-paused the stream (an interruption, a
+       rejected earlier play()), the flag came up false and NO resume
+       path ever restarted the track: the pause menu's own banking
+       silently lost the music for the rest of the fight. A cued
+       track in a pause-eligible phase is supposed to be playing, so
+       the resume restarts it whether or not it was up at pause time. */
+    pauseMusicCued = true;
     try { musicEls[musicCur].pause(); } catch (e) {}
   }
   pauseBedResume = false;
@@ -2285,9 +2306,11 @@ function pauseGame() {
       paused means silence, and only what was playing is restarted. */
 function restartBankedAudio() {
   if (!S || S.muted) return;
-  if (pauseChaseResume && window.__D7_RESUME) window.__D7_RESUME(); /* the chase's sound restarts inside the RESUME tap too, while the gesture can still unlock it */
+  if (pauseChaseResume && window.__D7_RESUME) window.__D7_RESUME(); /* the chase's sound restarts inside the RESUME tap too, while the gesture can still unlock it (bank kept — finishResume's call is the one that spends it) */
   if (AC && pauseACResume) { try { var pr = AC.resume(); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {} }
-  if (pauseMusicResume && musicCur && typeof musicEls !== "undefined" && musicEls[musicCur]) { try { var pm = musicEls[musicCur].play(); if (pm && pm.catch) pm.catch(function () {}); } catch (e) {} }
+  /* the cued track restarts inside the tap whether or not it was
+     playing when the pause banked it (see pauseMusicCued) */
+  if ((pauseMusicResume || pauseMusicCued) && musicCur && typeof musicEls !== "undefined" && musicEls[musicCur]) { try { var pm = musicEls[musicCur].play(); if (pm && pm.catch) pm.catch(function () { _nativeSetTimeout(function () { armAudioRescue(); }, 2100); }); } catch (e) {} }
   if (pauseBedResume && typeof bedElCache !== "undefined" && bedElCache) { try { var pb = bedElCache.play(); if (pb && pb.catch) pb.catch(function () {}); } catch (e) {} }
   if (pauseKfResume && typeof kfElCache !== "undefined" && kfElCache) { try { var pk = kfElCache.play(); if (pk && pk.catch) pk.catch(function () {}); } catch (e) {} }
   if (pauseGrowlResume && typeof growlElCache !== "undefined" && growlElCache) { try { var pg = growlElCache.play(); if (pg && pg.catch) pg.catch(function () {}); } catch (e) {} }
@@ -2297,6 +2320,14 @@ function bankedAudioStillDown() {
   if (!S || S.muted || S.paused) return false;
   if (AC && AC.state === "suspended") return true;
   if (musicCur && typeof musicEls !== "undefined" && musicEls[musicCur] && musicEls[musicCur].paused) return true;
+  /* the finale's own tracks ride the same rescue (Jimmy, 2026-12-29):
+     the chase's fast track and the clay realm's A2 are separate
+     elements the main banking never sees — if either is down in its
+     own phase, the rescue arms for it too */
+  var mtDown = document.getElementById("d7-mus-track");
+  if (mtDown && S.phase === "chase" && mtDown.paused) return true;
+  var a2Down = document.getElementById("mcr-mus");
+  if (a2Down && window.__realmOn && a2Down.paused) return true;
   if (typeof bedElCache !== "undefined" && bedElCache && bedShouldPlay() && bedElCache.paused) return true;
   if (typeof kfElCache !== "undefined" && kfElCache && kfShouldPlay() && kfElCache.paused) return true;
   return false;
@@ -2307,6 +2338,11 @@ function audioRescueTap() {
   if (!S || S.muted || S.paused) return;
   if (AC && AC.state === "suspended") { try { var pr = AC.resume(); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {} }
   if (musicCur && typeof musicEls !== "undefined" && musicEls[musicCur] && musicEls[musicCur].paused) { try { var pm = musicEls[musicCur].play(); if (pm && pm.catch) pm.catch(function () {}); } catch (e) {} }
+  /* the finale tracks answer the rescue tap as well */
+  var mtTap = document.getElementById("d7-mus-track");
+  if (mtTap && S.phase === "chase" && mtTap.paused) { try { var pmt = mtTap.play(); if (pmt && pmt.catch) pmt.catch(function () {}); } catch (e) {} }
+  var a2Tap = document.getElementById("mcr-mus");
+  if (a2Tap && window.__realmOn && a2Tap.paused) { try { var pa2 = a2Tap.play(); if (pa2 && pa2.catch) pa2.catch(function () {}); } catch (e) {} }
   /* a deliberate tap is a FRESH start attempt: clear the bed/karate
      failure latches first, or bedAttempt's retry-only-at-cycle-start
      discipline would refuse the rescue's own re-attempt and the sound
@@ -2325,6 +2361,7 @@ function armAudioRescue() {
     if (audioRescueArmed) { audioRescueArmed = false; document.removeEventListener("pointerdown", audioRescueTap, true); }
   }, 15000);
 }
+window.__SB_ARM_RESCUE = armAudioRescue; /* the finale modules (chase track, clay realm A2) arm the same rescue when their own play() is rejected */
 function resumeGame() {
   if (!S || !S.paused || pauseCountingIn) return;
   restartBankedAudio(); /* inside the RESUME tap: restart the banked sound NOW, while the gesture can still unlock it */
@@ -2353,11 +2390,11 @@ function finishResume() {
   if (pauseSoloResume) { try { var pso = soloEl.play(); if (pso && pso.catch) pso.catch(function () {}); } catch (e) {} }
   if (pauseParallaxResume) { var ppx = $("parallaxFilm"); if (ppx) { try { var ppl = ppx.play(); if (ppl && ppl.catch) ppl.catch(function () {}); } catch (e) {} } } /* the Parallax film resumes exactly where the pause froze it */
   pauseFilmResume = false; pauseSamResume = false; pauseSoloResume = false; pauseParallaxResume = false;
-  if (pauseChaseResume && window.__D7_RESUME) window.__D7_RESUME(); pauseChaseResume = false; /* the chase's films + music re-assert with the rest */
+  if (pauseChaseResume && window.__D7_RESUME) window.__D7_RESUME(true); pauseChaseResume = false; /* the chase's films + music re-assert with the rest — the FINAL call, which spends the chase bank */
   if (AC && pauseACResume) { try { var pr = AC.resume(); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {} }
   pauseACResume = false;
-  if (pauseMusicResume && !S.muted && musicCur && musicEls[musicCur]) { try { var pm = musicEls[musicCur].play(); if (pm && pm.catch) pm.catch(function () {}); } catch (e) {} }
-  pauseMusicResume = false;
+  if ((pauseMusicResume || pauseMusicCued) && !S.muted && musicCur && musicEls[musicCur]) { try { var pm = musicEls[musicCur].play(); if (pm && pm.catch) pm.catch(function () {}); } catch (e) {} }
+  pauseMusicResume = false; pauseMusicCued = false;
   if (pauseBedResume && !S.muted) bedSync(); /* resume the bed only if it was playing and the game is back in horde play — bedSync re-checks cue, phase, boss and paused */
   pauseBedResume = false;
   if (pauseKfResume && !S.muted) kfSync(); /* the karate foley layer resumes on the same terms as the bed */
@@ -2367,6 +2404,7 @@ function finishResume() {
   syncCardPickable(); /* unpaused: a live choice set gets its steady white borders and label back on this frame */
   humSync(); /* unpaused now: if a track is cued and the hum was never built, start it */
   armAudioRescue(); /* if a banked restart was still rejected (iOS gesture rules), the player's next tap re-runs it */
+  _nativeSetTimeout(function () { armAudioRescue(); }, 2500); /* a stream's rejection can land after the first check — re-check once the dust settles (a no-op if the music is up or a rescue is already armed) */
   dimLastTs = 0; /* the dimension clock restarts clean: no dt debt from the pause */
   updatePauseBtn();
 }
@@ -3104,7 +3142,12 @@ function playMusic(key) {
   kfSync(); /* the karate foley layer follows the same cue changes — its territory is the bed's */
   if (S && S.muted) return; /* cued; unmuting resumes it via musicMuteSync */
   var el = musicEl(key);
-  try { var p = el.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {}
+  /* a cue change ordered outside a tap (a boss entrance, a realm
+     entry) can be rejected by iOS gesture rules — before this, the
+     rejection was swallowed and the track simply never started, with
+     nothing retrying it (one of the ways music silently died). Now a
+     rejection arms the next-tap rescue whenever a run is live. */
+  try { var p = el.play(); if (p && p.catch) p.catch(function () { if (S && !S.paused && S.phase !== "title") armAudioRescue(); }); } catch (e) {}
 }
 function musicMuteSync() {
   humSync(); /* SOUND OFF stops the hum; SOUND ON restarts it if a track is cued */
@@ -4142,7 +4185,24 @@ function playSam(src, opts) {
   });
 }
 function samIdleShow() {
+  /* NO HORDE IDLE IN BOSS FIGHTS (Jimmy, 2026-12-29): CLIPS.idle is the
+     samurai standing amid the standing horde — while a boss is live the
+     center layer stays hidden and the duel films carry both fighters.
+     Every restore funnels through here, so the law holds at this one
+     choke point whatever path asked for the idle. */
+  if (S && S.boss) { hideSam(); return; }
   if (starFilmPlaying && starFilmHost === "sam") return; /* a star film is PLAYING on this layer (center host): the scene cannot be cut — no idle restore may swap it out mid-flight; the film's own release (starFilmRelease) restores the idle when it ends */
+  if (S && S.phase && S.phase !== "title") {
+    /* THE BEGINNING LOOP LAW (Jimmy, 2026-12-29, restated with his boss-fight
+       screenshot): CLIPS.idle — the samurai standing amid the standing horde —
+       belongs ONLY at the beginning of the game. Never restore it during
+       gameplay in any seat (horde or boss): the samurai layer holds whatever
+       film it already carries (an ended <video> keeps its last frame), and
+       if it somehow sits on the beginning loop already, it hides rather
+       than show it. */
+    if (samLogical === CLIPS.idle || starHidSam) hideSam();
+    return;
+  }
   if (starHidSam) { setSam(CLIPS.idle, { loop: true }); samEl.style.display = "none"; return; } /* a running star film owns the screen: stay hidden until the event resolves (the restore lives in starOpenWindow / cancelStarFilm) */
   samEl.style.display = "block";
   setSam(CLIPS.idle, { loop: true });
@@ -4210,7 +4270,11 @@ function playBlockClip() {
      animation in horde fight"). The TING, +5 and BLOCKS +1 live in the
      defense resolution, not here, so they are unchanged. */
   if (!S.boss) return Promise.resolve();
-  return playSam(CLIPS.block, { ms: 1100 }).then(function () { samIdleShow(); });
+  /* boss fight, move film on the back layer: the block film plays on the
+     center layer — and the layer then goes back to HIDDEN (Jimmy,
+     2026-12-29: no horde standing idle loop in boss fights; restoring
+     CLIPS.idle here was the leak that put it on screen mid-duel) */
+  return playSam(CLIPS.block, { ms: 1100 }).then(function () { hideSam(); });
 }
 var HORDE_CLIPS = [CLIPS.hordeIdle, CLIPS.lunge, CLIPS.swipe, CLIPS.grab, CLIPS.crumbleA, CLIPS.crumbleB];
 /* Boss-stage hold: once the boss rises the stage is a duel — the back layer
@@ -9850,17 +9914,15 @@ function loadNGPlus() { try { return localStorage.getItem(NG_KEY) === "1"; } cat
 function saveNGPlus() { try { localStorage.setItem(NG_KEY, "1"); } catch (e) {} }
 function syncNgBtn() { var b = $("ngStartBtn"); if (b) b.style.display = loadNGPlus() ? "" : "none"; }
 /* the clay realm's exit: a win completes the run on the main game's
-   own complete screen (best score kept) and banks the NG+ unlock; a
-   fall is a death like any other, with her realm named as the cause */
+   own complete screen (best score kept) and banks the NG+ unlock.
+   There is no loss exit any more (Jimmy, 2026-12-29): a fall inside
+   the realm restarts the board (deaths 1–6) or the realm itself
+   (7th death) — the run never ends there. */
 function clayRealmWon() {
   saveNGPlus();
   syncNgBtn();
   var h = $("completeHeading"); if (h) h.textContent = "THE REALM IS YOURS \u2014 NEW GAME PLUS UNLOCKED";
   runComplete();
-}
-function clayRealmLost() {
-  S.deathCause = "THE MYSTIC REALM CLAIMS YOU";
-  doDeath();
 }
 /* ---- TENTACLES, filmed seat ---- */
 function tentFxHide() {
@@ -10178,7 +10240,11 @@ var DIM_ABILITIES = [
   { id: "emberdag",  name: "EMBER DAGGERS", desc: "Slashed zombies burn +1 dmg/Lv over 2s" },
   { id: "wind",      name: "SECOND WIND",   desc: "Death restores 25 HP instead, once per attempt", timed: true },
   { id: "greed",     name: "GREED SHARDS",  desc: "Shards worth +5 score", timed: true },
-  { id: "aegis",     name: "AEGIS SHIELD",  desc: "A guard shield absorbs a zombie touch. Lv: faster recharge.", timed: true },
+  /* AEGIS SHIELD is NOT timed and NOT passive (Jimmy, 2026-12-29): no
+     `timed: true` flag — once drafted it stands for the rest of the
+     visit/realm, governed only by its own charge/recharge cycle
+     (Lv1 12s / Lv2 8s / Lv3 5s); a re-pick only raises its level. */
+  { id: "aegis",     name: "AEGIS SHIELD",  desc: "A guard shield absorbs a zombie touch. Lv: faster recharge." },
   { id: "halfsigil", name: "HALF SIGIL",    desc: "Special recharge time halved (per level)", timed: true }
 ];
 /* the TIMED set is built from the pool tables' `timed: true` flags —
@@ -10669,7 +10735,7 @@ async function parallaxRelmSequence(gen) {
   await waitMs(600); if (!alive()) return;
   $("dimLayer").style.display = "none";
   film.style.opacity = ""; film.style.transform = ""; film.style.transition = "";
-  setFilm(CLIPS.idle, { loop: true });
+  setFilm(CLIPS.hordeIdle, { loop: true }); /* beginning-loop law: CLIPS.idle lives only at the game's beginning, not under the bridge card */
   /* title card: PARALLAX RELM alone on the black, held ~2 seconds */
   parallaxStep = "title";
   title.style.display = "block";
@@ -10692,8 +10758,9 @@ async function parallaxRelmSequence(gen) {
      more. The burst door opens straight onto THE CHASE (Dungeon 7's
      quick-time run, embedded in this same page), the chase hands the
      run to the Mystic Clay Realm, and the run completes only when
-     the realm's own Game Over resolves — clayRealmWon() /
-     clayRealmLost(). The main game's music and beds stop here: the
+     the realm's own Game Over resolves in a WIN — clayRealmWon()
+     (realm deaths restart inside the realm since 2026-12-29 and
+     never end the run). The main game's music and beds stop here: the
      chase runs on its own fast track and the realm on A2
      "Volatile Reaction". */
   endCard.style.display = "none";
@@ -10813,7 +10880,7 @@ function dimSizeCanvas() {
   if (sizeChanged && d.roll) dimBuildFloor(d);
 }
 function dimMsgShow(text, ms) {
-  var m = $("dimMsg"); m.textContent = text; m.style.opacity = 1;
+  var m = $("dimMsg"); m.textContent = text; m.style.opacity = 0.9; /* see-through like every VS-realm text (Jimmy, 2026-12-29) */
   if (ms) pTimeout(function () { if ($("dimMsg").textContent === text) $("dimMsg").style.opacity = 0; }, ms);
 }
 function dimMsgHide() { $("dimMsg").style.opacity = 0; }
@@ -11088,13 +11155,14 @@ function dimUpdateHUD() {
   var dk = $("dimKills"); if (dk) dk.textContent = d.visitKills || 0;
   $("dimHpText").textContent = Math.max(0, Math.ceil(d.hp)) + " / " + d.maxHp;
   $("dimHpFill").style.width = Math.max(0, d.hp / d.maxHp * 100) + "%";
-  /* SHADOW DEATHS readout (Jimmy's law, 2026-12-28): always visible
-     inside any dimension; warning red from 8 deaths on */
+  /* SHADOW DEATHS readout (Jimmy's law, 2026-12-28; the limit cut
+     11 -> 7 at his word, 2026-12-29): always visible inside any
+     dimension; warning red from 5 deaths on */
   var ddEl = $("dimDeaths");
   if (ddEl) {
     var sd = S.shadowDeaths || 0;
-    ddEl.textContent = "SHADOW DEATHS " + sd + " / 11";
-    ddEl.classList.toggle("warn", sd >= 8);
+    ddEl.textContent = "SHADOW DEATHS " + sd + " / 7";
+    ddEl.classList.toggle("warn", sd >= 5);
   }
   /* chip countdowns refresh on a light throttle, not every HUD tick */
   var nowMs = Date.now();
@@ -11267,13 +11335,15 @@ function pickDimAbility(id) {
   /* TIMED abilities (Jimmy, 2026-12-28): a collect — first pick or
      re-pick — lights a timed ability for a fresh 4.0 seconds of
      dimension play; offensive picks are passive and get no clock.
-     AEGIS relights with its shield charged. Set BEFORE the wind /
-     halfsigil reads below so they see the ability live. */
+     Set BEFORE the wind / halfsigil reads below so they see the
+     ability live. AEGIS is NOT timed (Jimmy, 2026-12-29): it never
+     enters this block — a pick simply charges it on the spot, and
+     its own recharge cycle is the only gate it answers to. */
   if (DIM_TIMED[id]) {
     if (!d.abT) d.abT = {};
     d.abT[id] = 4;
-    if (id === "aegis") d.aegisT = 0;
   }
+  if (id === "aegis") d.aegisT = 0; /* charged the moment it's picked, first pick or re-pick */
   /* a fresh SECOND WIND level adds its charge to this attempt too */
   if (id === "wind") d.windLeft = dimAbLvl("wind") - (d.windUsed || 0);
   /* HALF SIGIL lands on the spot (the Rogue Surge pattern): the
@@ -11314,12 +11384,26 @@ function dimDamage(d, z, dmg, fromSlash) {
       var kx = z.x - d.px, ky = z.y - d.py, kl = Math.sqrt(kx * kx + ky * ky) || 1;
       z.x += kx / kl * kb; z.y += ky / kl * kb;
     }
+    var nowD = Date.now();
+    /* FROST TRAIL (dimension): a slashed zombie is slowed 30% (+10%
+       per extra level) for 2s — AND every frost-lit slash leaves its
+       TRAIL: a frost patch on the ground where the slash landed,
+       living the same 2s and slowing any zombie standing in it by
+       the same factor (the zone pass below applies it). (Jimmy,
+       2026-12-29: Frost Trail "isn't working" in the 1–5 visits —
+       the direct slow alone never landed there: visit zombies carry
+       1–4 HP, so a slashed zombie died to the next slash before its
+       slow could show, and nothing visible was left behind. The
+       trail is the part of the effect that lands in a visit.) */
+    var ftLvl = dimAbLvl("frosttrail");
+    if (ftLvl > 0) {
+      var ftSlowF = 1 - (0.3 + 0.1 * (ftLvl - 1));
+      if (z.hp > 0) { z.slowUntil = nowD + 2000; z.slowF = ftSlowF; }
+      var frostN = 0;
+      for (var fzi = 0; fzi < d.zones.length; fzi++) if (d.zones[fzi].frost) frostN++;
+      if (frostN < 24) d.zones.push({ x: z.x, y: z.y, r: 15 * dimReachMult(d), until: nowD + 2000, frost: ftSlowF, dps: 0, c1: "rgba(140,200,250,.28)", c2: "rgba(205,235,255,.32)" });
+    }
     if (z.hp > 0) {
-      var nowD = Date.now();
-      /* FROST TRAIL (dimension): a slashed zombie is slowed 30%
-         (+10% per extra level) for 2s */
-      var ftLvl = dimAbLvl("frosttrail");
-      if (ftLvl > 0) { z.slowUntil = nowD + 2000; z.slowF = 1 - (0.3 + 0.1 * (ftLvl - 1)); }
       /* EMBER DAGGERS (dimension): a slashed zombie burns for +1 damage
          per level spread over 2s (rides the shared DoT fields) */
       var emLvl = dimAbLvl("emberdag");
@@ -11942,9 +12026,19 @@ function dimFrame(ts) {
       if (nowMs < zn.until) {
         var zdx2 = dz.x - zn.x, zdy2 = dz.y - zn.y;
         if (Math.sqrt(zdx2 * zdx2 + zdy2 * zdy2) <= zn.r + dz.size * 0.5) {
-          dz.zoneAcc = (dz.zoneAcc || 0) + (zn.dps || 3) * dt;
-          var zw = Math.floor(dz.zoneAcc);
-          if (zw > 0) { dz.zoneAcc -= zw; if (dz.type === "black") dimBlackHit(d, dz); else if (!dz.vanished) dz.hp -= zw; }
+          if (zn.frost) {
+            /* FROST TRAIL patch: no damage — standing in the trail
+               holds the zombie at the trail's slow factor, refreshed
+               while it stands there */
+            if (!dz.vanished && dz.type !== "black") {
+              if (!dz.slowUntil || nowMs >= dz.slowUntil || zn.frost <= (dz.slowF || 1)) dz.slowF = zn.frost;
+              if ((dz.slowUntil || 0) < nowMs + 250) dz.slowUntil = nowMs + 250;
+            }
+          } else {
+            dz.zoneAcc = (dz.zoneAcc || 0) + (zn.dps || 3) * dt;
+            var zw = Math.floor(dz.zoneAcc);
+            if (zw > 0) { dz.zoneAcc -= zw; if (dz.type === "black") dimBlackHit(d, dz); else if (!dz.vanished) dz.hp -= zw; }
+          }
         }
       }
     }
@@ -12142,13 +12236,14 @@ function dimDie() {
   var d = S.dim; if (!d || d.dead) return;
   d.dead = true;
   S.phase = "dimdead";
-  /* SHADOW DEATHS (Jimmy's law, 2026-12-28): EVERY dimension death
-     counts — strikes, realm levels, and her boss fight alike, all of
-     which funnel through here. Deaths 1–10 hold him and reset the
-     attempt as always; the 11TH ends the run outright. */
+  /* SHADOW DEATHS (Jimmy's law, 2026-12-28; limit cut 11 -> 7 at his
+     word, 2026-12-29): EVERY dimension death counts — strikes, realm
+     levels, and her boss fight alike, all of which funnel through
+     here. Deaths 1–6 hold him and reset the attempt as always; the
+     7TH ends the run outright. */
   S.shadowDeaths = (S.shadowDeaths || 0) + 1;
   dimUpdateHUD(); /* the readout shows the new count through the death beat */
-  if (S.shadowDeaths >= 11) {
+  if (S.shadowDeaths >= 7) {
     dimMsgShow("THE DIMENSION CLAIMS YOU", 1600);
     SFX.sting();
     pTimeout(function () {
@@ -12161,7 +12256,7 @@ function dimDie() {
       if (dimRaf) { cancelAnimationFrame(dimRaf); dimRaf = 0; }
       d.active = false;
       $("dimLayer").style.display = "none";
-      S.deathCause = "THE DIMENSION CLAIMS YOU \u2014 11 DEATHS IN HER REALMS";
+      S.deathCause = "THE DIMENSION CLAIMS YOU \u2014 7 DEATHS IN HER REALMS";
       doDeath();
     }, 1600);
     return;
@@ -12198,7 +12293,7 @@ async function dimSurvive() {
   $("dimLayer").style.display = "none";
   dimMsgHide();
   film.style.opacity = ""; film.style.transform = ""; film.style.transition = "";
-  setFilm(CLIPS.idle, { loop: true });
+  setFilm(CLIPS.hordeIdle, { loop: true }); /* beginning-loop law: back into horde gameplay the stage restores to the horde's own standing film, never CLIPS.idle */
   await dimTeleportFlash(260);
   /* TRANSFER BACK OUT: abilities, stolen specials and their countdowns
      return exactly as the dimension left them; score and kills earned
@@ -12298,6 +12393,9 @@ function dimDraw(d) {
     ctx.fillStyle = "#5c5340"; ctx.fillRect(zx2 + Math.round(s * .3), zy2 + Math.round(s * .42), 2, 2); ctx.fillRect(zx2 + Math.round(s * .62), zy2 + Math.round(s * .42), 2, 2);
     ctx.fillStyle = "#a3946f"; ctx.fillRect(zx2 - 2, zy2 + Math.round(s * .4) + Math.round(wob), 3, Math.round(s * .45)); ctx.fillRect(zx2 + s - 1, zy2 + Math.round(s * .4) - Math.round(wob), 3, Math.round(s * .45));
     if (z.frozenUntil && nowMs < z.frozenUntil) { ctx.fillStyle = "rgba(160,220,245,.55)"; ctx.fillRect(zx2 - 1, zy2 - 1, s + 2, s + 2); }
+    /* FROST TRAIL slow reads at a glance: a pale frost wash + flecks
+       on any zombie currently slowed (drawn, never a CSS filter) */
+    else if (z.slowUntil && nowMs < z.slowUntil) { ctx.fillStyle = "rgba(170,220,250,.38)"; ctx.fillRect(zx2, zy2, s, s); ctx.fillStyle = "rgba(240,250,255,.85)"; ctx.fillRect(zx2 + 2, zy2 + 2, 2, 2); ctx.fillRect(zx2 + s - 4, zy2 + s - 5, 2, 2); }
     if (z.hp < z.maxHp) { ctx.fillStyle = "#3a0d10"; ctx.fillRect(zx2, zy2 - 4, s, 2); ctx.fillStyle = "#d8232a"; ctx.fillRect(zx2, zy2 - 4, Math.round(s * z.hp / z.maxHp), 2); }
     /* realm type marks, drawn over the body */
     if (z.type === "black") { /* pure black — the bandage detail is swallowed */
@@ -12475,7 +12573,7 @@ function dimDraw(d) {
   ctx.font = "bold 9px sans-serif"; ctx.textAlign = "center";
   for (i = 0; i < d.floaters.length; i++) {
     var fl = d.floaters[i], fa = Math.max(0, fl.life / fl.max);
-    ctx.globalAlpha = fa;
+    ctx.globalAlpha = fa * 0.85; /* floating text rides see-through too (Jimmy, 2026-12-29) */
     ctx.fillStyle = "#000000"; ctx.fillText(fl.txt, Math.round(fl.x) + 1, Math.round(fl.y) + 1);
     ctx.fillStyle = fl.color; ctx.fillText(fl.txt, Math.round(fl.x), Math.round(fl.y));
   }
@@ -13592,13 +13690,22 @@ window.SB_DEBUG = {
         try { stepsEl.pause(); } catch (e) {}
         stopHum();
       };
-      window.__D7_RESUME = function () {
+      /* TWO-STAGE resume (Jimmy, 2026-12-29 — music lost after pause):
+         the main game's resume calls this TWICE — once inside the
+         RESUME tap and again at the end of the countdown. The first
+         call must NOT spend the bank: if a play() is rejected inside
+         the tap, the second call is the retry. Only the FINAL call
+         (finishResume's, flagged true) clears the bank; a rejected
+         music play() on that call arms the main game's next-tap
+         rescue, which now covers this element too. */
+      window.__D7_RESUME = function (finalCall) {
         if (!chaseBank) return;
-        var bank = chaseBank; chaseBank = null;
+        var bank = chaseBank;
+        if (finalCall) chaseBank = null;
         if (window.__SB_MUTED && window.__SB_MUTED()) return;
         if (bank.chase) { var p = vidChase.play(); if (p && p.catch) p.catch(function () {}); }
         if (bank.chomp) { var p2 = vidChomp.play(); if (p2 && p2.catch) p2.catch(function () {}); }
-        if (bank.mus) { var p3 = musTrack.play(); if (p3 && p3.catch) p3.catch(function () {}); }
+        if (bank.mus) { var p3 = musTrack.play(); if (p3 && p3.catch) p3.catch(function () { if (finalCall && window.__SB_ARM_RESCUE) window.__SB_ARM_RESCUE(); }); }
         if (bank.steps) { var p4 = stepsEl.play(); if (p4 && p4.catch) p4.catch(function () {}); }
       };
       document.getElementById("d7-retry-btn").addEventListener("click", function () {
@@ -13667,6 +13774,7 @@ window.SB_DEBUG = {
         hp: document.getElementById("mcr-hp-fill"),
         score: document.getElementById("mcr-score-v"),
         kills: document.getElementById("mcr-kills-v"),
+        deathsV: document.getElementById("mcr-deaths-v"),
         time: document.getElementById("time-v"),
         warn: document.getElementById("mcr-warn"),
         powers: document.getElementById("mcr-powers"),
@@ -14351,7 +14459,7 @@ window.SB_DEBUG = {
         for (var ai = 0; ai < ABILITIES.length; ai++) abil0[ABILITIES[ai].id] = 0;
         return {
           phase: phase,
-          hp: 100, maxHp: 100, score: 0, kills: 0,
+          hp: 100, maxHp: 100, score: 0, kills: 0, deaths: 0,
           board: 1, boardKills: 0, run: 1, ngplus: !!ngplus,
           bossPhase: "", shrinkT: 0, popupT: 26, bannerT: 0,
           mystic: null, decoy: null, tents: [], whips: [], tentFx: [],
@@ -14667,7 +14775,7 @@ window.SB_DEBUG = {
         }
         S.hp = Math.max(0, S.hp - n);
         S.player.flash = 0.22;
-        if (S.hp <= 0) endRun(false);
+        if (S.hp <= 0) realmDeath(); /* Jimmy, 2026-12-29: a fall restarts the board (deaths 1–6) or the realm (7th) — never the run */
         return false;
       }
       function returnStolen(z) {
@@ -15112,6 +15220,7 @@ window.SB_DEBUG = {
         S = newState("play", mode === "ng" || mode === true);
         S.run = runs;
         computeMods();
+        el.powers.innerHTML = ""; /* a fresh run owns nothing: clear the last run's chips off the HUD (syncHud skips the rebuild when both sigs are empty, so without this the old run's powers lingered on screen into the new one — caught by the ?b=3275 realm probe) */
         setupBoard(1, true);
         el.startCard.hidden = true;
         el.endCard.hidden = true;
@@ -15158,6 +15267,39 @@ window.SB_DEBUG = {
       function advanceBoard() {
         setupBoard(S.board + 1, false);
       }
+      /* REALM DEATHS (Jimmy, 2026-12-29): a fall in the Mystic Clay
+         Realm no longer ends anything. Deaths 1–6 restart the CURRENT
+         BOARD — realm draft and progress kept, HP restored, the
+         Dungeon 6 level-restart treatment. The 7TH death restarts
+         the Mystic Realm from the very beginning: Board 1, a fresh
+         realm run (that entry's draft and pool progress reset, the
+         realm's own new-run bookkeeping) — and the main-game run
+         continues either way. The end card is for the WIN only. */
+      function realmDeath() {
+        if (!S || S.phase === "dead" || S.phase === "won") return;
+        S.deaths = (S.deaths || 0) + 1;
+        if (S.deaths >= 7) {
+          var wasNg = S.ngplus;
+          startRun(wasNg ? "ng" : undefined); /* Board 1, fresh realm state, deaths back to 0 */
+          addFloater(S.player.x, S.player.y - 46, "SEVEN DEATHS — THE REALM RESETS", "#ff8a7a");
+          return;
+        }
+        /* a thief holding one of his powers when he fell gives it
+           back — the board restart wipes the thief himself */
+        if (S.stolen) {
+          S.abil[S.stolen.id] = S.stolen.lvl;
+          S.stolen = null;
+          computeMods();
+          S.abilSig = "";
+        }
+        S.hp = S.maxHp;
+        S.poisonT = 0; S.poisonTick = 0; S.poisonTicks = 0;
+        S.burnPT = 0; S.burnPTick = 0; S.bleedT = 0; S.bleedTick = 0;
+        S.invulnT = 0; S.darkT = 0;
+        setupBoard(S.board, false); /* same board again: banner, fresh field, draft kept */
+        addFloater(S.player.x, S.player.y - 46, "DEATH " + S.deaths + " / 7 — THE BOARD RESETS", "#ff8a7a");
+        syncHud();
+      }
       function endRun(won) {
         S.phase = won ? "won" : "dead";
         el.endTitle.innerHTML = won ? "GAME OVER" : "THE DIMENSION<br />HOLDS YOU";
@@ -15196,6 +15338,7 @@ window.SB_DEBUG = {
         el.hp.id = "mcr-hp-fill";
         el.score.textContent = S.score;
         el.kills.textContent = S.kills;
+        if (el.deathsV) el.deathsV.textContent = (S.deaths || 0) + " / 7"; /* realm deaths (Jimmy, 2026-12-29): the 7th restarts the realm */
         el.boardV.textContent = S.board >= 16 ? "16" : S.board;
         if (S.board >= 16) {
           el.leftV.textContent = S.bossPhase === "fight" ? "HER" :
@@ -15818,7 +15961,7 @@ window.SB_DEBUG = {
             S.player.flash = Math.max(S.player.flash, 0.1);
             addFloater(p.x, p.y - 46, "-1", "#b5c46a");
             spawnParts(p.x, p.y - 8, ["#3a4416", "#6d8438", "#b5c46a"], 4, 20, 0.4, 4);
-            if (S.hp <= 0) { endRun(false); return; }
+            if (S.hp <= 0) { realmDeath(); return; }
           }
         }
 
@@ -15834,7 +15977,7 @@ window.SB_DEBUG = {
               S.player.flash = Math.max(S.player.flash, 0.1);
               addFloater(p.x, p.y - 46, "-1", "#fb923c");
               spawnParts(p.x, p.y - 8, FLAME_COLS, 3, 18, 0.35, 20);
-              if (S.hp <= 0) { endRun(false); return; }
+              if (S.hp <= 0) { realmDeath(); return; }
             }
           }
           if (S.bleedT > 0) {
@@ -15845,7 +15988,7 @@ window.SB_DEBUG = {
               S.hp = Math.max(0, S.hp - 1);
               S.player.flash = Math.max(S.player.flash, 0.1);
               addFloater(p.x, p.y - 46, "-1", "#e05252");
-              if (S.hp <= 0) { endRun(false); return; }
+              if (S.hp <= 0) { realmDeath(); return; }
             }
           }
         } else {
@@ -17429,7 +17572,7 @@ window.SB_DEBUG = {
         for (var f = 0; f < S.floaters.length; f++) {
           var fl = S.floaters[f];
           var fs = w2s(fl.x, fl.y - fl.t * 22);
-          ctx.globalAlpha = Math.max(0, 1 - fl.t / 0.85);
+          ctx.globalAlpha = Math.max(0, 1 - fl.t / 0.85) * 0.85; /* floating text rides see-through (Jimmy, 2026-12-29) */
           // floater text rides the NEAR scale at every camera, so
           // combat callouts stay the same readable size on screen
           ctx.font = "800 " + Math.round(10 * W / 240) + "px 'Avenir Next', 'Trebuchet MS', sans-serif";
@@ -17637,7 +17780,7 @@ window.SB_DEBUG = {
           if (zk.slowT > 0) slowed++;
         }
         return {
-          phase: S.phase, hp: S.hp, maxHp: S.maxHp, score: S.score, kills: S.kills,
+          phase: S.phase, hp: S.hp, maxHp: S.maxHp, score: S.score, kills: S.kills, deaths: S.deaths || 0,
           scale: curScale, viewW: VIEW_W, aliveCap: aliveCap(), spawnMul: scaleDef().mul,
           playerSpeed: playerSpeed(), spawnGap: Math.round(spawnGap() * 1000) / 1000, zSpeed: ZSPEED[S.tier],
           timeLeft: Math.round(S.timeLeft * 10) / 10,
@@ -17841,7 +17984,7 @@ window.SB_DEBUG = {
       function realmMusPlay() {
         realmMus.volume = (window.__SB_MUTED && window.__SB_MUTED()) ? 0 : 0.48; /* A2 follows the main game's SOUND ON/OFF */
         if (!realmMus.paused) return;
-        var p = realmMus.play(); if (p && p.catch) p.catch(function () {});
+        var p = realmMus.play(); if (p && p.catch) p.catch(function () { if (window.__SB_ARM_RESCUE) window.__SB_ARM_RESCUE(); }); /* a rejected A2 start arms the main game's next-tap rescue, which covers this element (2026-12-29) */
       }
       // Called by the chase the moment the escape hands the page over:
       // size the realm to the real screen (it booted hidden) and start A2.
@@ -17883,9 +18026,14 @@ window.SB_DEBUG = {
    Dungeon 7 chase / Mystic Clay Realm modules ============ */
 window.__SB_MUTED = function () { return !!(window.SB && window.SB.muted); };
 document.getElementById("mcr-finish-btn").addEventListener("click", function () {
+  /* WIN ONLY (Jimmy, 2026-12-29): the realm's end card now appears
+     solely on the Mystic win — a realm death restarts the board
+     (1–6) or the realm itself (7th) inside the realm and never
+     reaches this button, so the old loss path (clayRealmLost ->
+     RUN OVER) is retired. __MCR_LAST_WON is therefore always true
+     here; the branch stays as a belt-and-braces guard. */
   var won = !!window.__MCR_LAST_WON;
   if (won) { if (window.__MCR_STOP) window.__MCR_STOP(); clayRealmWon(); }
-  else { if (window.__MCR_EXIT_LOSS) window.__MCR_EXIT_LOSS(); clayRealmLost(); } /* a loss keeps A2 under the death film (see __MCR_EXIT_LOSS); the win path is untouched */
 });
 </script>
 </body>
