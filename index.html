@@ -11,7 +11,7 @@
 <title>Bushi Rogue</title>
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #0a0908; }
+  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #0a0908; touch-action: none; }
   body {
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     color: #f2ede4; touch-action: none; overscroll-behavior: none;
@@ -116,6 +116,7 @@
   .barFill { height: 100%; background: #d8232a; transition: width .25s; }
   #bossBarWrap { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 52px); left: 50%; transform: translateX(-50%); width: min(430px, 62vw); text-align: center; display: none; }
   #bossBarWrap .barOuter { width: 100%; max-width: none; height: 13px; margin: 3px auto 0; }
+  #bossPassives { font-size: 11px; font-weight: 700; letter-spacing: .05em; color: #ffb3a0; text-shadow: 0 1px 4px #000; margin-top: 3px; display: none; }
   #bossBarFill { height: 100%; transition: width .25s; }
   #muteBtn { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 8px); left: calc(50% + 28px); right: auto; bottom: auto;
     /* Jimmy 2026-12-29: the SOUND toggle comes OUT of the play field entirely — mid-right it sat on top of gameplay (his boss-fight screenshot). It now rides in the top HUD strip beside the gold pause button, over no fighter, no card and no part of the field. */
@@ -150,8 +151,8 @@
     box-shadow: 0 2px 6px rgba(0,0,0,.6); }
   /* chips */
   #chips { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 148px); left: calc(env(safe-area-inset-left, 0px) + 10px); /* 148px: clears the full HUD stack (HP, surge, dungeon, BOSS IN) at its tallest — the chips never cover the countdown (Jimmy's screenshot, 2026-12-30) */
-    display: flex; flex-wrap: wrap; gap: 4px; max-width: 52vw; z-index: 21; pointer-events: none; }
-  .chip { font-size: 10px; font-weight: 700; letter-spacing: .03em; background: rgba(10,10,14,.72); border: 1px solid rgba(255,255,255,.45);
+    display: flex; flex-wrap: wrap; gap: 4px; max-width: 68vw; z-index: 21; pointer-events: none; }
+  .chip { font-size: 11.5px; font-weight: 700; letter-spacing: .03em; background: rgba(10,10,14,.72); border: 1px solid rgba(255,255,255,.45);
     border-radius: 999px; padding: 3px 7px; text-shadow: 0 1px 2px #000; }
   #stolenChips { position: absolute; left: calc(env(safe-area-inset-left, 0px) + 10px); bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 154px + var(--acq-offset, 0px));
     display: flex; flex-wrap: wrap; gap: 4px; max-width: 70vw; z-index: 21; }
@@ -168,7 +169,7 @@
   #abilityReadout { position: absolute; left: 0; right: 0; top: calc(env(safe-area-inset-top, 0px) + 168px); text-align: center; z-index: 23; pointer-events: none; display: none; padding: 0 18px; }
   #abilityReadoutName { font-size: 17px; font-weight: 900; letter-spacing: .1em; text-transform: uppercase; text-shadow: 0 2px 8px #000, 0 0 14px rgba(0,0,0,.9); }
   #abilityReadoutText { font-size: 13.5px; font-weight: 700; color: #fff; margin-top: 2px; text-shadow: 0 1px 6px #000, 0 0 10px rgba(0,0,0,.9); }
-  #banner { position: absolute; left: 0; right: 0; top: calc(env(safe-area-inset-top, 0px) + 118px); text-align: center; z-index: 24; pointer-events: none;
+  #banner { position: absolute; left: 0; right: 0; top: calc(env(safe-area-inset-top, 0px) + 196px); text-align: center; z-index: 24; pointer-events: none; /* 196px: banners print BELOW the chips row now (Jimmy, 2026-12-30 — show all passives) so a banner never covers a passive pill */
     font-size: clamp(15px, 4vw, 22px); font-weight: 900; letter-spacing: .14em; text-shadow: 0 2px 8px #000; opacity: 0; transition: opacity .4s; }
   #archText { position: absolute; left: 0; right: 0; top: 12%; text-align: center; z-index: 26; pointer-events: none; display: none;
     font-size: clamp(30px, 9vw, 58px); font-weight: 900; letter-spacing: .22em; color: #ffe98a;
@@ -1322,6 +1323,7 @@
     <div id="bossBarWrap">
       <div class="hudName" id="bossText">BOSS 300 / 300</div>
       <div class="barOuter"><div id="bossBarFill" style="width:100%"></div></div>
+      <div id="bossPassives"></div>
     </div>
   </div>
   <div id="radarWrap" style="display:none"><div id="radarFloater"></div><canvas id="radarCv" width="236" height="168"></canvas><div id="radarText">LEFT 0 · KILLED 0</div></div>
@@ -4476,6 +4478,7 @@ function updateHUD() {
     $("bossText").textContent = S.boss.kind + " BOSS " + Math.max(0, Math.ceil(S.boss.hp)) + " / " + S.boss.maxHp;
     $("bossBarFill").style.width = Math.max(0, (S.boss.hp / S.boss.maxHp) * 100) + "%";
     $("bossBarFill").style.background = KINDS[S.boss.kind].color;
+    renderBossPassives();
     $("bossIcons").style.display = "flex";
     var auraEl = $("bossAura");
     if (auraEl) {
@@ -4487,6 +4490,7 @@ function updateHUD() {
   } else {
     S.bossSmolder = false; /* no boss live: the smolder chain stands down */
     $("bossBarWrap").style.display = "none";
+    renderBossPassives();
     $("bossIcons").style.display = "none";
     $("bossTint").style.opacity = 0;
     $("bossTint").classList.remove("pulsing");
@@ -4499,6 +4503,30 @@ function updateHUD() {
   renderChips();
   updatePauseBtn();
   updateComboBtn();
+}
+/* BOSS STANDING PASSIVES (Jimmy, 2026-12-30 \u2014 "Show all passives
+   on horde 1-5"): the boss's standing defensive traits from his
+   carried technique list (hybrid borrows included) print under his
+   bar for the whole fight, so the player can see WHY his hits halve,
+   his block window shrinks, or his swings whiff on a decoy.
+   Presentation only \u2014 the traits themselves are untouched. The
+   line lives inside #bossBarWrap, so it hides with the bar the
+   moment the fight ends; updateHUD refreshes it every HUD pass. */
+var BOSS_STANDING_PASSIVES = {
+  "Ice Armor": "ICE ARMOR \u2014 your damage to him is halved",
+  "Chill Aura": "CHILL AURA \u2014 your block window is shorter",
+  "Shadow Decoys": "SHADOW DECOYS \u2014 your attacks can hit a decoy and miss"
+};
+var bossPassivesShown = null;
+function renderBossPassives() {
+  var el = $("bossPassives"); if (!el) return;
+  var txt = "";
+  if (S && S.boss && S.boss.techs) {
+    var parts = [];
+    S.boss.techs.forEach(function (tp) { if (BOSS_STANDING_PASSIVES[tp]) parts.push(BOSS_STANDING_PASSIVES[tp]); });
+    if (parts.length) txt = "BOSS PASSIVES \u2014 " + parts.join(" \u00B7 ");
+  }
+  if (txt !== bossPassivesShown) { bossPassivesShown = txt; el.textContent = txt; el.style.display = txt ? "block" : "none"; }
 }
 function renderChips() {
   var c = $("chips"); c.innerHTML = "";
@@ -11612,7 +11640,7 @@ function dimDamage(d, z, dmg, fromSlash) {
       /* EMBER DAGGERS (dimension): a slashed zombie burns for +1 damage
          per level spread over 2s (rides the shared DoT fields) */
       var emLvl = dimAbLvl("emberdag");
-      if (emLvl > 0) { z.dotDps = emLvl * 0.5; z.dotUntil = nowD + 2000; z.dotAcc = 0; }
+      if (emLvl > 0) { z.dotDps = emLvl * 0.5; z.dotUntil = nowD + 2000; } /* EMBER FIX (Jimmy, 2026-12-30): this writer used to also zero z.dotAcc on every slash — at 0.5 dmg/Lv, a fresh slash every ~0.45s reset the accumulator before it ever reached a whole point, so the burn dealt ZERO damage in real play. The running fraction carries across slashes now; the DoT consumer pays whole points as they accrue. (The three dimension special writers below obey the same law.) */
     }
   }
 }
@@ -11724,10 +11752,12 @@ function dimFireSpecial(name) {
     if (Math.sqrt(sbdx * sbdx + sbdy * sbdy) <= radius + 16) { dimDamageBoss(d, dmg); if (flashDmg > 0) dimDamageBoss(d, flashDmg); }
   }
   var survivors = inR.filter(function (z) { return z.hp > 0; });
-  /* riders, keyed by the ORIGINAL boss technique (sp.tech) */
+  /* riders, keyed by the ORIGINAL boss technique (sp.tech) — the DoT
+     riders never reset z.dotAcc: a reset starves the accumulator and
+     the burn never pays out (the Ember Daggers fix, 2026-12-30) */
   switch (sp.tech) {
-    case "Venom Spit": survivors.forEach(function (z) { z.dotDps = 3; z.dotUntil = now + 4000; z.dotAcc = 0; }); break;
-    case "Toxic Fog": survivors.forEach(function (z) { z.dotDps = 2; z.dotUntil = now + 3000; z.dotAcc = 0; }); break;
+    case "Venom Spit": survivors.forEach(function (z) { z.dotDps = 3; z.dotUntil = now + 4000; }); break;
+    case "Toxic Fog": survivors.forEach(function (z) { z.dotDps = 2; z.dotUntil = now + 3000; }); break;
     case "Acid Splash": d.acidUntil = now + 8000; break;
     case "Storm Blink": d.fx.push({ x: d.px, y: d.py, r: radius * 0.5, color: "#ffffff", life: 0.2, max: 0.2 }); break;
     case "Chain Lightning":
@@ -11738,7 +11768,7 @@ function dimFireSpecial(name) {
       });
       break;
     case "Thunder Clap": survivors.forEach(function (z) { z.haltUntil = now + 2000; }); break;
-    case "Ember Burst": survivors.forEach(function (z) { z.dotDps = 2; z.dotUntil = now + 3000; z.dotAcc = 0; }); break;
+    case "Ember Burst": survivors.forEach(function (z) { z.dotDps = 2; z.dotUntil = now + 3000; }); break;
     case "Burning Ground": d.zones.push({ x: d.px, y: d.py, r: radius, until: now + 5000 }); break;
     case "Flame Charge": d.flameRushUntil = now + 6000; break;
     case "Chill Aura": d.frostGuardUntil = now + 8000; break;
@@ -12652,6 +12682,22 @@ function dimDraw(d) {
     /* FROST TRAIL slow reads at a glance: a pale frost wash + flecks
        on any zombie currently slowed (drawn, never a CSS filter) */
     else if (z.slowUntil && nowMs < z.slowUntil) { ctx.fillStyle = "rgba(170,220,250,.38)"; ctx.fillRect(zx2, zy2, s, s); ctx.fillStyle = "rgba(240,250,255,.85)"; ctx.fillRect(zx2 + 2, zy2 + 2, 2, 2); ctx.fillRect(zx2 + s - 4, zy2 + s - 5, 2, 2); }
+    /* EMBER BURN reads at a glance (Jimmy, 2026-12-30): a zombie with a
+       live DoT (Ember Daggers / Venom Spit / Toxic Fog / Ember Burst)
+       wears 2-3 little flame triangles flickering over its head —
+       canvas-drawn shapes only (no CSS filter over anything), the
+       flicker phase comes from the clock + the zombie's own position,
+       and only burning zombies pay the few fills. */
+    if (z.dotUntil && nowMs < z.dotUntil && z.dotDps) {
+      var flPh = Math.floor(nowMs / 110) + Math.floor(z.x * 0.7 + z.y * 1.3);
+      var flN = 2 + (Math.abs(flPh) % 2);
+      for (var fli = 0; fli < flN; fli++) {
+        var flx = zx2 + 3 + ((fli * 7 + (flPh % 3) * 2) % Math.max(4, s - 5));
+        var flh = 4 + ((flPh + fli * 2) % 3);
+        ctx.fillStyle = fli % 2 ? "#ffd23e" : "#ff8c2e";
+        ctx.beginPath(); ctx.moveTo(flx - 2, zy2 - 2); ctx.lineTo(flx + 2, zy2 - 2); ctx.lineTo(flx, zy2 - 2 - flh); ctx.closePath(); ctx.fill();
+      }
+    }
     if (z.hp < z.maxHp) { ctx.fillStyle = "#3a0d10"; ctx.fillRect(zx2, zy2 - 4, s, 2); ctx.fillStyle = "#d8232a"; ctx.fillRect(zx2, zy2 - 4, Math.round(s * z.hp / z.maxHp), 2); }
     /* realm type marks, drawn over the body */
     if (z.type === "black") { /* pure black — the bandage detail is swallowed */
@@ -13005,6 +13051,26 @@ $("againBtn").addEventListener("click", function () { ac(); newRun(true); });
 $("completeBtn").addEventListener("click", function () { ac(); newRun(true); });
 document.addEventListener("gesturestart", function (e) { e.preventDefault(); });
 document.addEventListener("touchmove", function (e) { e.preventDefault(); }, { passive: false });
+/* ZOOM KILL (Jimmy, 2026-12-30): his in-app browser still double-tap
+   zoomed on a tap despite maximum-scale / user-scalable=no — and once
+   zoomed in, the game was stuck and unplayable. The second tap's
+   TOUCHEND is WebKit's zoom trigger, so a touchend landing within
+   320ms AND 24px of the previous one is swallowed here. Safety: this
+   is a BUBBLE-phase document listener, so element handlers (the block
+   shield's own touchend, every button) run first; and every
+   frantic-tap seat reads pointerdown, which fires before touchend —
+   gameplay taps are never eaten. Two tiny listeners, no per-frame
+   cost, no layout change: the stage is already fixed full-fit. */
+var lastTouchEndAt = 0, lastTouchEndX = -9999, lastTouchEndY = -9999;
+document.addEventListener("touchend", function (e) {
+  var tch = (e.changedTouches && e.changedTouches[0]) || null;
+  if (!tch) return;
+  var nowTE = Date.now();
+  if (nowTE - lastTouchEndAt < 320 && Math.abs(tch.clientX - lastTouchEndX) <= 24 && Math.abs(tch.clientY - lastTouchEndY) <= 24) e.preventDefault();
+  lastTouchEndAt = nowTE; lastTouchEndX = tch.clientX; lastTouchEndY = tch.clientY;
+}, { passive: false });
+document.addEventListener("gesturechange", function (e) { e.preventDefault(); });
+document.addEventListener("dblclick", function (e) { e.preventDefault(); });
 
 /* ================= INIT + TEST HOOKS ================= */
 S = freshState(loadBest());
@@ -13101,6 +13167,7 @@ window.SB_DEBUG = {
      technique burst / the boss-hit pulse directly, set the boss's HP
      fraction (smolder checks), and read the live cinematic layer state */
   forceBossKind: function (k) { debugForceKind = k; if (!S.boss) { S.cycleTime = CYCLE_SECONDS; startBoss(); } },
+  bossPassives: function () { renderBossPassives(); var el = $("bossPassives"); return { display: el ? el.style.display : "?", text: el ? el.textContent : "", wrap: $("bossBarWrap").style.display }; },
   burst: function (kind, tech) { if (KINDS[kind]) bossKindBurst(kind, tech || KINDS[kind].techs[0]); },
   bossHitFx: function () { bossHitPulse(); },
   setBossHpFrac: function (f) { if (S.boss) { S.boss.hp = Math.max(1, Math.round(S.boss.maxHp * f)); updateHUD(); } },
