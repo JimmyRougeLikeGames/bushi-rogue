@@ -661,6 +661,7 @@
   #dimSub { font-size: 13px; font-weight: 800; letter-spacing: .06em; text-shadow: 0 1px 5px #000; margin-top: 2px; opacity: .85; }
   #dimDeaths { font-size: 12px; font-weight: 900; letter-spacing: .14em; color: #c9a7ff; text-shadow: 0 1px 5px #000; margin-top: 3px; opacity: .85; }
   #dimDeaths.warn { color: #ff5252; }
+  #dimBossClock { display: none; font-size: 13px; font-weight: 900; letter-spacing: .12em; color: #ffd34d; text-shadow: 0 1px 5px #000; margin-top: 3px; opacity: .9; }
   #dimHpOuter { width: min(320px, 72vw); height: 13px; margin: 6px auto 0; background: rgba(0,0,0,.32);
     border: 1px solid rgba(255,255,255,.45); border-radius: 6px; overflow: hidden; }
   #dimHpFill { height: 100%; background: #d8232a; transition: width .15s; width: 100%; }
@@ -1378,6 +1379,7 @@
       <div id="dimHpOuter"><div id="dimHpFill"></div></div>
       <div id="dimSub2" style="font-size:12px;font-weight:700;text-shadow:0 1px 5px #000;margin-top:3px;">SAMURAI <span id="dimHpText">100 / 100</span></div>
       <div id="dimDeaths">SHADOW DEATHS 0 / 7</div>
+      <div id="dimBossClock">BOSS IN 2:50</div>
       <div id="dimChips"></div>
       <div id="dimAbChips"></div>
     </div>
@@ -10112,7 +10114,12 @@ async function doDeath() {
 }
 
 /* countdown to the boss: driven by the same cycle clock that fires the boss
-   entrance at 170s — shown through the horde stretch, hidden in the boss fight */
+   entrance at 170s — VISIBLE ALL THE TIME through a Dungeons 1-5 run at
+   Jimmy's word (2026-12-30): horde, films, drafts, arch walks, the mystic
+   moment and dimension visits (mirrored inside the realm HUD there, since
+   the realm layer covers this one). Hidden only on the title / run-over /
+   complete screens, in the clay realm, and while the boss himself is being
+   fought — the countdown's job is done then. */
 function fmtClock(sec) {
   sec = Math.max(0, Math.ceil(sec));
   var m = Math.floor(sec / 60), s = sec % 60;
@@ -10121,7 +10128,7 @@ function fmtClock(sec) {
 function updateBossCountdown() {
   var el = $("bossCountdown");
   if (!el || !S) return;
-  var show = !S.boss && ["choosing", "film", "enemy", "defense", "waiting", "draft"].indexOf(S.phase) >= 0;
+  var show = !S.boss && S.dungeon >= 1 && S.dungeon <= 5 && ["title", "complete", "dead", "clayrealm"].indexOf(S.phase) < 0;
   el.style.display = show ? "block" : "none";
   if (show) el.textContent = "BOSS IN " + fmtClock(CYCLE_SECONDS - S.cycleTime);
 }
@@ -11188,6 +11195,15 @@ function dimUpdateHUD() {
     var sd = S.shadowDeaths || 0;
     ddEl.textContent = "SHADOW DEATHS " + sd + " / 7";
     ddEl.classList.toggle("warn", sd >= 5);
+  }
+  /* BOSS COUNTDOWN MIRROR (Jimmy, 2026-12-30): the dungeon's BOSS IN clock
+     stays visible through 1-5 dimension visits too. The cycle clock is
+     realm-frozen during a visit, so the readout honestly holds its value;
+     Dungeon 6 realm mode has its own level clock and shows no mirror. */
+  var dbc = $("dimBossClock");
+  if (dbc) {
+    if (!isRealm() && !S.boss && S.dungeon >= 1 && S.dungeon <= 5) { dbc.style.display = "block"; dbc.textContent = "BOSS IN " + fmtClock(CYCLE_SECONDS - S.cycleTime); }
+    else dbc.style.display = "none";
   }
   /* chip countdowns refresh on a light throttle, not every HUD tick */
   var nowMs = Date.now();
