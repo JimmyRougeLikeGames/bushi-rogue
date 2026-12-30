@@ -159,6 +159,26 @@
   .stolenChip { pointer-events: auto; font-size: 10px; font-weight: 700; background: rgba(10,10,14,.78); border: 1px solid rgba(255,255,255,.4);
     border-radius: 999px; padding: 6px 8px; min-height: 32px; cursor: pointer; color: #cfc9bd; }
   .stolenChip.loaded { border-color: #ffd34d; color: #ffd34d; }
+  /* MANUAL SAVE (Jimmy, 2026-12-30): the gold SAVE RUN button is
+     offered ONLY at his two save points — Dungeon 3 before its boss,
+     and Level 1 of the Mystic Shadow's realm (Dungeon 6) — floating
+     bottom-center above the whole choice stack (the 154px card-stack
+     allowance + the loadout row's room + the live --acq-offset), so
+     it never covers a fighter, the countdown, or the chips. z-48:
+     above the dimension layer (40) so it stays tappable in the
+     realm, below the full screens (50) and the pause overlay (60),
+     which cover it. The title's erase-save is a small text button
+     under the CONTINUE button. */
+  #saveRunBtn { position: absolute; left: 50%; transform: translateX(-50%);
+    bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 272px + var(--acq-offset, 0px));
+    z-index: 48; display: none; pointer-events: auto;
+    background: #e8a812; color: #1c1400; border: 2px solid #ffe98a; border-radius: 12px;
+    font-family: inherit; font-size: 16px; font-weight: 900; letter-spacing: .08em;
+    padding: 12px 26px; min-height: 48px; cursor: pointer; box-shadow: 0 3px 10px rgba(0,0,0,.6); }
+  #saveRunBtn:active { background: #c98f06; }
+  #eraseSaveBtn { pointer-events: auto; margin-top: 8px; background: none; border: none; color: #c9c2b2;
+    font-family: inherit; font-size: 13px; font-weight: 700; letter-spacing: .06em; cursor: pointer;
+    text-decoration: underline; text-shadow: 0 1px 4px #000; padding: 6px 10px; min-height: 32px; }
   /* ---------- center text ---------- */
   #centerMsg { position: absolute; left: 0; right: 0; top: 30%; text-align: center; z-index: 25; pointer-events: none;
     font-size: clamp(20px, 5.4vw, 34px); font-weight: 900; letter-spacing: .08em; text-shadow: 0 2px 10px #000, 0 0 22px rgba(0,0,0,.9); opacity: 0; transition: opacity .2s; padding: 0 16px; }
@@ -1332,6 +1352,7 @@
   <div id="bossIcons"></div>
   <div id="chips"></div>
   <div id="stolenChips"></div>
+  <button id="saveRunBtn" type="button">💾 SAVE RUN</button>
 
   <div id="banner"></div>
   <div id="centerMsg"></div>
@@ -1346,6 +1367,8 @@
     <p>Survive the horde. Block the hits. Kill the boss, take his power.</p>
     <button class="bigBtn" id="startBtn" type="button">TAP TO START</button>
     <button class="bigBtn" id="ngStartBtn" type="button" style="display:none">NEW GAME PLUS — TENTACLES</button>
+    <button class="bigBtn" id="continueBtn" type="button" style="display:none">CONTINUE — DUNGEON 3</button>
+    <button id="eraseSaveBtn" type="button" style="display:none">✕ erase save</button>
     <p class="credits">'Clash Defiant' Kevin MacLeod (incompetech.com) — CC BY 4.0 · 'Oppressive Gloom' Kevin MacLeod (incompetech.com) — CC BY 4.0 · 'Echoes of Time' Kevin MacLeod (incompetech.com) — CC BY 4.0 · 'Volatile Reaction' Kevin MacLeod (incompetech.com) — CC BY 4.0 · 'Swordsman under the Moon' — Otomusu · Zombie voices: artisticdude, EmoPreben, ianzazz (OpenGameArt, CC0)</p>
   </div>
 
@@ -2508,6 +2531,7 @@ function quitToTitle() {
   updateHUD();
   $("titleBest").textContent = "BEST " + S.best;
   syncNgBtn();
+  syncContinueBtn();
   $("muteBtn").textContent = S.muted ? "SOUND OFF" : "SOUND ON";
   $("titleScreen").style.display = "flex";
   setFilm(CLIPS.idle, { loop: true });
@@ -10088,6 +10112,172 @@ var NG_KEY = "sleeveBladeNG";
 function loadNGPlus() { try { return localStorage.getItem(NG_KEY) === "1"; } catch (e) { return false; } }
 function saveNGPlus() { try { localStorage.setItem(NG_KEY, "1"); } catch (e) {} }
 function syncNgBtn() { var b = $("ngStartBtn"); if (b) b.style.display = loadNGPlus() ? "" : "none"; }
+/* ================= MANUAL SAVE (Jimmy, 2026-12-30) =================
+   "After Level 2 in dungeon and the beginning of dungeon 6 can we do
+   a manual save" — a save HE triggers, at exactly two points:
+   (A) Dungeon 3, from its cycle start until Boss 3's fight begins,
+   and (B) Dungeon 6 — Level 1 of the Mystic Shadow's realm, until
+   Level 2 begins. One slot in localStorage ("sleeveBladeSave"): it
+   survives death, quitting and reloads (that is its whole purpose —
+   today a death or a quit wipes the run to Dungeon 1, base kit),
+   and it is cleared ONLY when he erases it from the title or when a
+   run he is playing reaches the run-complete screen. Loading does
+   NOT consume it. The best-score key and the NG+ unlock key are
+   never read or written here — records persist independently,
+   exactly as they do today. */
+var SAVE_KEY = "sleeveBladeSave";
+function loadSave() {
+  var raw = null;
+  try { raw = localStorage.getItem(SAVE_KEY); } catch (e) { return null; }
+  if (!raw) return null;
+  var d = null;
+  try { d = JSON.parse(raw); } catch (e) { return null; }
+  /* a corrupt or partial save must never offer a broken CONTINUE */
+  if (!d || (d.dungeon !== 3 && d.dungeon !== 6)) return null;
+  if (typeof d.score !== "number" || !d.abilities || typeof d.abilities !== "object" || Array.isArray(d.abilities)) return null;
+  if (!Array.isArray(d.stolenOwned) || !Array.isArray(d.themeOrder) || d.themeOrder.length !== THEME_KEYS.length) return null;
+  return d;
+}
+function clearSave() {
+  try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+  syncContinueBtn();
+}
+function eraseSave() { clearSave(); }
+function saveRun() {
+  if (!S || !saveWindowOpen()) return;
+  var now = Date.now();
+  var owned = [];
+  Object.keys(S.stolenOwned || {}).forEach(function (name) {
+    var sp = S.stolenOwned[name];
+    if (sp && sp.def) owned.push({ name: sp.def.name, tech: sp.tech || null, stolenFromBoss: sp.stolenFromBoss || 1 });
+  });
+  var specRemain = {};
+  Object.keys(S.specialReadyAt || {}).forEach(function (k) { specRemain[k] = Math.max(0, (S.specialReadyAt[k] || 0) - now); });
+  var abilitiesCopy = {};
+  Object.keys(S.abilities || {}).forEach(function (k) { abilitiesCopy[k] = S.abilities[k]; });
+  var data = {
+    v: 1,
+    dungeon: isRealm() ? 6 : S.dungeon,
+    score: S.score, kills: S.kills || 0, blocks: S.blocks || 0, hp: S.hp,
+    shadowDeaths: S.shadowDeaths || 0,
+    abilities: abilitiesCopy,
+    stolenOwned: owned,
+    stolenLoaded: (S.stolenLoaded || []).slice(),
+    specRemain: specRemain,
+    fogRemain: Math.max(0, (S.fogReadyAt || 0) - now),
+    fogClockStarted: !!S.fogClockStarted, /* showChoices starts the fog clock at a run's first presentation — a resumed run must not restart it over the rebased countdown */
+    tentRemain: Math.max(0, (S.tentReadyAt || 0) - now),
+    themeOrder: (S.themeOrder || []).slice(),
+    lastKind: S.lastKind || null,
+    bossesKilled: S.bossesKilled || 0, bossNumber: S.bossNumber || 0,
+    draftsGiven: S.draftsGiven || 0, comboBank: S.comboBank || 0,
+    poolKilled: S.poolKilled || 0, poolGone: S.poolGone || 0,
+    ngplus: !!S.ngplus, hasDied: !!S.hasDied
+  };
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch (e) {}
+  if (isRealm()) dimMsgShow("SAVED — YOU CAN RESUME FROM THE TITLE SCREEN", 2000);
+  else centerMsg("SAVED — YOU CAN RESUME FROM THE TITLE SCREEN", 2000, "#ffd34d");
+  syncSaveBtn();
+}
+/* the two save windows, and nothing else: Dungeon 3 horde play with
+   no boss live (the boss door closes it — startBoss flips the phase
+   to "bossIn" and then S.boss exists), or realm Level 1 while the
+   dimension is live. Covered screens (steal / pick / draft / notice /
+   dimension draft) and the pause hide it; the 250ms sync below brings
+   it back the moment they close. */
+var SAVE_BLOCKED_PHASES = { title: 1, dead: 1, complete: 1, arch: 1, steal: 1, pick: 1, draft: 1, mystic: 1, teleport: 1, dimension: 1, dimdead: 1, dimshatter: 1, realmEntry: 1, bossIn: 1, bossdead: 1, chase: 1, parallax: 1, vanish: 1 };
+function saveWindowOpen() {
+  if (!S || S.paused) return false;
+  if ($("stealScreen").style.display === "flex" || $("pickScreen").style.display === "flex" || $("draftScreen").style.display === "flex" || $("noticeScreen").style.display === "flex") return false;
+  if (isRealm()) {
+    var dd = $("dimDraft");
+    if (dd && dd.style.display === "flex") return false;
+    return !!(S.dim && S.dim.active) && (S.realm.level || 1) === 1;
+  }
+  if (S.dim && S.dim.active) return false;
+  if (SAVE_BLOCKED_PHASES[S.phase]) return false;
+  return S.dungeon === 3 && !S.boss;
+}
+function syncSaveBtn() {
+  var b = $("saveRunBtn"); if (!b) return;
+  var show = false;
+  try { show = saveWindowOpen(); } catch (e) { show = false; }
+  var want = show ? "block" : "none";
+  if (b.style.display !== want) b.style.display = want;
+}
+setInterval(syncSaveBtn, 250);
+function syncContinueBtn() {
+  var d = loadSave();
+  var b = $("continueBtn"), e = $("eraseSaveBtn");
+  if (b) { if (d) { b.textContent = "CONTINUE — DUNGEON " + d.dungeon; b.style.display = ""; } else b.style.display = "none"; }
+  if (e) e.style.display = d ? "" : "none";
+}
+/* rebuild a saved stolenOwned: the defs come back out of the CONVERT
+   table by technique (verified against the saved name), never from
+   serialized objects */
+function rebuildStolenOwned(savedList) {
+  var out = {};
+  (savedList || []).forEach(function (en) {
+    if (!en || !en.name) return;
+    var def = null, tech = en.tech || null;
+    if (tech && CONVERT[tech] && CONVERT[tech].name === en.name) def = CONVERT[tech];
+    if (!def) { for (var t in CONVERT) { if (CONVERT[t].name === en.name) { def = CONVERT[t]; tech = t; break; } } }
+    if (def) out[en.name] = { def: def, stolenFromBoss: en.stolenFromBoss || 1, tech: tech };
+  });
+  return out;
+}
+function applySave(d) {
+  var now = Date.now();
+  S.score = d.score; S.kills = d.kills || 0; S.blocks = d.blocks || 0;
+  S.hp = Math.min(S.maxHp, Math.max(1, d.hp || S.maxHp));
+  S.shadowDeaths = d.shadowDeaths || 0;
+  S.abilities = {};
+  Object.keys(d.abilities).forEach(function (k) { var lv = d.abilities[k]; if (typeof lv === "number" && lv > 0) S.abilities[k] = lv; });
+  S.stolenOwned = rebuildStolenOwned(d.stolenOwned);
+  S.stolenLoaded = (Array.isArray(d.stolenLoaded) ? d.stolenLoaded : []).filter(function (n) { return !!S.stolenOwned[n]; });
+  /* countdowns rebase off the REMAINING time stored at save: a
+     special that had 40s left resumes with 40s left */
+  S.specialReadyAt = {};
+  var rem = d.specRemain || {};
+  Object.keys(S.stolenOwned).forEach(function (name) { S.specialReadyAt[name] = rem[name] != null ? now + Math.max(0, rem[name]) : 0; });
+  S.fogReadyAt = now + Math.max(0, d.fogRemain || 0);
+  S.fogClockStarted = d.fogClockStarted !== false; /* both save points sit hours past the first presentation, so the clock has always started — an old save without the flag resumes it started too */
+  S.tentReadyAt = now + Math.max(0, d.tentRemain || 0);
+  S.themeOrder = d.themeOrder.slice();
+  S.lastKind = d.lastKind || null;
+  S.bossesKilled = d.bossesKilled || 0; S.bossNumber = d.bossNumber || 0;
+  S.draftsGiven = d.draftsGiven || 0; S.comboBank = d.comboBank || 0;
+  S.poolKilled = d.poolKilled || 0; S.poolGone = d.poolGone || 0;
+  S.hasDied = !!d.hasDied;
+}
+/* CONTINUE: newRun does the full teardown and builds a fresh run
+   state; the save is applied onto it in the same tick, before its
+   delayed startCycle can fire. Dungeon 3 resumes through that very
+   startCycle (fresh cycle clock, strike re-rolled by the normal
+   path, theme from the saved themeOrder). Dungeon 6 cancels the
+   pending Dungeon-1 cycle and takes the normal realm entry instead
+   (black screen + laugh + Level 1, realm draft empty — it was empty
+   at the save point by construction). The save is NOT consumed. */
+function continueRun() {
+  var d = loadSave();
+  if (!d) { syncContinueBtn(); return; }
+  ac();
+  pendingNG = !!d.ngplus; /* an NG+ save resumes as an NG+ run */
+  newRun(false);
+  applySave(d);
+  if (d.dungeon === 6) {
+    S.dungeon = 5; /* the realm is entered from Dungeon 5's end — its natural in-run value */
+    _pClearAllTimers(); /* kill newRun's pending Dungeon-1 startCycle before it can fire */
+    $("noticeScreen").style.display = "none";
+    updateHUD();
+    enterMysticRealm();
+  } else {
+    S.dungeon = 3;
+    $("noticeText").textContent = "RESUMED — DUNGEON 3";
+    updateHUD();
+  }
+  syncSaveBtn();
+}
 /* the clay realm's exit: a win completes the run on the main game's
    own complete screen (best score kept) and banks the NG+ unlock.
    There is no loss exit any more (Jimmy, 2026-12-29): a fall inside
@@ -10232,6 +10422,7 @@ function runComplete() {
      button resets exactly like a death does (newRun(true): fresh state,
      base kit only, rogue abilities and stolen specials wiped, with the
      "ALL ROGUE ABILITIES ARE GONE" notice). */
+  clearSave(); /* MANUAL SAVE: reaching the run-complete screen retires the save — one of only two ways it ever clears (the other is his erase button on the title) */
   S.phase = "complete";
   hideChoices();
   hideSam();
@@ -13047,6 +13238,9 @@ document.addEventListener("visibilitychange", function () { if (document.hidden)
 $("startBtn").addEventListener("click", function () { ac(); newRun(false); });
 var pendingNG = false;
 $("ngStartBtn").addEventListener("click", function () { ac(); pendingNG = true; newRun(false); });
+$("saveRunBtn").addEventListener("click", function () { saveRun(); });
+$("continueBtn").addEventListener("click", function () { continueRun(); });
+$("eraseSaveBtn").addEventListener("click", function () { eraseSave(); });
 $("againBtn").addEventListener("click", function () { ac(); newRun(true); });
 $("completeBtn").addEventListener("click", function () { ac(); newRun(true); });
 document.addEventListener("gesturestart", function (e) { e.preventDefault(); });
@@ -13077,6 +13271,7 @@ S = freshState(loadBest());
 window.SB = S;
 $("titleBest").textContent = "BEST " + S.best;
   syncNgBtn();
+  syncContinueBtn();
 updateHUD();
 setFilm(CLIPS.idle, { loop: true });
 $("titleScreen").style.display = "flex";
@@ -13258,6 +13453,11 @@ window.SB_DEBUG = {
   hordeDue: function () { hordeAtkNextAt = Date.now(); },
   hordeAtkState: function () { return { busy: hordeAtkBusy, nextInMs: hordeAtkNextAt > 0 ? Math.max(0, hordeAtkNextAt - Date.now()) : hordeAtkNextAt, mist: mistZoneActive(), frost: frostZoneActive() }; },
   state: function () { return S; },
+  saveWrite: function () { saveRun(); return loadSave(); },
+  saveData: function () { return loadSave(); },
+  saveBtn: function () { var b = $("saveRunBtn"); return b ? { display: b.style.display, text: b.textContent } : null; },
+  saveContinue: function () { continueRun(); return true; },
+  saveErase: function () { eraseSave(); return loadSave(); },
   pauseState: function () { return { paused: !!(S && S.paused), phase: S ? S.phase : null, inDimension: !!(S && S.dim && S.dim.active) }; },
   parallax: function () { var v = $("parallaxFilm"), layer = $("parallaxLayer"); return { step: parallaxStep, phase: S ? S.phase : null, layerShown: !!(layer && layer.style.display !== "none" && layer.style.display !== ""), filmSrc: v ? (v.getAttribute("src") || "") : "", filmPaused: v ? !!v.paused : true, filmShown: !!(v && v.style.display !== "none" && v.style.display !== ""), titleShown: !!($("parallaxTitle") && $("parallaxTitle").style.display === "block"), endShown: !!($("parallaxEndCard") && $("parallaxEndCard").style.display === "block") }; },
   finale: function () { return { phase: S ? S.phase : null, chaseState: window.__D7_STATE ? window.__D7_STATE() : null, realmOn: !!window.__realmOn, ngUnlocked: loadNGPlus(), ngRun: !!(S && S.ngplus), tentReadyIn: S ? Math.max(0, Math.round(((S.tentReadyAt || 0) - Date.now()) / 100) / 10) : null, tentActive: !!(S && S.tentActive), d7Shown: !!($("d7layer") && $("d7layer").style.display !== "none" && $("d7layer").style.display !== ""), realmShown: !!(document.getElementById("realm-root") && document.getElementById("realm-root").classList.contains("on")) }; },
