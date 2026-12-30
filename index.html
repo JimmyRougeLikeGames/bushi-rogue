@@ -1528,7 +1528,7 @@
         <p class="game-sub">&mdash; THE DOOR &mdash;</p>
         <p class="premise">The Mystic Shadow's HP hit zero &mdash; and she <strong>vanished</strong>. Not dead. She teleported&hellip; and past Dungeon 6, a door is standing where no door should be. Doors in her world are <strong>hungry</strong>.</p>
         <button class="btn" id="d7-start-btn" type="button">PLAY PREVIEW</button>
-        <p class="howto">When a prompt flashes, hit it before its ring runs out &mdash; tap it, swipe its way, or use the arrow keys.<br />The tentacle chase is the whole run: dodge <strong>10 catches</strong> and you break free of the door &mdash; but <strong>3 grabs</strong> and it hauls you in and eats you. Get eaten and <strong>RUN AGAIN</strong> drops you straight back into the chase. Break free and the door spits you out into the <strong>Mystic Clay Realm</strong> &mdash; her whole dimension: fifteen boards of the horde, then board 16 and the Mystic herself.</p>
+        <p class="howto">When a prompt flashes, hit it before its ring runs out &mdash; tap it, swipe its way, or use the arrow keys.<br />The tentacle chase is the whole run: dodge <strong>10 catches</strong> and you break free of the door &mdash; but <strong>3 grabs</strong> and it hauls you in and eats you. Get eaten and it's back to the <strong>Mystic Shadow</strong>: the door hauls you straight to her Level 16 fight, and only beating her earns you another run at the chase. Break free and the door spits you out into the <strong>Mystic Clay Realm</strong> &mdash; her whole dimension: fifteen boards of the horde, then board 16 and the Mystic herself.</p>
       </div>
 
       <div class="overlay hidden" id="d7-end-ui">
@@ -11315,6 +11315,50 @@ async function enterMysticRealm() {
   rb.style.opacity = "0";
   pTimeout(function () { rb.style.display = "none"; }, 580); /* fade the black back out, revealing the dimension */
 }
+/* ---- FIGHT HER AGAIN (Jimmy's original design, restored 2026-12-30) ----
+   Failing the tentacle chase does NOT restart the chase: the door eats
+   him and hauls him back to the Mystic Shadow. The chase module's EATEN
+   card calls window.__SB_FIGHT_HER_AGAIN, which tears the finale down
+   and re-enters her realm DIRECTLY at Level 16 through the same entry
+   machinery as the Boss 5 path — enterMysticRealm's black + laugh,
+   then enterDimension in realm mode, whose Level 16 setup
+   (realmMakeBoss) builds her fresh at full strength: shield 60 /
+   HP 120, her summons and tentacle whips, specials READY on entry by
+   the standing entry rule. Only the REALM state is fresh (level 16,
+   empty draft — the realm's picks ended with the realm); the RUN state
+   is never touched: score, the filmed-game draft abilities, the stolen
+   specials and their clocks, and the shadow-death count all carry.
+   Winning is the normal win: she VANISHES (realmBossVanish) and
+   realmComplete deals the Parallax Relm card, the door films and the
+   chase again — getting eaten again loops back here the same way,
+   indefinitely. Dying in the re-fight is a normal realm death
+   (dimDie): the fight restarts, and the shared shadow-death counter
+   rules it, the 7th death ending the run as always. */
+async function enterMysticRealmRefight() {
+  stopFinale(); /* the chase layer comes down: films and sounds stopped, the clay realm root hidden */
+  S.phase = "realmEntry";
+  S.dimReturn = "realm";
+  S.realm = { level: 16, abilities: {}, abT: {}, draftsGiven: 0, kills: 0, blackSpawned: 0 };
+  S.dimVisitStartAt = Date.now(); /* realm-frozen time, exactly as at a realm entry */
+  bedStop(); /* the black is silent except for her laugh — the realm package starts when enterDimension lands */
+  kfStop();
+  growlStop();
+  hideChoices();
+  hideSam();
+  $("blockBtn").style.display = "none";
+  var rb = $("realmBlack");
+  rb.style.display = "block";
+  void rb.offsetWidth; /* reflow so the opacity fade actually runs */
+  rb.style.opacity = "1";
+  await waitMs(560); /* the screen is fully black */
+  mysticLaughPlay(); /* her laugh, over the black */
+  await waitMs(1500); /* hold the black */
+  enterDimension(1, null); /* realm mode at level 16: her fight is built fresh, specials READY on entry */
+  dimMsgShow("THE MYSTIC SHADOW", 2400); /* the same banner realmGotoLevel(16) shows */
+  rb.style.opacity = "0";
+  pTimeout(function () { rb.style.display = "none"; }, 580); /* fade the black back out, revealing her arena */
+}
+window.__SB_FIGHT_HER_AGAIN = function () { enterMysticRealmRefight(); };
 /* ---- the Mystic Shadow moment + teleport out (realm side) ---- */
 /* MYSTIC TELEPORT PORTRAITS (Jimmy, 2026-12-30): the 1-5 dimension strike
    pulls her portrait AT RANDOM each time — the classic figure (the markup
@@ -13681,8 +13725,8 @@ window.SB_DEBUG = {
          The EATEN film is the one exception (Jimmy, 2026-12-29: fill the
          quiet spots): only the footsteps stop there — he is not running
          any more — while the soundtrack carries under the film and keeps
-         looping under the EATEN card until RUN AGAIN, whose handler
-         stops + rewinds it before enterChase restarts the chase.
+         looping under the EATEN card until FIGHT HER AGAIN, whose handler
+         stops + rewinds it before the run leaves for her Level 16 fight.
          One-shots are event-driven. A rejected play() is always swallowed:
          a missing file never breaks the run. */
       function playLoopEl(el) {
@@ -14109,7 +14153,7 @@ window.SB_DEBUG = {
       function endGame(won) {
         state = "end";
         hud.classList.remove("on");
-        stopSteps(); /* the EATEN card keeps the soundtrack looping until RUN AGAIN (its handler stops + rewinds it); only the footsteps are silenced here */
+        stopSteps(); /* the EATEN card keeps the soundtrack looping until FIGHT HER AGAIN (its handler stops + rewinds it); only the footsteps are silenced here */
         vignette.className = "";
         vignette.id = "d7-vignette";
         var title = document.getElementById("d7-end-title");
@@ -14130,8 +14174,8 @@ window.SB_DEBUG = {
           title.className = "game-title eaten";
           title.id = "d7-end-title";
           sub.innerHTML = "&mdash; SENT BACK TO FIGHT HER AGAIN &mdash;";
-          body.textContent = "Three grabs, and the tentacles hauled you home — the door grew teeth and finished the job. Fail the loop and it's back to Dungeon 1: the whole run starts over.";
-          retryBtn.textContent = "RUN AGAIN";
+          body.textContent = "Three grabs, and the tentacles hauled you home — the door grew teeth and finished the job. Now the door hauls you back to her: beat the Mystic Shadow on Level 16 to earn another run at the chase.";
+          retryBtn.textContent = "FIGHT HER AGAIN";
           retryBtn.style.display = "";
           successBtns.classList.add("hidden");
           sfxLose();
@@ -14195,12 +14239,14 @@ window.SB_DEBUG = {
       /* ============ merged-game entry points (finalize, 2026-12-29) ============
          The main game's bridge has already played the PARALLAX RELM card
          and the three door films on its own layer when it calls
-         __D7_START_CHASE: the run drops straight into the chase. RUN
-         AGAIN on the EATEN card keeps the demo's own behaviour (fresh
-         totals, straight back into enterChase). __D7_STOP tears the
-         whole module down for a new run / quit to title; __D7_PAUSE /
-         __D7_RESUME bank its films and running sound with the main
-         game's pause. */
+         __D7_START_CHASE: the run drops straight into the chase. FIGHT
+         HER AGAIN on the EATEN card hands the run back to the main game
+         (__SB_FIGHT_HER_AGAIN): the door ate him, so he goes back to
+         the Mystic Shadow's Level 16 fight, and only her vanishing
+         earns the chase again (Jimmy's original design, restored
+         2026-12-30). __D7_STOP tears the whole module down for a new
+         run / quit to title; __D7_PAUSE / __D7_RESUME bank its films
+         and running sound with the main game's pause. */
       var chaseBank = null;
       window.__D7_STATE = function () { return state; };
       window.__D7_START_CHASE = function () {
@@ -14251,14 +14297,22 @@ window.SB_DEBUG = {
         if (bank.steps) { var p4 = stepsEl.play(); if (p4 && p4.catch) p4.catch(function () {}); }
       };
       document.getElementById("d7-retry-btn").addEventListener("click", function () {
-        // the EATEN card's RUN AGAIN drops straight back into the chase,
-        // fresh totals — the chase is the last thing in the game
+        /* the EATEN card's FIGHT HER AGAIN (Jimmy's original design,
+           restored 2026-12-30): the door ate him, so the run leaves the
+           chase and goes BACK to the Mystic Shadow — the main game's
+           __SB_FIGHT_HER_AGAIN tears this module down and drops him
+           into her Dungeon 6 realm Level 16 fight at full strength.
+           She vanishes, the Parallax Relm chain deals the chase again,
+           and getting eaten again loops back the same way. The plain
+           chase restart below remains only as the fallback for a page
+           with no main game around this module. */
         clearTimers();
         stopQte();
         stopRunSound();
         try { vidChomp.pause(); } catch (e) {}
         layerChomp.classList.remove("on");
         endUi.classList.add("hidden");
+        if (window.__SB_FIGHT_HER_AGAIN) { window.__SB_FIGHT_HER_AGAIN(); return; }
         resetRunTotals();
         enterChase();
       });
