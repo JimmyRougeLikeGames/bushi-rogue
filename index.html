@@ -10040,6 +10040,7 @@ async function doDeath() {
   $("finalScore").textContent = "SCORE " + S.score;
   $("finalBest").textContent = "BEST " + S.best;
   $("overScreen").style.display = "flex";
+  if (window.__MCR_STOP_MUS) window.__MCR_STOP_MUS(); /* a clay-realm loss kept A2 under the death film: it stops here, as the title track takes over — a no-op for every other death (A2 is already paused) */
   playMusic("title");
 }
 
@@ -13052,9 +13053,13 @@ window.SB_DEBUG = {
       /* ================= running sound: plain <audio> (2026-12-28) =================
          The soundtrack loop and the footfall loop share one lifecycle: they
          start with the chase (startRunSound only plays if paused, so
-         cuts never restart the track) and stop + rewind at the eaten
-         film, the end cards and the title — the same handling the films
-         get.
+         cuts never restart the track) and stop + rewind at the escape,
+         the title and every teardown — the same handling the films get.
+         The EATEN film is the one exception (Jimmy, 2026-12-29: fill the
+         quiet spots): only the footsteps stop there — he is not running
+         any more — while the soundtrack carries under the film and keeps
+         looping under the EATEN card until RUN AGAIN, whose handler
+         stops + rewinds it before enterChase restarts the chase.
          One-shots are event-driven. A rejected play() is always swallowed:
          a missing file never breaks the run. */
       function playLoopEl(el) {
@@ -13066,9 +13071,12 @@ window.SB_DEBUG = {
         musTrack.volume = 0.5 * mv; stepsEl.volume = 0.32 * mv; vidChase.volume = 0.35 * mv;
         playLoopEl(musTrack); playLoopEl(stepsEl);
       }
+      function stopSteps() {
+        try { stepsEl.pause(); stepsEl.currentTime = 0; } catch (e) {}
+      }
       function stopRunSound() {
         try { musTrack.pause(); musTrack.currentTime = 0; } catch (e) {}
-        try { stepsEl.pause(); stepsEl.currentTime = 0; } catch (e) {}
+        stopSteps();
       }
       function fireSfx(el) {
         if (window.__SB_MUTED && window.__SB_MUTED()) return;
@@ -13396,7 +13404,7 @@ window.SB_DEBUG = {
         // chase grabs only: cut to the door-mouth film, played once
         state = "eaten";
         stopQte();
-        stopRunSound();
+        stopSteps(); /* footsteps stop (he is not running) but the soundtrack carries under the eaten film and the EATEN card — Jimmy, 2026-12-29 */
         runSecs = Math.round((performance.now() - runStart) / 1000);
         hud.classList.remove("on");
         layerChase.classList.remove("on");
@@ -13461,7 +13469,7 @@ window.SB_DEBUG = {
       function endGame(won) {
         state = "end";
         hud.classList.remove("on");
-        stopRunSound();
+        stopSteps(); /* the EATEN card keeps the soundtrack looping until RUN AGAIN (its handler stops + rewinds it); only the footsteps are silenced here */
         vignette.className = "";
         vignette.id = "d7-vignette";
         var title = document.getElementById("d7-end-title");
@@ -17851,6 +17859,23 @@ window.SB_DEBUG = {
         try { hum.pause(); } catch (e) {}
         try { realmMus.pause(); } catch (e) {}
       };
+      /* the LOSS exit (Jimmy, 2026-12-29: fill the quiet spots): hide
+         the realm and stop its hum exactly like __MCR_STOP, but let A2
+         play on under the main game's death film — every other death
+         keeps its fight track until the RUN OVER screen, and a realm
+         loss now matches them. __MCR_STOP_MUS silences A2 at the exact
+         moment that screen takes over (doDeath calls it just before
+         cueing the title track), so the two never double. A run reset
+         still reaches A2 through __MCR_STOP above. */
+      window.__MCR_EXIT_LOSS = function () {
+        window.__realmOn = false;
+        var rr = document.getElementById("realm-root");
+        if (rr) rr.classList.remove("on");
+        try { hum.pause(); } catch (e) {}
+      };
+      window.__MCR_STOP_MUS = function () {
+        try { realmMus.pause(); } catch (e) {}
+      };
 })();
 </script>
 <script>
@@ -17859,8 +17884,8 @@ window.SB_DEBUG = {
 window.__SB_MUTED = function () { return !!(window.SB && window.SB.muted); };
 document.getElementById("mcr-finish-btn").addEventListener("click", function () {
   var won = !!window.__MCR_LAST_WON;
-  if (window.__MCR_STOP) window.__MCR_STOP();
-  if (won) clayRealmWon(); else clayRealmLost();
+  if (won) { if (window.__MCR_STOP) window.__MCR_STOP(); clayRealmWon(); }
+  else { if (window.__MCR_EXIT_LOSS) window.__MCR_EXIT_LOSS(); clayRealmLost(); } /* a loss keeps A2 under the death film (see __MCR_EXIT_LOSS); the win path is untouched */
 });
 </script>
 </body>
