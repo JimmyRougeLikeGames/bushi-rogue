@@ -2545,9 +2545,10 @@ function shiftPauseDeadlines(dur) {
     if (d.decoy && d.decoy.until > 0) d.decoy.until += dur;
     if (d.zones) d.zones.forEach(function (z) { if (z.until > 0) z.until += dur; });
     if (d.zombies) d.zombies.forEach(function (z) {
-      var zf = ["dotUntil", "haltUntil", "slowUntil", "frozenUntil"];
+      var zf = ["dotUntil", "haltUntil", "slowUntil", "frozenUntil", "shockUntil"];
       for (var j = 0; j < zf.length; j++) { if (z[zf[j]] > 0) z[zf[j]] += dur; }
     });
+    if (d.boss) { if (d.boss.bleedUntil > 0) d.boss.bleedUntil += dur; if (d.boss.shockUntil > 0) d.boss.shockUntil += dur; } /* her Bishamonten bleed/shock windows are fight clocks too (CLASH FIX, ?b=3427) */
   }
 }
 var pauseCountingIn = false;
@@ -10664,6 +10665,7 @@ function newRun(fromDeath) {
   tentFxHide(); /* nor a ghost-tentacle overlay still faded in */
   parallaxAbort(); /* nor a Parallax Relm ending still playing out */
   stopFinale(); /* nor a Dungeon 7 chase / clay realm still running */
+  if (window.__MCR_KALI_WIPE) window.__MCR_KALI_WIPE(); /* CLASH FIX (?b=3427): a turned-over run holds no Kali-pool levels — curse restarts ride this same newRun, so the threat scaler never charges for power he no longer holds */
   $("dimLayer").style.display = "none";
   $("mysticLayer").style.display = "none";
   $("teleFlash").style.display = "none";
@@ -10671,7 +10673,7 @@ function newRun(fromDeath) {
   S = freshState(best);
   window.SB = S;
   S.tentEarned = pendingTent || !!SB_BISHA.tent; pendingTent = false;
-  S.bishaGranted = (pendingBisha === null) ? permBishaUnlocked() : pendingBisha; pendingBisha = null;
+  S.bishaGranted = !!pendingBisha || permBishaUnlocked(); pendingBisha = null; /* CLASH FIX (?b=3427): OR'd with the permanent store, exactly like Tentacles above — a save written before the unlock (the continuation save hardcodes bishaGranted:false) used to suppress an earned permanent unlock for the whole run */
   S.bishaReadyAt = pendingBishaAt; pendingBishaAt = 0; /* NEW GAME PLUS: only a run started from the title's NG+ button carries the Tentacles */
   /* RUN POOL (Jimmy's ruling, corrected 2026-12-27): the +50 growth
      is PER DUNGEON inside a run, never across runs — Dungeon 1
@@ -10836,14 +10838,15 @@ setInterval(function () {
   if (S.bishaBossBleedUntil && Date.now() < S.bishaBossBleedUntil && S.boss && !bossDeathSeq) {
     if (!S.bishaBossBleedTickAt || Date.now() - S.bishaBossBleedTickAt >= 500) {
       S.bishaBossBleedTickAt = Date.now();
-      damageBoss(3, { noBlock: true, noDecoy: true });
-      if (S.boss && S.boss.hp <= 0 && !bossDeathSeq) bossDies();
+      S.boss.hp -= 3; /* CLASH FIX (?b=3427): direct HP, like Tentacles' boss ticks — routing the bleed through damageBoss stripped Ice Armor charges, consumed playerNextHalf and rolled the Chain Brand / Ember Heart / Thunder Palm procs on every tick. The death conclusion is unchanged: a tick that brings him to 0 fires bossDies() exactly as a damageBoss kill would */
+      updateHUD();
+      if (S.boss.hp <= 0 && !bossDeathSeq) bossDies();
     }
   }
   if (S.bishaHordeBleedUntil && Date.now() < S.bishaHordeBleedUntil && !S.boss) {
     if (!S.bishaHordeBleedTickAt || Date.now() - S.bishaHordeBleedTickAt >= 2000) {
       S.bishaHordeBleedTickAt = Date.now();
-      killZombies(1, false, true, "none");
+      killZombies(1, false, false, "none"); /* CLASH FIX (?b=3427): bleed kills charge the combo bank like the strike's own kills do — killZombies' stated law is that every source charges except the combo's own kills */
     }
   }
   if (S.boss) return;
@@ -11351,11 +11354,27 @@ function dimDamageBoss(d, dmg) {
 function realmBossUpdate(d, dt, nowMs) {
   var B = d.boss; if (!B || d.bossGone) return;
   if (B.staggerT > 0) { B.staggerT -= dt; return; }
+  /* BISHAMONTEN's package on her (CLASH FIX, ?b=3427 — the fields
+     the strike writes finally have consumers): the bleed ticks 2
+     per 0.5s across its 10s window (40 total) through dimDamageBoss,
+     so her shield eats it first and overflow runs into HP exactly
+     like the bite; while shocked, her whole rhythm — summons, whip,
+     drift — runs at half pace on bossDt */
+  if (B.bleedUntil && nowMs < B.bleedUntil) {
+    B.bleedTickT = (B.bleedTickT || 0) + dt;
+    while (B.bleedTickT >= 0.5) {
+      B.bleedTickT -= 0.5;
+      dimDamageBoss(d, 2);
+      if (d.bossGone) return;
+      if (!(B.bleedUntil && nowMs < B.bleedUntil)) break;
+    }
+  }
+  var bossDt = (B.shockUntil && nowMs < B.shockUntil) ? dt * 0.5 : dt;
   var broken = B.shield <= 0;
   var mult = broken ? 0.7 : 1;
   /* TELEPORT ZOMBIES: she rifts them in near her — 2 at a time (3
      once her shield is down), never more than 8 adds alive */
-  B.summonT -= dt;
+  B.summonT -= bossDt;
   if (B.summonT <= 0) {
     B.summonT = 7 * mult / threatF(); /* PART F: her summons quicken with threat */
     var want = broken ? 3 : 2, spawned = 0;
@@ -11375,7 +11394,7 @@ function realmBossUpdate(d, dt, nowMs) {
      then the crack — standing in the corridor takes 8 and roots him
      until 3 slash strikes land or 1.5s pass */
   if (B.whipTele) {
-    B.whipTele.t -= dt;
+    B.whipTele.t -= bossDt;
     if (B.whipTele.t <= 0) {
       var T2 = B.whipTele; B.whipTele = null;
       d.fx.push({ x: (B.x + T2.x2) / 2, y: (B.y + T2.y2) / 2, r: 26, color: "#ff5f8a", life: 0.25, max: 0.25 });
@@ -11388,7 +11407,7 @@ function realmBossUpdate(d, dt, nowMs) {
       }
     }
   } else {
-    B.whipT -= dt;
+    B.whipT -= bossDt;
     if (B.whipT <= 0) {
       B.whipT = 4.5 * mult;
       var wa = Math.atan2(d.py - B.y, d.px - B.x);
@@ -11397,7 +11416,7 @@ function realmBossUpdate(d, dt, nowMs) {
   }
   /* she drifts toward him but keeps her distance */
   var bdx = d.px - B.x, bdy = d.py - B.y, bl = Math.sqrt(bdx * bdx + bdy * bdy) || 1;
-  if (bl > 85) { B.x += bdx / bl * 13 * dt; B.y += bdy / bl * 13 * dt; }
+  if (bl > 85) { B.x += bdx / bl * 13 * bossDt; B.y += bdy / bl * 13 * bossDt; }
   B.x = Math.min(Math.max(B.x, 16), d.W - 16);
   B.y = Math.min(Math.max(B.y, 22), d.H - 16);
 }
@@ -12067,16 +12086,13 @@ function dimUpdateHUD() {
    own (Jimmy's ruling): it is his base special, not a stolen one, so
    its chip reads the realm Fog clock (S.fogReadyAt) instead — one
    shared countdown, fired from either world, ticking in both. */
-function dimSpecialRestartMs() {
-  var secs = Math.max(20, 120 - abLvl("quickhands") * 0.3 - abLvl("fogmaster") * 10);
-  var ms = secs * 1000;
-  /* HALF SIGIL: a dimension-fired active restarts through here, NOT
-     through specialCountdownMs — the same halving-per-level factor
-     applies so it recharges at the sigil's rate */
-  var hs = dimAbLvl("halfsigil");
-  if (hs > 0) ms = Math.max(300, Math.round(ms * Math.pow(0.5, hs)));
-  return ms;
-}
+/* CLASH FIX (?b=3427): dimSpecialRestartMs is GONE. It was a second,
+   divergent recharge formula for this seat only — Fog Master's
+   -10s/level leaked onto every stolen active, and Rogue Surge /
+   Swift Sigil never applied. Dimension-fired actives now restart
+   through specialCountdownMs(name), the same shared formula every
+   other seat uses: Fog Master touches Poison Fog only, Surge and
+   Swift Sigil apply here too, and the shared timestamps stay shared. */
 function dimRenderChips() {
   var wrap = $("dimChips"); if (!wrap) return;
   wrap.innerHTML = "";
@@ -12456,7 +12472,7 @@ function dimFireSpecial(name) {
       d.noContactUntil = now + 3000;
       break;
   }
-  S.specialReadyAt[name] = now + dimSpecialRestartMs();
+  S.specialReadyAt[name] = now + specialCountdownMs(name); /* CLASH FIX (?b=3427): one recharge formula in every seat */
   dimSweepDead(d);
   dimUpdateChips();
   dimUpdateHUD();
@@ -12490,7 +12506,7 @@ function dimFireBishamonten() {
     bishaStrikeFx();
     flameBoomPlay();
     showDimAbility("BISHAMONTEN", "Nuclear strike \u2014 75% of the field destroyed; survivors bleed and shock for 10s");
-    var nowS = performance.now() / 1000;
+    var nowB = Date.now(); /* CLASH FIX (?b=3427): the DoT consumer and the movement consumer read Date.now() deadlines — the strike's bleed/shock fields must live in that same clock domain (they were written in performance-seconds, so neither ever applied) */
     var pool = [];
     for (var i = 0; i < d.zombies.length; i++) { var z = d.zombies[i]; pool.push(z); } /* BLACK zombies are IN the pool (Jimmy, 2026-12-31): Bishamonten is the ONE thing that can destroy them */
     var kills = Math.max(1, Math.floor(pool.length * 0.75));
@@ -12503,15 +12519,15 @@ function dimFireBishamonten() {
     }
     for (var s2 = 0; s2 < d.zombies.length; s2++) {
       var sz = d.zombies[s2];
-      if (sz.kind === "black") { sz.shockUntil = nowS + 10; continue; }
+      if (sz.type === "black") { sz.shockUntil = nowB + 10000; continue; } /* CLASH FIX (?b=3427): this guard read sz.kind — a field dimension zombies do not carry (theirs is .type) — so it never fired. A Black survivor is shocked only and takes ZERO bleed, exactly Jimmy's law */
       sz.dotDps = Math.max(sz.dotDps || 0, 4);
-      sz.dotAcc = 0;
-      sz.shockUntil = nowS + 10;
+      sz.dotUntil = Math.max(sz.dotUntil || 0, nowB + 10000); /* CLASH FIX (?b=3427): arm the real 10s bleed window (4/s) and MERGE with any running DoT — the accumulator is never reset (the ?b=3347 law; the strike used to zero it) */
+      sz.shockUntil = nowB + 10000;
     }
     if (d.boss) {
-      d.boss.bleedUntil = nowS + 10;
-      d.boss.shockUntil = nowS + 10;
-      d.boss.bleedTickT = 0;
+      d.boss.bleedUntil = nowB + 10000;
+      d.boss.shockUntil = nowB + 10000;
+      if (d.boss.bleedTickT == null) d.boss.bleedTickT = 0; /* the consumers live in realmBossUpdate (CLASH FIX, ?b=3427 — these fields used to be write-only) */
       /* Jimmy's widening: EVERY boss is bitten — 50% of her
          CURRENT HP, through her shield first with overflow into
          HP (dimDamageBoss is her fight's own overflow rule). */
@@ -16800,15 +16816,15 @@ window.SB_DEBUG = {
 
       function hurtPlayer(n) {
         if (S.phase !== "play") return false;
+        // DODGE: mid-dash nothing lands — and the check sits BEFORE
+        // everything else on purpose (CLASH FIX, ?b=3427): a dodged
+        // hit spends no Aegis charge AND fires no Kali thorns
+        if (S.player.dashT > 0) return true;
         /* PART J: Kali-pool defense stats (board 17 only) */
         if (S.board >= 17 && S.kaliMods) {
           n = Math.max(1, Math.round(n * (1 - (S.kaliMods.hurtPct || 0))) - (S.kaliMods.armorFlat || 0));
-          if (S.kaliMods.thorns > 0 && S.kali) hurtKali(S.kaliMods.thorns);
+          if (S.kaliMods.thorns > 0 && S.kali) damageKali(S.kaliMods.thorns); /* CLASH REPAIR (?b=3427): this called hurtKali(), which exists only as a debug hook — the engine function is damageKali; thorns could never fire (ReferenceError on every standing hit with thorns drafted) */
         }
-        // DODGE: mid-dash nothing lands — and the check sits BEFORE
-        // the Aegis branch on purpose: a dodged hit never spends the
-        // shield's charge
-        if (S.player.dashT > 0) return true;
         // NG+ TENTACLES: while they sweep, nothing touches him
         if (S.invulnT > 0) {
           spawnParts(S.player.x, S.player.y, ["#c084fc", "#e9d5ff"], 5, 40, 0.35, 6);
@@ -16892,7 +16908,7 @@ window.SB_DEBUG = {
         if (S.board >= 17 && S.kaliMods) {
           var km2 = S.kaliMods;
           if (km2.scorePct > 0) S.score += Math.round(10 * km2.scorePct);
-          if (km2.killHealPct > 0 && Math.random() < km2.killHealPct && S.hp > 0) {
+          if (km2.killHealPct > 0 && !S._kaliDotTick && Math.random() < km2.killHealPct && S.hp > 0) { /* CLASH FIX (?b=3427): no-proc-routed kills (Bishamonten's strike and ticks, drafted DoTs, orbit pulses) never roll the kill heal */
             S.hp = Math.min(S.maxHp, S.hp + 1);
           }
           if (km2.shardBonus > 0 && Math.random() < km2.shardBonus && z.kind !== "mpopup") {
@@ -16947,9 +16963,9 @@ window.SB_DEBUG = {
           dmg += (km.slashDmg || 0);
           if (km.smitePct > 0 && Math.random() < km.smitePct) dmg += (km.smiteDmg || 6);
           if (km.critPct > 0 && Math.random() < km.critPct) dmg += Math.round(dmg * (km.critDmg || 0.5));
-          if (km.burnDps > 0) z.kDotB = { dps: km.burnDps, t: km.burnDur || 3, acc: 0 };
-          if (km.poisDps > 0) z.kDotP = { dps: km.poisDps, t: km.poisDur || 4, acc: 0 };
-          if (km.chillDps > 0) z.kDotC = { dps: km.chillDps, t: 3, acc: 0 };
+          if (km.burnDps > 0) z.kDotB = { dps: km.burnDps, t: km.burnDur || 3, acc: z.kDotB ? z.kDotB.acc : 0 }; /* CLASH FIX (?b=3427): re-applying a Kali burn refreshes its duration but CARRIES its accumulator — the old acc:0 reset starved low-dps burns at slash cadence (the ?b=3347 dimension fix, mirrored) */
+          if (km.poisDps > 0) z.kDotP = { dps: km.poisDps, t: km.poisDur || 4, acc: z.kDotP ? z.kDotP.acc : 0 };
+          if (km.chillDps > 0) z.kDotC = { dps: km.chillDps, t: 3, acc: z.kDotC ? z.kDotC.acc : 0 };
           if (km.frostSlowDur > 0) z.slowT = Math.max(z.slowT || 0, km.frostSlowDur);
           if (km.lifestealPct > 0) S.hp = Math.min(S.maxHp, S.hp + dmg * km.lifestealPct);
         }
@@ -17476,7 +17492,16 @@ window.SB_DEBUG = {
           el.bishaCd.textContent = hb2.readyIn > 0 ? Math.ceil(hb2.readyIn) + "s" : "READY";
         }
         // power chips under the HP bar
-        var sig = S.stolen ? "STOLEN:" + S.stolen.id + ";" : "";
+        /* CLASH FIX (?b=3427): the STOLEN tracker reads the LIVE
+           thieves — each thief zombie carries its own stolenId, so
+           two armed thieves show two chips. The old read of the
+           singular S.stolen slot desynced the moment a second thief
+           held something (display only — steal/return logic is
+           untouched) */
+        var stolenLive = [];
+        for (var szi = 0; szi < S.zombies.length; szi++) { var stz = S.zombies[szi]; if (stz.kind === "thief" && stz.stolenId) stolenLive.push(stz); }
+        var sig = "";
+        for (var ssi = 0; ssi < stolenLive.length; ssi++) sig += "STOLEN:" + stolenLive[ssi].stolenId + ";";
         for (var k = 0; k < ABILITIES.length; k++) {
           var id = ABILITIES[k].id;
           if (S.abil[id] > 0) sig += id + S.abil[id] + ";";
@@ -17490,10 +17515,10 @@ window.SB_DEBUG = {
               html += '<span class="chip fam-' + (d2.fam || d2.id) + '">' + d2.name + " Lv" + S.abil[d2.id] + "</span>";
             }
           }
-          if (S.stolen) {
-            var sd = abilDef(S.stolen.id);
+          for (var ssl = 0; ssl < stolenLive.length; ssl++) {
+            var sd = abilDef(stolenLive[ssl].stolenId);
             html += '<span class="chip" style="border-color:#ff4d5e;color:#ffb3ba">STOLEN: ' +
-                    (sd ? sd.name : S.stolen.id) + "</span>";
+                    (sd ? sd.name : stolenLive[ssl].stolenId) + "</span>";
           }
           el.powers.innerHTML = html;
         }
@@ -17865,13 +17890,13 @@ window.SB_DEBUG = {
       }
       function fireTentacles() {
         if (!S.tent || S.phase !== "play" || S.tentCd > 0) return;
+        if ((S.player.rootT || 0) > 0) return; /* CLASH FIX (?b=3427): rooted/held = inert, exactly the dodge's rule — and firing NEVER clears rootT (the line that did is gone): the holding tentacle's cut-free mechanic is the only escape again */
         S.tentCd = 26;
         showMcrAbility("TENTACLES");
         if (window.__SB_SPEC_PLAY) window.__SB_SPEC_PLAY("specTent"); /* PART G: Tentacles' signature in the clay realm / Kali seat */
         S.tentT = 6;
         S.invulnT = 6;
         S.tentSweep = 0;
-        S.player.rootT = 0;
         startCast("192,132,252");
         addFloater(S.player.x, S.player.y - 56, "THE TENTACLES ANSWER", "#e9d5ff");
         syncHud();
@@ -18585,12 +18610,13 @@ window.SB_DEBUG = {
           if (z.bleedT > 0 && !z.noDie) {
             z.bleedT -= dt;
             z.bleedTick -= dt;
+            if (z.bleedT <= 0) z.bishaBleed = false; /* the strike's bleed has lapsed — later bleeds on this zombie are other systems' again */
             if (z.bleedTick <= 0 && z.bleedT > 0) {
               z.bleedTick = 0.6;
               z.hp -= 1;
               z.flash = 0.1;
               addFloater(z.x, z.y - 34, "-1", "#e05252");
-              if (z.hp <= 0) { S.zombies.splice(k, 1); killZombie(z); continue; }
+              if (z.hp <= 0) { S.zombies.splice(k, 1); if (z.bishaBleed) { S._kaliDotTick = true; killZombie(z); S._kaliDotTick = false; } else killZombie(z); continue; } /* CLASH FIX (?b=3427): Bishamonten's own bleed-tick kills take the no-proc route too */
             }
           }
           if (d < 27 && z.hitCd <= 0 && targetable(z) && !(p.dashT > 0)) { // DODGE: a touch never registers mid-dash — no damage, no poison, no theft, no lying "-HP" floater
@@ -19210,19 +19236,19 @@ window.SB_DEBUG = {
           ["stutterstep", "STUTTER STEP", "He moves faster than her clock.", [{ speedPct: 0.05 }, { speedPct: 0.10 }, { speedPct: 0.16 }]],
           ["secondhand", "SECOND HAND", "His daggers cycle quicker.", [{ slashCdCut: 0.012 }, { slashCdCut: 0.024 }, { slashCdCut: 0.04 }]],
           ["dilationfield", "DILATION FIELD", "Her children crawl near him.", [{ slowR: 130, slowDur: 0.35 }, { slowR: 175, slowDur: 0.5 }, { slowR: 230, slowDur: 0.7 }]],
-          ["aegishours", "AEGIS OF HOURS", "Time itself absorbs her blows.", [{ hurtPct: 0.04 }, { hurtPct: 0.08 }, { hurtPct: 0.13 }]],
+          ["aegishours", "WARD OF HOURS", "Time itself absorbs her blows.", [{ hurtPct: 0.04 }, { hurtPct: 0.08 }, { hurtPct: 0.13 }]], /* renamed ?b=3427: was "AEGIS OF HOURS" — one of two extra Kali Aegis names beside the consistent AEGIS SHIELD; LIGHT AEGIS stays as the pool's only Aegis */
           ["ironminute", "IRON MINUTE", "Her hits lose their weight.", [{ armorFlat: 1 }, { armorFlat: 2 }, { armorFlat: 3 }]],
           ["bloodhour", "BLOOD HOUR", "Wounds close as seconds stretch.", [{ regen: 0.25 }, { regen: 0.5 }, { regen: 0.85 }]],
           ["phasemagnet", "PHASE MAGNET", "Shards arrive before they fall.", [{ magnet: 26 }, { magnet: 52 }, { magnet: 84 }]],
           ["stolenmoment", "STOLEN MOMENT", "Kills sometimes hand a second back.", [{ killHealPct: 0.05 }, { killHealPct: 0.09 }, { killHealPct: 0.14 }]],
           ["timeleech", "TIME LEECH", "His cuts drink stolen seconds.", [{ lifestealPct: 0.04 }, { lifestealPct: 0.08 }, { lifestealPct: 0.13 }]],
-          ["widereach", "WIDE REACH", "His arc cuts across the rift.", [{ range: 8 }, { range: 16 }, { range: 26 }]],
+          ["widereach", "RIFT ARC", "His arc cuts across the rift.", [{ range: 8 }, { range: 16 }, { range: 26 }]], /* renamed ?b=3427: was "WIDE REACH" — proximity clash with the realm's LONG REACH */
           ["splitsecond", "SPLIT SECOND", "Between ticks, his blade is cruel.", [{ critPct: 0.06, critDmg: 0.5 }, { critPct: 0.12, critDmg: 0.5 }, { critPct: 0.2, critDmg: 0.6 }]]
         ]],
         ["DARKNESS-BREAKERS", [
           ["dawnedge", "DAWN EDGE", "A blade the dark cannot look at.", [{ slashDmg: 1, kaliDmg: 1 }, { slashDmg: 2, kaliDmg: 2 }, { slashDmg: 3, kaliDmg: 4 }]],
           ["holysmite", "HOLY SMITE", "Some cuts arrive with thunder.", [{ smitePct: 0.08, smiteDmg: 6 }, { smitePct: 0.14, smiteDmg: 10 }, { smitePct: 0.22, smiteDmg: 16 }]],
-          ["gravebane", "GRAVEBANE", "The teleported dead fear it.", [{ slashDmg: 1 }, { slashDmg: 3 }, { slashDmg: 5 }]],
+          ["gravebane", "DEAD DREAD", "The teleported dead fear it.", [{ slashDmg: 1 }, { slashDmg: 3 }, { slashDmg: 5 }]], /* renamed ?b=3427: was "GRAVEBANE" — proximity clash with the main pool's Boss Bane */
           ["lightaegis", "LIGHT AEGIS", "A ward of first light.", [{ armorFlat: 1 }, { armorFlat: 2, hurtPct: 0.03 }, { armorFlat: 3, hurtPct: 0.06 }]],
           ["dawnregen", "DAWN REGEN", "Morning knits him closed.", [{ regen: 0.2 }, { regen: 0.45 }, { regen: 0.8 }]],
           ["sunleech", "SUN LEECH", "His cuts drink daylight.", [{ lifestealPct: 0.05 }, { lifestealPct: 0.09 }, { lifestealPct: 0.15 }]],
@@ -19255,7 +19281,7 @@ window.SB_DEBUG = {
           ["shatteredge", "SHATTER EDGE", "Cold cuts break harder.", [{ slashDmg: 1, chillDps: 0.5 }, { slashDmg: 2, chillDps: 1 }, { slashDmg: 4, chillDps: 1.7 }]]
         ]],
         ["POISON", [
-          ["venomedge", "VENOM EDGE", "Slashes leave the dead rotting.", [{ poisDps: 1, poisDur: 4 }, { poisDps: 2, poisDur: 4 }, { poisDps: 3.5, poisDur: 5 }]],
+          ["venomedge", "BILE EDGE", "Slashes leave the dead rotting.", [{ poisDps: 1, poisDur: 4 }, { poisDps: 2, poisDur: 4 }, { poisDps: 3.5, poisDur: 5 }]], /* renamed ?b=3427: was "VENOM EDGE" — an exact collision with the stolen active of that name */
           ["plaguewind", "PLAGUE WIND", "The rot deepens and lingers.", [{ poisDps: 1.5, poisDur: 4 }, { poisDps: 3, poisDur: 5 }, { poisDps: 5, poisDur: 6 }]],
           ["rotleech", "ROT LEECH", "Rotting dead feed him.", [{ lifestealPct: 0.04, poisDps: 0.4 }, { lifestealPct: 0.08, poisDps: 0.8 }, { lifestealPct: 0.12, poisDps: 1.2 }]],
           ["septicstep", "SEPTIC STEP", "His passing sickens the field.", [{ speedPct: 0.04, poisDps: 0.4 }, { speedPct: 0.08, poisDps: 0.8 }, { speedPct: 0.13, poisDps: 1.3 }]],
@@ -19339,6 +19365,15 @@ window.SB_DEBUG = {
         var p = 0, ab = S.kaliAbil || {};
         for (var b in ab) p += ab[b];
         return p;
+      };
+      /* CLASH FIX (?b=3427): the Part J spec says her pool wipes
+         when the board ends or the run turns over — the host calls
+         this from newRun (which every curse restart rides), and
+         kaliDies wipes inline. The threat scaler only ever counts
+         power currently held. */
+      window.__MCR_KALI_WIPE = function () {
+        S.kaliAbil = {}; S.kaliDraftsTaken = 0; S.kaliOffer = [];
+        computeKaliMods();
       };
       function kaliOpenDraft() {
         var pool = KALI_ABILITIES.filter(function (e) {
@@ -19463,6 +19498,7 @@ window.SB_DEBUG = {
         spawnParts(S.player.x, S.player.y, ["#ffd34d", "#ffffff"], 30, 80, 0.8, 6);
         S.kali = null;
         S.kaliShots = []; S.kaliLasers = []; S.kaliStreaks = [];
+        S.kaliAbil = {}; S.kaliDraftsTaken = 0; S.kaliOffer = []; computeKaliMods(); /* CLASH FIX (?b=3427): her pool dies with her board — no stale levels inflating the cursed run's threat */
         S.bossPhase = "done";
         S.phase = "kaliwon";
         screech();
@@ -19801,13 +19837,18 @@ window.SB_DEBUG = {
           if (dz2.noDie) { /* damageZombie refuses the Black by law — the strike kills it outright: splice + kill credit + shard, like any kill */
             var di2 = S.zombies.indexOf(dz2); if (di2 >= 0) S.zombies.splice(di2, 1);
             killZombie(dz2);
-          } else damageZombie(dz2, 99999, false);
+          } else {
+            S._kaliDotTick = true; /* CLASH FIX (?b=3427): the strike's kills route through the same no-proc guard its own DoT ticks use — the Kali on-hit block (lifesteal above all: it was drinking the 99999 kill-shot into a full heal) never sees them, and killZombie's killHealPct roll reads the same flag while it is set */
+            damageZombie(dz2, 99999, false);
+            S._kaliDotTick = false;
+          }
         }
         for (var s2 = 0; s2 < S.zombies.length; s2++) {
           var sz = S.zombies[s2];
           if (sz.noDie) { sz.shockT = Math.max(sz.shockT || 0, 10); continue; }
           if (doomed.indexOf(sz) >= 0) continue;
           sz.bleedT = Math.max(sz.bleedT, 10);
+          sz.bishaBleed = true; /* CLASH FIX (?b=3427): the strike's own bleed — its tick kills take the same no-proc route in the bleed consumer */
           sz.shockT = Math.max(sz.shockT || 0, 10);
         }
         if (S.mystic) {
