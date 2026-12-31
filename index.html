@@ -12028,32 +12028,52 @@ function dimBuildFloor(d) {
   for (y = 10; y < H - 8; y += 14) { c.fillRect(4, y, 3, 3); c.fillRect(W - 7, y, 3, 3); }
   d.floorCv = cv;
 }
+/* PERF (?b=3443): every write in dimUpdateHUD is change-guarded via
+   dimHudCache — dimUpdateHUD is the only writer of these elements,
+   so the cache always knows what's on them, and a field is touched
+   only when its newly computed value actually differs (the same
+   compare-before-write idea dimSyncAbChips uses for chip text).
+   Values are computed identically to before and a real change lands
+   the same tick it happens — countdowns and HP never lag; only the
+   redundant same-value writes are gone (they were ~700 DOM
+   mutations a second in this seat). */
+var dimHudCache = {};
+function dimHudWrite(key, el, prop, val) {
+  if (!el || dimHudCache[key] === val) return;
+  dimHudCache[key] = val;
+  if (prop === "text") el.textContent = val; else el.style[prop] = val;
+}
 function dimUpdateHUD() {
   var d = S.dim; if (!d) return;
   var t = Math.max(0, Math.ceil(d.timeLeft));
   var m = Math.floor(t / 60), s = t % 60;
-  $("dimClock").textContent = m + ":" + (s < 10 ? "0" : "") + s;
-  $("dimClock").style.color = d.timeLeft <= 21 ? "#ff7a7a" : "#fff"; /* red final-stretch warning: the last ~21s, matching the top escalation step */
+  var clockStr = m + ":" + (s < 10 ? "0" : "") + s;
+  var clockEl = $("dimClock");
+  dimHudWrite("clock", clockEl, "text", clockStr);
+  dimHudWrite("clockCol", clockEl, "color", d.timeLeft <= 21 ? "#ff7a7a" : "#fff"); /* red final-stretch warning: the last ~21s, matching the top escalation step */
   /* REALM HUD: the current LEVEL rides under the title in realm mode
      (during her fight it names her); hidden in the plain dimension */
   var lvEl = $("dimLevel");
   if (lvEl) {
-    if (isRealm()) { lvEl.style.display = "block"; lvEl.textContent = d.boss ? "THE MYSTIC SHADOW" : ("LEVEL " + (S.realm.level || 1) + " / 15"); }
-    else lvEl.style.display = "none";
+    if (isRealm()) {
+      dimHudWrite("lvDisp", lvEl, "display", "block");
+      dimHudWrite("lvText", lvEl, "text", d.boss ? "THE MYSTIC SHADOW" : ("LEVEL " + (S.realm.level || 1) + " / 15"));
+    }
+    else dimHudWrite("lvDisp", lvEl, "display", "none");
   }
-  $("dimAttempt").textContent = d.attempt;
-  $("dimScore").textContent = S.score;
-  var dk = $("dimKills"); if (dk) dk.textContent = d.visitKills || 0;
-  $("dimHpText").textContent = Math.max(0, Math.ceil(d.hp)) + " / " + d.maxHp;
-  $("dimHpFill").style.width = Math.max(0, d.hp / d.maxHp * 100) + "%";
+  dimHudWrite("attempt", $("dimAttempt"), "text", "" + d.attempt);
+  dimHudWrite("score", $("dimScore"), "text", "" + S.score);
+  dimHudWrite("kills", $("dimKills"), "text", "" + (d.visitKills || 0));
+  dimHudWrite("hpText", $("dimHpText"), "text", Math.max(0, Math.ceil(d.hp)) + " / " + d.maxHp);
+  dimHudWrite("hpFill", $("dimHpFill"), "width", Math.max(0, d.hp / d.maxHp * 100) + "%");
   /* SHADOW DEATHS readout (Jimmy's law, 2026-12-28; the limit cut
      11 -> 7 at his word, 2026-12-29): always visible inside any
      dimension; warning red from 5 deaths on */
   var ddEl = $("dimDeaths");
   if (ddEl) {
     var sd = S.shadowDeaths || 0;
-    ddEl.textContent = "SHADOW DEATHS " + sd + " / 7";
-    ddEl.classList.toggle("warn", sd >= 5);
+    dimHudWrite("deaths", ddEl, "text", "SHADOW DEATHS " + sd + " / 7");
+    if (dimHudCache.warn !== (sd >= 5)) { dimHudCache.warn = sd >= 5; ddEl.classList.toggle("warn", sd >= 5); }
   }
   /* BOSS COUNTDOWN MIRROR (Jimmy, 2026-12-30): the dungeon's BOSS IN clock
      stays visible through 1-5 dimension visits too. The cycle clock is
@@ -12061,17 +12081,23 @@ function dimUpdateHUD() {
      Dungeon 6 realm mode has its own level clock and shows no mirror. */
   var dbc = $("dimBossClock");
   if (dbc) {
-    if (!isRealm() && !S.boss && S.dungeon >= 1 && S.dungeon <= 5) { dbc.style.display = "block"; dbc.textContent = "BOSS IN " + fmtClock(CYCLE_SECONDS - S.cycleTime); }
-    else dbc.style.display = "none";
+    if (!isRealm() && !S.boss && S.dungeon >= 1 && S.dungeon <= 5) {
+      dimHudWrite("dbcDisp", dbc, "display", "block");
+      dimHudWrite("dbcText", dbc, "text", "BOSS IN " + fmtClock(CYCLE_SECONDS - S.cycleTime));
+    }
+    else dimHudWrite("dbcDisp", dbc, "display", "none");
   }
   /* DRAFT-OVERLAY CLOCKS (Jimmy, 2026-12-30): the dimension draft covers
      this HUD, so the draft carries the realm clock and the BOSS IN clock
      on its own face — neither clock is ever blocked by the pick. */
   var ddc = $("dimDraftClock"), ddb = $("dimDraftBoss");
-  if (ddc) ddc.textContent = $("dimClock").textContent;
+  if (ddc) dimHudWrite("ddc", ddc, "text", clockStr); /* the draft clock mirrors the realm clock string computed above — the same value the old code read back off the element */
   if (ddb) {
-    if (!isRealm() && S.dungeon >= 1 && S.dungeon <= 5) { ddb.style.display = "block"; ddb.textContent = S.boss ? "BOSS IN 0:00" : ("BOSS IN " + fmtClock(CYCLE_SECONDS - S.cycleTime)); }
-    else ddb.style.display = "none";
+    if (!isRealm() && S.dungeon >= 1 && S.dungeon <= 5) {
+      dimHudWrite("ddbDisp", ddb, "display", "block");
+      dimHudWrite("ddbText", ddb, "text", S.boss ? "BOSS IN 0:00" : ("BOSS IN " + fmtClock(CYCLE_SECONDS - S.cycleTime)));
+    }
+    else dimHudWrite("ddbDisp", ddb, "display", "none");
   }
   /* chip countdowns refresh on a light throttle, not every HUD tick */
   var nowMs = Date.now();
@@ -12711,6 +12737,14 @@ function dimFrame(ts) {
      spawner, no zombie movement — until the pick is made */
   if (d.draftOpen) { dimDraw(d); return; }
   var nowMs = Date.now();
+  /* PERF (?b=3443): the frame's threat factor is computed ONCE here
+     and shared by the spawn rate and the per-zombie speed factor
+     below. It used to be re-derived per zombie per frame — a full
+     powerScore() each time (~31 calls/frame at natural counts, ~98
+     at the 120-zombie cap) — even though nothing inside a frame can
+     change the power score (kills, drafts and steals all land
+     outside this loop). Identical values, one evaluation. */
+  var frameThreatF = threatF();
   /* POISON (realm): a poison zombie's touch poisons him — -1 HP every
      0.8s for 5s, green floaters; the ticks can kill (Second Wind saves) */
   if (d.poisonT > 0) {
@@ -12810,7 +12844,7 @@ function dimFrame(ts) {
      already carry the escalation + temperament multipliers. */
   var T = DIM_TEMPERAMENTS[d.roll.temperament];
   var esc = dimEsc(d);
-  var rate = T.spawnMult * esc.spawn * threatF(); /* PART F: dimension/realm spawn pressure */
+  var rate = T.spawnMult * esc.spawn * frameThreatF; /* PART F: dimension/realm spawn pressure (frame-hoisted ?b=3443) */
   if (d.boss) { /* her fight: no ambient spawner — only her summons (realmBossUpdate) */ }
   else if (d.roll.spawn === "STREAM") {
     d.spawnT -= dt;
@@ -13136,7 +13170,7 @@ function dimFrame(ts) {
        him — zombies drift on their own sway instead */
     if (!decoyOn && d.invisT > 0) { gx = z.x + Math.cos(z.ph) * 40; gy = z.y + Math.sin(z.ph) * 40; }
     var zx = gx - z.x, zy = gy - z.y, zl = Math.sqrt(zx * zx + zy * zy) || 1;
-    var spdF = halted ? 0 : (((z.slowUntil && nowMs < z.slowUntil) ? (z.slowF || 0.5) : 1) * ((z.shockUntil && nowMs < z.shockUntil) ? 0.5 : 1) * (1 + (threatF() - 1) * 0.55)); /* PART F: zombie speed sub-factor, capped ~1.5x at max threat */
+    var spdF = halted ? 0 : (((z.slowUntil && nowMs < z.slowUntil) ? (z.slowF || 0.5) : 1) * ((z.shockUntil && nowMs < z.shockUntil) ? 0.5 : 1) * (1 + (frameThreatF - 1) * 0.55)); /* PART F: zombie speed sub-factor, capped ~1.5x at max threat (frame-hoisted ?b=3443) */
     /* SHOOTING STAR (realm): it keeps its distance — backs off inside
        ~80 canvas px, approaches beyond ~110 — and fires an 8-way star
        burst every 3.0s */
@@ -18413,6 +18447,12 @@ window.SB_DEBUG = {
         }
 
         // --- zombies ---
+        /* PERF (?b=3443): the realm threat is computed ONCE for the
+           whole zombie loop — it used to be re-derived per zombie
+           per frame, and every call re-runs the main powerScore()
+           plus the realm draft sum. Nothing inside the loop can
+           change it mid-frame, so the values are identical. */
+        var frameRealmThreatF = realmThreatF();
         for (var k = S.zombies.length - 1; k >= 0; k--) {
           var z = S.zombies[k];
           // DISAPPEARING: visible ~3s, gone ~1.5s (untargetable,
@@ -18447,7 +18487,7 @@ window.SB_DEBUG = {
             (z.kind === "brute" ? 0.82 : z.kind === "suicide" ? 1.6 :
              z.kind === "thief" ? 1.55 : z.kind === "mini" ? 1.5 :
              z.kind === "tentacle" ? 0.12 : z.kind === "summoner" ? 0.7 :
-             z.kind === "mpopup" ? 0.3 : 1) * slowF * (1 + (realmThreatF() - 1) * 0.55); /* PART F: realm zombie speed sub-factor */
+             z.kind === "mpopup" ? 0.3 : 1) * slowF * (1 + (frameRealmThreatF - 1) * 0.55); /* PART F: realm zombie speed sub-factor (frame-hoisted ?b=3443) */
           if (z.kind === "thrower" || z.kind === "spitter") {
             // keeps its distance and throws: approach past 170,
             // back off inside 120, strafe in between
