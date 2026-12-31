@@ -706,6 +706,17 @@
   #dimHint { position: absolute; left: 0; right: 0; z-index: 3; text-align: center; pointer-events: none;
     bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 12px);
     font-size: 12px; font-weight: 700; letter-spacing: .12em; color: rgba(240,235,255,.85); text-shadow: 0 1px 5px #000; opacity: .8; }
+  /* DODGE (Jimmy, 2026-12-31): a thumb button in the bottom-right of
+     every Vampire-Survivors realm — the dimension visits, Dungeon 6's
+     realm, and (as #mcr-dodge-btn) the Mystic Clay Realm. Shown only
+     while a realm is live; the conic sweep is its 2s cooldown. */
+  #dimDodgeBtn { position: absolute; right: 16px; z-index: 6; display: none;
+    bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 22px);
+    width: 76px; height: 76px; border-radius: 50%; border: 2px solid rgba(216,222,235,.9);
+    background: radial-gradient(circle at 35% 30%, rgba(70,80,100,.92), rgba(14,16,24,.94));
+    color: #eef2ff; font: inherit; font-size: 12px; font-weight: 900; letter-spacing: .12em;
+    cursor: pointer; box-shadow: 0 0 18px rgba(180,200,230,.35); touch-action: none; }
+  #dimDodgeBtn:active { transform: scale(.96); }
   /* stolen-special chips inside the dimension: DOM above the canvas, so a
      tap on a chip fires the special and never starts a canvas drag */
   #dimChips { display: flex; flex-wrap: wrap; gap: 7px; justify-content: center; margin-top: 8px; pointer-events: none; }
@@ -1182,6 +1193,21 @@
 #realm-root #mcr-tent-btn[hidden] { display: none; }
 #realm-root #mcr-tent-btn:disabled { filter: grayscale(0.7) brightness(0.6); box-shadow: none; }
 #realm-root #mcr-tent-btn:active { transform: scale(0.96); }
+      /* DODGE (Jimmy, 2026-12-31): the clay realm's dash button —
+         same silver face as the dimension's, riding above the
+         TENTACLES button in the same bottom-right column; the conic
+         sweep is its 2s cooldown */
+#realm-root #mcr-dodge-btn {
+        position: absolute; right: 16px; bottom: calc(env(safe-area-inset-bottom, 0px) + 120px);
+        z-index: 8; width: 76px; height: 76px; border-radius: 50%;
+        border: 2px solid rgba(216, 222, 235, 0.9);
+        background: radial-gradient(circle at 35% 30%, rgba(70, 80, 100, 0.92), rgba(14, 16, 24, 0.94));
+        color: #eef2ff; font: inherit; font-size: 11px; font-weight: 900; letter-spacing: 0.12em;
+        cursor: pointer; box-shadow: 0 0 18px rgba(180, 200, 230, 0.35); touch-action: none;
+      }
+#realm-root #mcr-dodge-btn[hidden] { display: none; }
+#realm-root #mcr-dodge-btn.rooted { opacity: 0.45; }
+#realm-root #mcr-dodge-btn:active { transform: scale(0.96); }
 #realm-root #mcr-powers .chip.fam-fire { border-color: rgba(249, 115, 22, 0.8); color: #fdba74; }
 #realm-root #mcr-powers .chip.fam-frost { border-color: rgba(168, 197, 214, 0.9); color: #e8eef0; }
 #realm-root #mcr-powers .chip.fam-venomfrost { border-color: rgba(110, 231, 183, 0.85); color: #d1fae5; }
@@ -1443,6 +1469,7 @@
       <div id="dimDraftCards"></div>
     </div>
     <div id="dimHint">DRAG TO MOVE — YOUR DAGGERS SLASH ON THEIR OWN</div>
+    <button id="dimDodgeBtn" type="button">DODGE</button>
   </div>
 
   <div class="screen" id="completeScreen">
@@ -1635,6 +1662,7 @@
       </div>
 
       <button id="mcr-tent-btn" type="button" hidden>TENTACLES</button>
+      <button id="mcr-dodge-btn" type="button" hidden>DODGE</button>
 
     <audio id="mcr-hum" src="https://jimmyrougelikegames.github.io/dungeon-7-demo/assets/hum.wav" loop preload="auto"></audio>
 
@@ -10765,6 +10793,7 @@ function dimBlackHit(d, z) {
 function dimHurt(d, dmg, txt, color) {
   if (!d || d.dead || dmg <= 0) return false;
   if (d.tentInvulnT > 0) return false; /* NG+ TENTACLES: while the ghost tentacles ride him (6s), nothing in her worlds can touch him — no poison tick, blast, grab, whip or star gets through */
+  if ((d.dodgeT || 0) > 0) return false; /* DODGE: mid-dash he is untouchable — no blast, whip or star lands until the dash ends (0.22s) */
   d.hp -= dmg;
   if (txt) dimAddFloater(d, d.px, d.py - 14, txt, color || "#ff6b6b");
   SFX.hit(false); hurtFlash();
@@ -10785,10 +10814,69 @@ function dimHurt(d, dmg, txt, color) {
   }
   return false;
 }
+/* DODGE (Jimmy, 2026-12-31): the realms' dash button. A tap dashes
+   him 0.22s at ~3.2x move speed along his current drag-move vector
+   (or his last facing when he stands still); while the dash burns he
+   is UNTOUCHABLE — contact, stars, whips and grab attempts all pass
+   through (checked in dimHurt, the contact block, the star funnel,
+   the whip crack and both grab sites), and a dodged hit never spends
+   an Aegis charge. A hold already on him is NOT broken: while he is
+   rooted (tentacle grab / whip root) the button is inert. The 2s
+   cooldown ticks on the frame clock (dimFrame), so pause and the
+   draft hold freeze it like every other realm clock. Ghost Step's
+   proc dodge and the Aegis Shield are separate systems, untouched. */
+function dimDodge() {
+  var d = S && S.dim;
+  if (!d || !d.active || d.dead || d.draftOpen || S.paused) return false;
+  if ((d.dodgeCdT || 0) > 0 || (d.dodgeT || 0) > 0) return false;
+  if (d.grab || d.whipGrab) return false; /* rooted: a hold is never dodged out of */
+  var vx = 0, vy = 0;
+  if (dimDrag.active) { vx = dimDrag.x - d.px; vy = dimDrag.y - d.py; }
+  else {
+    var kx = 0, ky = 0;
+    if (dimKeys.left) kx -= 1; if (dimKeys.right) kx += 1;
+    if (dimKeys.up) ky -= 1; if (dimKeys.down) ky += 1;
+    if (kx || ky) { vx = kx; vy = ky; }
+  }
+  var l = Math.sqrt(vx * vx + vy * vy);
+  if (l < 4) { vx = d.moveDirX || d.face || 1; vy = d.moveDirY || 0; l = Math.sqrt(vx * vx + vy * vy) || 1; }
+  d.dodgeDirX = vx / l; d.dodgeDirY = vy / l;
+  d.dodgeT = 0.22; d.dodgeCdT = 2.0;
+  d.dodgeTrail = [];
+  SFX.whoosh("slash"); /* the realms' own plain-<audio> slash pool — no new asset */
+  return true;
+}
+/* the button's face: shown only while a realm is live (never on the
+   draft, in pause, or on the death hold), greyed while rooted, and
+   swept by a conic cooldown ring. Called from dimDraw, which runs
+   every frame in every realm state; DOM writes only on a change. */
+var dimDodgeBtnCache = null, dimDodgeBtnKey = "";
+function dimSyncDodgeBtn() {
+  if (!dimDodgeBtnCache) dimDodgeBtnCache = $("dimDodgeBtn");
+  var btn = dimDodgeBtnCache; if (!btn) return;
+  var d = S && S.dim;
+  var show = !!(d && d.active && !d.dead && !d.draftOpen && !(S && S.paused));
+  var rooted = !!(d && (d.grab || d.whipGrab));
+  var cd = d ? (d.dodgeCdT || 0) : 0;
+  var key = (show ? "1" : "0") + "|" + (rooted ? "r" : "") + "|" + (show ? Math.round(cd * 25) : 0);
+  if (key === dimDodgeBtnKey) return;
+  dimDodgeBtnKey = key;
+  btn.style.display = show ? "block" : "none";
+  if (!show) return;
+  if (cd > 0) {
+    var pct = Math.round(cd / 2 * 100);
+    btn.style.background = "conic-gradient(rgba(0,0,0,.66) " + pct + "%, rgba(0,0,0,0) " + pct + "%), radial-gradient(circle at 35% 30%, rgba(70,80,100,.92), rgba(14,16,24,.94))";
+    btn.style.opacity = "0.72";
+  } else {
+    btn.style.background = "";
+    btn.style.opacity = rooted ? "0.5" : "1";
+  }
+}
 /* an enemy ninja star reaches him: AEGIS SHIELD absorbs it when
    charged (Veil Step / invisibility are checked by the caller — the
    star passes through), otherwise it lands for a flat 4 */
 function dimEnemyStarHit(d) {
+  if ((d.dodgeT || 0) > 0) return false; /* DODGE: the star whips past a dashing samurai — and a dodged star never spends the Aegis charge */
   var aegisLvl = dimAbLvl("aegis");
   if (aegisLvl > 0 && (d.aegisT || 0) <= 0) {
     d.aegisT = dimAegisRecharge(aegisLvl);
@@ -10978,7 +11066,7 @@ function realmBossUpdate(d, dt, nowMs) {
       var T2 = B.whipTele; B.whipTele = null;
       d.fx.push({ x: (B.x + T2.x2) / 2, y: (B.y + T2.y2) / 2, r: 26, color: "#ff5f8a", life: 0.25, max: 0.25 });
       SFX.whoosh("slash");
-      if (!(d.invisT > 0) && realmSegDist(d.px, d.py, B.x, B.y, T2.x2, T2.y2) <= 19) {
+      if (!(d.invisT > 0) && !(d.dodgeT > 0) && realmSegDist(d.px, d.py, B.x, B.y, T2.x2, T2.y2) <= 19) { /* DODGE: her whip cracks through the space he just left — no damage, no root */
         showDimAbility("TENTACLE WHIP");
         if (dimHurt(d, 8, "-8 WHIP", "#ff5f8a")) return;
         d.whipGrab = { strikes: 0, t: 1.5 };
@@ -11476,7 +11564,13 @@ function enterDimension(attempt, prevRoll) {
        charged); aegisFlashT = the absorb flash's remaining draw time.
        Both live on the visit state, so they wipe with the visit's
        picks at survive-out like everything else here */
-    aegisT: 0, aegisFlashT: 0
+    aegisT: 0, aegisFlashT: 0,
+    /* DODGE (Jimmy, 2026-12-31): dodgeT = dash seconds left (he is
+       untouchable while it burns), dodgeCdT = the 2s cooldown left,
+       dodgeDir = the dash vector, dodgeTrail = the silver afterimage
+       ghosts. All live on the visit state and tick on the frame
+       clock, so pause and the draft hold freeze them. */
+    dodgeT: 0, dodgeCdT: 0, dodgeDirX: 1, dodgeDirY: 0, dodgeTrail: []
   };
   /* Arch Blessing: heal 15/level at each dimension entry/retry, applied
      after the entry HP set, capped at max (a full bar makes it a no-op) */
@@ -12220,6 +12314,14 @@ function dimFrame(ts) {
     d.tentChipT = (d.tentChipT || 0) - dt;
     if (d.tentChipT <= 0) { d.tentChipT = 0.25; dimUpdateChips(); }
   }
+  /* DODGE: the dash, its 2s cooldown and the afterimage ghosts burn
+     on this same frame clock — pause, the draft hold and the death
+     hold all freeze them (this block sits below those early-outs) */
+  if (d.dodgeCdT > 0) d.dodgeCdT = Math.max(0, d.dodgeCdT - dt);
+  if (d.dodgeT > 0) d.dodgeT = Math.max(0, d.dodgeT - dt);
+  if (d.dodgeTrail && d.dodgeTrail.length) {
+    for (var dti = d.dodgeTrail.length - 1; dti >= 0; dti--) { d.dodgeTrail[dti].life -= dt; if (d.dodgeTrail[dti].life <= 0) d.dodgeTrail.splice(dti, 1); }
+  }
   /* timer — her boss fight has no survival clock; a realm level's
      expiry ADVANCES the realm (next level, or her fight after 15)
      instead of surviving out */
@@ -12238,7 +12340,23 @@ function dimFrame(ts) {
     if (dimKeys.up) ky -= 1; if (dimKeys.down) ky += 1;
     if (kx || ky) { var kl = Math.sqrt(kx * kx + ky * ky); tx = d.px + kx / kl * 999; ty = d.py + ky / kl * 999; }
   }
-  if (tx != null) {
+  if ((d.dodgeT || 0) > 0 && !d.grab && !d.whipGrab) {
+    /* DODGE DASH: while the dash burns he rides the dash vector at
+       ~3.2x his (modifier-carrying) move speed — the drag point is
+       ignored until the dash ends, and each step lays a silver
+       afterimage ghost on the trail */
+    var dashStep = DIM_PLAYER_SPEED * (1 + 0.08 * abLvl("fastchoices")) * (1 + 0.12 * dimAbLvl("swift")) * d.scale * dt;
+    if (dimAbLvl("adrenal") > 0 && d.hp < d.maxHp * 0.3) dashStep *= 1 + (0.2 + 0.1 * (dimAbLvl("adrenal") - 1));
+    if (dimAbLvl("bloodrush") > 0 && d.rushT > 0) dashStep *= 1 + Math.min(5, d.rushStacks || 0) * (0.06 + 0.02 * (dimAbLvl("bloodrush") - 1));
+    dashStep *= 3.2;
+    d.px += d.dodgeDirX * dashStep; d.py += d.dodgeDirY * dashStep;
+    d.moveDirX = d.dodgeDirX; d.moveDirY = d.dodgeDirY;
+    if (Math.abs(d.dodgeDirX) > 0.2) d.face = d.dodgeDirX > 0 ? 1 : -1;
+    (d.dodgeTrail = d.dodgeTrail || []).push({ x: d.px, y: d.py, life: 0.3 });
+    d.px = Math.min(Math.max(d.px, 12), d.W - 12);
+    d.py = Math.min(Math.max(d.py, 12), d.H - 12);
+  }
+  else if (tx != null) {
     var dx = tx - d.px, dy = ty - d.py, dist = Math.sqrt(dx * dx + dy * dy);
     var step = DIM_PLAYER_SPEED * (1 + 0.08 * abLvl("fastchoices")) * (1 + 0.12 * dimAbLvl("swift")) * d.scale * dt;
     /* ADRENAL SURGE (realm): under 30% HP his feet surge too */
@@ -12622,7 +12740,7 @@ function dimFrame(ts) {
     if (z.type === "tentacle" && !halted) {
       if ((z.teleT || 0) > 0) {
         z.teleT -= dt;
-        if (z.teleT <= 0 && !d.grab && (z.tentacles || 0) > 0 && !(d.tentInvulnT > 0)) { d.grab = { z: z, strikes: 0, tickT: 0 }; dimAddFloater(d, d.px, d.py - 20, "GRABBED!", "#ff6b6b"); SFX.clang(true); }
+        if (z.teleT <= 0 && !d.grab && (z.tentacles || 0) > 0 && !(d.tentInvulnT > 0) && !(d.dodgeT > 0)) { d.grab = { z: z, strikes: 0, tickT: 0 }; dimAddFloater(d, d.px, d.py - 20, "GRABBED!", "#ff6b6b"); SFX.clang(true); } /* DODGE: a grab attempt whiffs on a dashing samurai */
       } else if (!d.grab && (z.tentacles || 0) > 0 && (z.stunT || 0) <= 0) {
         z.grabT = (z.grabT == null ? 3.5 : z.grabT) - dt;
         if (z.grabT <= 0) { z.teleT = 0.35; z.grabT = 3.5; }
@@ -12645,7 +12763,7 @@ function dimFrame(ts) {
         }
       }
     }
-    if (!halted && z.hp > 0 && pdist < touchR + z.size * 0.5 && z.cd <= 0 && d.matT <= 0) {
+    if (!halted && z.hp > 0 && pdist < touchR + z.size * 0.5 && z.cd <= 0 && d.matT <= 0 && !(d.dodgeT > 0)) { /* DODGE: a touch never even registers mid-dash — no damage, no poison, no Aegis spend, no retaliation */
       z.cd = DIM_CONTACT_CD;
       /* POISON (realm): the touch also poisons him — 5s, refreshed by
          a new touch (the ticks run at the top of the frame) */
@@ -12871,6 +12989,7 @@ async function dimSurvive() {
 }
 /* ---- dimension drawing: chunky code-drawn pixel sprites ---- */
 function dimDraw(d) {
+  dimSyncDodgeBtn(); /* the DODGE button's face follows the realm state every frame */
   var ctx = dimCtx; if (!ctx) return;
   var pal = dimPalette(), W = d.W, H = d.H;
   var nowMs = Date.now();
@@ -13131,6 +13250,16 @@ function dimDraw(d) {
     ctx.strokeRect(px - 16 * matScale, py - 16 * matScale, 32 * matScale, 32 * matScale);
     ctx.fillStyle = "rgba(150,80,255,.5)"; ctx.fillRect(px - 2, py - 20, 4, 40); ctx.fillRect(px - 20, py - 2, 40, 4);
   }
+  /* DODGE afterimage: silver ghosts of his figure along the dash
+     path, fading where he has already left (canvas-drawn, like
+     everything in her worlds) */
+  if (d.dodgeTrail) for (i = 0; i < d.dodgeTrail.length; i++) {
+    var gt = d.dodgeTrail[i], ga = Math.max(0, gt.life / 0.3);
+    ctx.globalAlpha = ga * 0.5;
+    ctx.fillStyle = "#aebdd2"; ctx.fillRect(Math.round(gt.x) - 8, Math.round(gt.y) - 7, 16, 15);
+    ctx.fillStyle = "#e8eef5"; ctx.fillRect(Math.round(gt.x) - 8, Math.round(gt.y) - 7, 16, 4);
+  }
+  ctx.globalAlpha = 1;
   ctx.fillStyle = "rgba(0,0,0,.45)"; ctx.fillRect(px - 8, py + 7, 16, 4);
   ctx.fillStyle = "#101014"; ctx.fillRect(px - 8, py - 7, 16, 15);           /* robes */
   ctx.fillStyle = "#1d1d26"; ctx.fillRect(px - 8, py - 7, 16, 4);
@@ -13213,6 +13342,14 @@ document.addEventListener("DOMContentLoaded", function () {});
     cv.addEventListener("pointermove", function (e) { if (dimDrag.active) { e.preventDefault(); toLocal(e); } });
     cv.addEventListener("pointerup", function () { dimDrag.active = false; });
     cv.addEventListener("pointercancel", function () { dimDrag.active = false; });
+    /* DODGE button: a sibling above the canvas, so its pointerdown
+       can never reach the canvas drag handler (and it stops the
+       event anyway) — a tap here dashes, it never drags him */
+    var db = $("dimDodgeBtn");
+    if (db && !db._dodgeBound) {
+      db._dodgeBound = true;
+      db.addEventListener("pointerdown", function (e) { e.preventDefault(); e.stopPropagation(); dimDodge(); });
+    }
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bindDim); else bindDim();
   window.addEventListener("resize", function () { if (S && S.dim && S.dim.active) dimSizeCanvas(); });
@@ -13643,6 +13780,9 @@ window.SB_DEBUG = {
   dimSetTime: function (sec) { if (S && S.dim && S.dim.active) { S.dim.timeLeft = Math.max(0, Number(sec) || 0); dimUpdateHUD(); } },
   dimKill: function () { if (S && S.dim && S.dim.active) { S.dim.hp = 0; dimUpdateHUD(); dimDie(); } },
   dimEnter: function () { if (S) enterDimension(1, null); },
+  /* DODGE (test rig): the realms' dash state + a programmatic tap */
+  dodge: function () { var d = S && S.dim; var btn = $("dimDodgeBtn"); return { active: !!(d && d.active), dashT: d ? Math.round((d.dodgeT || 0) * 100) / 100 : 0, cdT: d ? Math.round((d.dodgeCdT || 0) * 100) / 100 : 0, px: d ? Math.round(d.px) : null, py: d ? Math.round(d.py) : null, hp: d ? d.hp : null, grabbed: !!(d && (d.grab || d.whipGrab)), trail: d && d.dodgeTrail ? d.dodgeTrail.length : 0, btnShown: btn ? btn.style.display : null }; },
+  dodgeTap: function () { return dimDodge(); },
   dimFire: function (name) { dimFireSpecial(name); },
   dimFireFog: function () { dimFireFog(); },
   dimZones: function () { var d = S && S.dim; return d ? d.zones.map(function (z) { return { x: Math.round(z.x), y: Math.round(z.y), r: Math.round(z.r), untilIn: Math.round(z.until - Date.now()), green: !!z.c1 }; }) : []; },
@@ -14466,6 +14606,7 @@ window.SB_DEBUG = {
         ngBtn: document.getElementById("mcr-ng-btn"),
         ngStartBtn: document.getElementById("mcr-ng-start-btn"),
         tentBtn: document.getElementById("mcr-tent-btn"),
+        dodgeBtn: document.getElementById("mcr-dodge-btn"),
         boardV: document.getElementById("mcr-board-v"),
         leftV: document.getElementById("mcr-left-v"),
         endLine: document.getElementById("mcr-end-line"),
@@ -15149,7 +15290,12 @@ window.SB_DEBUG = {
             face: "d", flip: false, dist: 0, moveT: 0,
             slashCd: 0, slashT: 0, flash: 0, slashFx: null,
             chopT: 0, chopFx: null, chopAlt: 0, castT: 0, castCol: "255,255,255",
-            rootT: 0, aurT: 0
+            rootT: 0, aurT: 0,
+            // DODGE (Jimmy, 2026-12-31): dashT = dash seconds left
+            // (untouchable while it burns), dashCdT = the 2s
+            // cooldown, dashDir = the dash vector, lastDir = his
+            // last travel direction, trail = the silver afterimage
+            dashT: 0, dashCdT: 0, dashDirX: 1, dashDirY: 0, lastDirX: 1, lastDirY: 0, trail: []
           },
           zombies: [], shards: [], floaters: [], dying: [], stars: [], parts: [],
           waves: [], pstars: [], bolts: [], novas: [],
@@ -15471,6 +15617,10 @@ window.SB_DEBUG = {
 
       function hurtPlayer(n) {
         if (S.phase !== "play") return false;
+        // DODGE: mid-dash nothing lands — and the check sits BEFORE
+        // the Aegis branch on purpose: a dodged hit never spends the
+        // shield's charge
+        if (S.player.dashT > 0) return true;
         // NG+ TENTACLES: while they sweep, nothing touches him
         if (S.invulnT > 0) {
           spawnParts(S.player.x, S.player.y, ["#c084fc", "#e9d5ff"], 5, 40, 0.35, 6);
@@ -16045,6 +16195,10 @@ window.SB_DEBUG = {
       el.againBtn.addEventListener("click", function () { startRun(S.ngplus ? "ng" : undefined); });
       el.ngBtn.addEventListener("click", function () { startRun("ng"); });
       el.tentBtn.addEventListener("click", function () { fireTentacles(); });
+      /* DODGE button: pointerdown fires the dash; the stage's drag
+         handler already ignores button targets, and the event is
+         stopped anyway — a tap here never starts a drag */
+      el.dodgeBtn.addEventListener("pointerdown", function (e) { e.preventDefault(); e.stopPropagation(); mcDodge(); });
       window.addEventListener("keydown", function (e) {
         if (e.key && e.key.toLowerCase() === "t") fireTentacles();
       });
@@ -16338,7 +16492,7 @@ window.SB_DEBUG = {
             var step = 460 * dt;
             if (dd <= step) {
               t.x = t.tx; t.y = t.ty;
-              if (Math.hypot(p.x - t.x, p.y - t.y) < 34 && S.invulnT <= 0) {
+              if (Math.hypot(p.x - t.x, p.y - t.y) < 34 && S.invulnT <= 0 && !(p.dashT > 0)) { // DODGE: her tentacle closes on empty air
                 t.state = "held";
                 t.holdT = 5;
                 showMcrAbility("TENTACLE HOLD");
@@ -16419,6 +16573,64 @@ window.SB_DEBUG = {
       // everything within 170 every 0.45s — each sweep hit is
       // 2 damage plus burn (the slash's own ignite), poison
       // (4s at 1 per 0.8s) and bleeding (3s at 1 per 0.6s).
+      /* DODGE (Jimmy, 2026-12-31): the clay realm's dash. Same law
+         as the dimension's: 0.22s at ~3.2x his speed along the
+         current drag vector (or his last travel direction / facing
+         when still), untouchable while it burns — touches, stars,
+         whips, bursts and grab attempts all pass through, and a
+         dodged hit never spends an Aegis charge (hurtPlayer checks
+         the dash first). A hold already on him is NOT broken: while
+         rooted the button is inert. The 2s cooldown ticks in update's
+         play branch, so the draft hold freezes it. */
+      function mcDodge() {
+        if (!S || S.phase !== "play") return false;
+        var p = S.player;
+        if ((p.dashCdT || 0) > 0 || (p.dashT || 0) > 0) return false;
+        if (p.rootT > 0) return false; /* rooted/held: never dodged out of */
+        var v = inputVec();
+        var vx = 0, vy = 0;
+        if (v && v.m > 0) { vx = v.x; vy = v.y; }
+        else {
+          var sp2 = Math.hypot(p.vx, p.vy);
+          if (sp2 > 12) { vx = p.vx / sp2; vy = p.vy / sp2; }
+          else if (p.lastDirX || p.lastDirY) { vx = p.lastDirX; vy = p.lastDirY; }
+          else if (p.face === "s") { vx = p.flip ? -1 : 1; vy = 0; }
+          else if (p.face === "u") { vx = 0; vy = -1; }
+          else { vx = 0; vy = 1; }
+        }
+        var l = Math.hypot(vx, vy) || 1;
+        p.dashDirX = vx / l; p.dashDirY = vy / l;
+        p.dashT = 0.22; p.dashCdT = 2.0;
+        p.trail.length = 0;
+        try { SFX.whoosh("slash"); } catch (e) {} /* the main game's plain-<audio> slash pool — no new asset */
+        syncDodgeBtn();
+        return true;
+      }
+      /* the button's face: shown only while the realm is live at
+         play, greyed while rooted, swept by a conic cooldown ring.
+         Called every frame from frame(); DOM writes only on change. */
+      var mcrDodgeBtnKey = "";
+      function syncDodgeBtn() {
+        var btn = el.dodgeBtn; if (!btn) return;
+        var show = !!window.__realmOn && !!S && S.phase === "play";
+        var p = S ? S.player : null;
+        var rooted = !!(p && p.rootT > 0);
+        var cd = p ? (p.dashCdT || 0) : 0;
+        var key = (show ? "1" : "0") + "|" + (rooted ? "r" : "") + "|" + (show ? Math.round(cd * 25) : 0);
+        if (key === mcrDodgeBtnKey) return;
+        mcrDodgeBtnKey = key;
+        btn.hidden = !show;
+        if (!show) return;
+        btn.classList.toggle("rooted", rooted);
+        if (cd > 0) {
+          var pct = Math.round(cd / 2 * 100);
+          btn.style.background = "conic-gradient(rgba(0,0,0,.66) " + pct + "%, rgba(0,0,0,0) " + pct + "%), radial-gradient(circle at 35% 30%, rgba(70,80,100,.92), rgba(14,16,24,.94))";
+          btn.style.opacity = "0.72";
+        } else {
+          btn.style.background = "";
+          btn.style.opacity = rooted ? "0.5" : "1";
+        }
+      }
       function fireTentacles() {
         if (!S.ngplus || S.phase !== "play" || S.tentCd > 0) return;
         S.tentCd = 26;
@@ -16638,6 +16850,12 @@ window.SB_DEBUG = {
         }
         if (S.tentCd > 0) S.tentCd -= dt;
         if (S.invulnT > 0) S.invulnT -= dt;
+        // DODGE: the dash, its 2s cooldown and the afterimage ghosts
+        // tick on this same play clock — the draft hold and every
+        // other non-play phase freeze them (update returns early)
+        if (p.dashCdT > 0) p.dashCdT = Math.max(0, p.dashCdT - dt);
+        if (p.dashT > 0) p.dashT = Math.max(0, p.dashT - dt);
+        for (var dtr = p.trail.length - 1; dtr >= 0; dtr--) { p.trail[dtr].life -= dt; if (p.trail[dtr].life <= 0) p.trail.splice(dtr, 1); }
         if (S.tentT > 0) updateTentacles(dt);
 
         // --- movement ---
@@ -16647,20 +16865,32 @@ window.SB_DEBUG = {
           v = { x: 0, y: 0, m: 0 };
         }
         if (p.aurT > 0) p.aurT -= dt;
-        var spdMax = playerSpeed() * (p.aurT > 0 ? 0.65 : 1);
-        var tx = v.x * v.m * spdMax, ty = v.y * v.m * spdMax;
-        // exact exponential approach (time constant 1/12s) — the
-        // same wall-clock response at 60Hz, 120Hz, any rate
-        var kv = 1 - Math.exp(-12 * dt);
-        p.vx += (tx - p.vx) * kv;
-        p.vy += (ty - p.vy) * kv;
-        if (!v.m && Math.hypot(p.vx, p.vy) < 3) { p.vx = 0; p.vy = 0; }
+        if (p.dashT > 0 && !(p.rootT > 0)) {
+          // DODGE DASH: velocity pinned to the dash vector at ~3.2x
+          // his (modifier-carrying) speed — no approach lag, and
+          // each frame lays a silver afterimage ghost on the trail
+          var dspd = playerSpeed() * 3.2;
+          p.vx = p.dashDirX * dspd; p.vy = p.dashDirY * dspd;
+          if (Math.abs(p.dashDirX) > Math.abs(p.dashDirY)) { p.face = "s"; p.flip = p.dashDirX < 0; }
+          else { p.face = p.dashDirY > 0 ? "d" : "u"; p.flip = false; }
+          p.trail.push({ x: p.x, y: p.y, face: p.face, flip: p.flip, life: 0.3 });
+        } else {
+          var spdMax = playerSpeed() * (p.aurT > 0 ? 0.65 : 1);
+          var tx = v.x * v.m * spdMax, ty = v.y * v.m * spdMax;
+          // exact exponential approach (time constant 1/12s) — the
+          // same wall-clock response at 60Hz, 120Hz, any rate
+          var kv = 1 - Math.exp(-12 * dt);
+          p.vx += (tx - p.vx) * kv;
+          p.vy += (ty - p.vy) * kv;
+          if (!v.m && Math.hypot(p.vx, p.vy) < 3) { p.vx = 0; p.vy = 0; }
+        }
         p.x += p.vx * dt;
         p.y += p.vy * dt;
         p.x = Math.max(18, Math.min(ARENA - 18, p.x));
         p.y = Math.max(18, Math.min(ARENA - 18, p.y));
         var spd = Math.hypot(p.vx, p.vy);
         if (spd > 12) {
+          p.lastDirX = p.vx / spd; p.lastDirY = p.vy / spd; // the dodge's fallback vector when he stops
           p.dist += spd * dt;
           p.moveT += dt;
           if (Math.abs(p.vx) > Math.abs(p.vy)) { p.face = "s"; p.flip = p.vx < 0; }
@@ -16990,7 +17220,7 @@ window.SB_DEBUG = {
             z.grabCd -= dt;
             if (z.grabT > 0) {
               z.grabT -= dt;
-              if (z.grabT <= 0 && d < 320) {
+              if (z.grabT <= 0 && d < 320 && !(p.dashT > 0)) { // DODGE: the tentacle zombie's grab whiffs on a dash
                 p.rootT = Math.max(p.rootT, 1.2);
                 spawnParts(p.x, p.y, ["#7a5fa0", "#c084fc"], 12, 50, 0.4, 4);
                 addFloater(p.x, p.y - 50, "GRABBED", "#c084fc");
@@ -17126,7 +17356,7 @@ window.SB_DEBUG = {
               if (z.hp <= 0) { S.zombies.splice(k, 1); killZombie(z); continue; }
             }
           }
-          if (d < 27 && z.hitCd <= 0 && targetable(z)) {
+          if (d < 27 && z.hitCd <= 0 && targetable(z) && !(p.dashT > 0)) { // DODGE: a touch never registers mid-dash — no damage, no poison, no theft, no lying "-HP" floater
             z.hitCd = 0.9;
             // THE THIEF takes instead of hitting, when it can
             if (z.kind === "thief" && !z.stolenId && !S.stolen && stealAbility(z)) {
@@ -17182,7 +17412,7 @@ window.SB_DEBUG = {
           star.x += star.vx * dt;
           star.y += star.vy * dt;
           var hd = Math.hypot(p.x - star.x, p.y - star.y);
-          if (hd < 17) {
+          if (hd < 17 && !(p.dashT > 0)) { // DODGE: the star flies through the space he just left
             var blocked = hurtPlayer(star.glob ? 3 : 6);
             if (star.glob && !blocked && S.phase === "play") {
               if (S.poisonT <= 0) addFloater(p.x, p.y - 54, "POISONED", "#b5c46a");
@@ -18174,6 +18404,27 @@ window.SB_DEBUG = {
         var fi2 = moving ? Math.floor(p.dist / 14) % 4 : 0;
         var img = set[fi2];
         var h = 60 * SCALE;
+        // DODGE afterimage: silver ghosts of his figure along the
+        // dash path plus one silver streak line through them,
+        // fading where he has already left (canvas-drawn)
+        if (p.trail.length) {
+          ctx.save();
+          ctx.strokeStyle = "rgba(200,214,232,0.5)";
+          ctx.lineWidth = Math.max(2, Math.round(SCALE * 2));
+          ctx.beginPath();
+          var t0p = w2s(p.trail[0].x, p.trail[0].y);
+          ctx.moveTo(t0p.x, t0p.y);
+          for (var ti2 = 1; ti2 < p.trail.length; ti2++) { var tip = w2s(p.trail[ti2].x, p.trail[ti2].y); ctx.lineTo(tip.x, tip.y); }
+          ctx.lineTo(sp.x, sp.y);
+          ctx.stroke();
+          for (var gi = 0; gi < p.trail.length; gi++) {
+            var gh = p.trail[gi], gp = w2s(gh.x, gh.y);
+            var gset = gh.face === "d" ? IMG.samd : gh.face === "u" ? IMG.samu : IMG.sams;
+            ctx.globalAlpha = Math.max(0, gh.life / 0.3) * 0.45;
+            drawSprite(gset[0], gp.x, gp.y, h, gh.flip, 0, 0);
+          }
+          ctx.restore();
+        }
         if (p.slashT > 0 && S.abil.fire > 0) {
           // flame arcs on the SAME fixed side as the steel,
           // drawn as one complete shape, fading in place
@@ -18657,6 +18908,7 @@ window.SB_DEBUG = {
         frameTimes.push(now);
         while (frameTimes.length && now - frameTimes[0] > 2000) frameTimes.shift();
         update(dt);
+        syncDodgeBtn(); /* the DODGE button's face follows the realm state every frame */
         draw();
         requestAnimationFrame(frame);
       }
@@ -18853,6 +19105,10 @@ window.SB_DEBUG = {
         },
         hurtMystic: function (n) { damageMystic(+n || 0); return S.mystic ? S.mystic.hp : null; },
         fireTent: function () { fireTentacles(); return Math.round(S.invulnT * 100) / 100; },
+        /* DODGE (test rig): the clay realm's dash state + a programmatic tap */
+        dodge: function () { var p = S.player; return { dashT: Math.round((p.dashT || 0) * 100) / 100, cdT: Math.round((p.dashCdT || 0) * 100) / 100, rootT: Math.round((p.rootT || 0) * 100) / 100, hp: S.hp, px: Math.round(p.x), py: Math.round(p.y), btnShown: el.dodgeBtn ? !el.dodgeBtn.hidden : null, btnRooted: el.dodgeBtn ? el.dodgeBtn.classList.contains("rooted") : null }; },
+        dodgeTap: function () { return mcDodge(); },
+        setRootT: function (s) { S.player.rootT = Math.max(0, +s || 0); return S.player.rootT; },
         stealNow: function () {
           var z = makeZombie(S.player.x + 20, S.player.y, "thief");
           return stealAbility(z) ? z.stolenId : null;
