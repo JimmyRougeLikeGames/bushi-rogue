@@ -12139,7 +12139,9 @@ function dimRenderChips() {
 function dimUpdateChips() {
   var wrap = $("dimChips"); if (!wrap) return;
   var now = Date.now();
-  for (var i = 0; i < wrap.children.length; i++) {
+  /* iterate backwards: this loop may remove a chip (see the ownership
+     guard below), and removing while walking forwards would skip one */
+  for (var i = wrap.children.length - 1; i >= 0; i--) {
     var b = wrap.children[i], name = b.dataset.name;
     var isFog = b.dataset.fog === "1";
     if (b.dataset.bisha === "1") {
@@ -12154,6 +12156,19 @@ function dimUpdateChips() {
       else { b.textContent = "TENTACLES \u2014 READY"; b.className = "dimChip ready"; b.style.borderColor = "#b79aff"; }
       continue;
     }
+    /* PHANTOM-CHIP FIX (?b=3435): the THREAT readout span rides in
+       this same wrap but is NOT a special chip — it carries no
+       dataset.name. The old loop fell through to the stolen-special
+       branch for it, read S.specialReadyAt[undefined], got a negative
+       remainder, and relabelled the span "undefined — READY" (seen on
+       a fresh run in the strike-bisect evidence shot — and it ate the
+       THREAT text in the same stroke). A child with no chip name is
+       never relabelled here. */
+    if (!name) continue;
+    /* a stolen-special chip for a special he doesn't own must not
+       exist at all: the label below prints the name verbatim, so an
+       unowned name could only ever render as a phantom */
+    if (!isFog && !S.stolenOwned[name]) { b.remove(); continue; }
     var remain = Math.ceil((((isFog ? S.fogReadyAt : S.specialReadyAt[name]) || 0) - now) / 1000);
     var spU = S.stolenOwned[name];
     if (remain <= 0) { b.textContent = name + " — READY"; b.className = "dimChip ready"; b.style.borderColor = "#ffd34d"; }
