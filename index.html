@@ -140,6 +140,20 @@
   #pauseInfo { margin-top: 10px; font-size: 16px; font-weight: 700; line-height: 1.6; letter-spacing: .06em; text-shadow: 0 1px 6px #000; }
   #pauseCount { font-size: clamp(72px, 22vw, 120px); font-weight: 900; color: #ffd34d; line-height: 1;
     text-shadow: 0 4px 18px #000, 0 0 34px rgba(255,190,40,.6); display: none; }
+  /* SAVE SCREEN (Jimmy, 2027-01-01): "When save options shows.. pause
+     the game. Once you chose to save… save screen closes and then you
+     can continue to play that game." The SAVE RUN button opens this
+     screen and the game takes a TRUE pause behind it (the same freeze
+     as the gold PAUSE); SAVE writes and closes, CANCEL just closes —
+     either way play resumes from the exact frozen state. */
+  #saveScreen { position: absolute; inset: 0; z-index: 60; display: none; flex-direction: column; align-items: center; justify-content: center;
+    background: rgba(4,4,7,.8); text-align: center;
+    padding: 24px calc(env(safe-area-inset-right, 0px) + 18px) calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 24px) calc(env(safe-area-inset-left, 0px) + 18px); }
+  #saveTitle { font-size: clamp(30px, 9vw, 48px); font-weight: 900; letter-spacing: .16em; text-shadow: 0 3px 14px #000; }
+  #saveInfo { margin-top: 10px; font-size: 16px; font-weight: 700; line-height: 1.6; letter-spacing: .06em; text-shadow: 0 1px 6px #000; }
+  #saveCancelBtn { pointer-events: auto; margin-top: 12px; background: rgba(14,14,18,.9); color: #f2ede4; border: 1.5px solid rgba(255,255,255,.55);
+    border-radius: 12px; font-size: 15px; font-weight: 800; letter-spacing: .08em; padding: 12px 26px; min-height: 48px; cursor: pointer; }
+  #saveCancelBtn:active { background: rgba(40,40,48,.95); }
   #pauseQuitBtn { pointer-events: auto; margin-top: 12px; background: rgba(14,14,18,.9); color: #f2ede4; border: 1.5px solid rgba(255,255,255,.55);
     border-radius: 12px; font-size: 15px; font-weight: 800; letter-spacing: .08em; padding: 12px 26px; min-height: 48px; cursor: pointer; }
   #pauseQuitBtn:active { background: rgba(40,40,48,.95); }
@@ -1700,6 +1714,12 @@ body.claySeat #film, body.claySeat #samCenter { display: none !important; }
     </div>
     <div id="pauseCount">3</div>
   </div>
+  <div id="saveScreen">
+    <div id="saveTitle">💾 SAVE RUN</div>
+    <div id="saveInfo"><div id="saveWhere">DUNGEON 3</div><div id="saveScore">SCORE 0</div><div style="margin-top:6px;font-size:13px;font-weight:600;color:#c9c2b2">The game is paused. Saving keeps this run on the title screen — one slot, newest wins.</div></div>
+    <button class="bigBtn" id="saveDoBtn" type="button">SAVE</button>
+    <button id="saveCancelBtn" type="button">CANCEL</button>
+  </div>
 </div>
 
   <!-- THE MERGER (?b=3411): Bishamonten button + statue flash + strike boom -->
@@ -2588,29 +2608,82 @@ function shiftPauseDeadlines(dur) {
 var pauseCountingIn = false;
 var pauseEpoch = 0;
 var pauseFilmResume = false, pauseSamResume = false, pauseSoloResume = false, pauseMusicResume = false, pauseMusicCued = false, pauseACResume = false, pauseParallaxResume = false, pauseChaseResume = false;
-function pauseEligible() {
-  if (!S || S.paused || pauseCountingIn) return false;
-  if (S.hp <= 0) return false;
-  if (S.phase === "parallax") return true; /* the Parallax Relm ending chain freezes like everything else — film and card timers hold */
-  if (S.phase === "chase") return true; /* the Dungeon 7 chase freezes the same way — its films, music and QTE ring all bank */
-  if (S.phase === "dimension") { var d = S.dim; return !!(d && d.active && !d.draftOpen && !d.dead); }
-  return ["choosing", "film", "enemy", "defense", "waiting"].indexOf(S.phase) >= 0;
+/* ---- one-shot SFX banking (?b=3499 — Jimmy: "Still do a sound fix
+   after game pause") ----
+   pauseGame used to bank ONLY the continuous sources (music, bed,
+   karate layer, growl, films, the chase loops). Every one-shot
+   <audio> — the Mystic's laugh, the boss crack set, the rise, the
+   Flame Rush boom, the specials' signature pool, the Your Move
+   voice, the star's flight, the hurt grunt, the dimension's slash
+   voices, the karate kicks, and the loose HTML one-shots (Bishamon
+   blast, view-switch bang, continuation chimes/holy, the true-ending
+   birds) — was never banked at all: one sounding when the pause hit
+   played straight through the pause screen, and none of them were
+   part of the resume set. The registry below collects every one-shot
+   element that exists; banking pauses the ones mid-play (position
+   kept) and the resume replays exactly those, from that position. */
+var pauseSfxBank = [];
+function oneShotEls() {
+  var out = [];
+  function push(el) { if (el && out.indexOf(el) < 0) out.push(el); }
+  if (typeof mysticLaughElCache !== "undefined") push(mysticLaughElCache);
+  if (typeof riseElCache !== "undefined") push(riseElCache);
+  if (typeof flameBoomElCache !== "undefined") push(flameBoomElCache);
+  if (typeof yourMoveElCache !== "undefined") push(yourMoveElCache);
+  if (typeof starFlyElCache !== "undefined") push(starFlyElCache);
+  if (typeof hurtGruntElCache !== "undefined") push(hurtGruntElCache);
+  if (typeof dimSlashElCache !== "undefined") push(dimSlashElCache);
+  if (typeof dimConnectElCache !== "undefined") push(dimConnectElCache);
+  if (typeof crackCollapseElCache !== "undefined") push(crackCollapseElCache);
+  if (typeof crackEls !== "undefined" && crackEls) for (var ci = 0; ci < crackEls.length; ci++) push(crackEls[ci]);
+  if (typeof karateEls !== "undefined" && karateEls) for (var ki = 0; ki < karateEls.length; ki++) push(karateEls[ki]);
+  if (typeof specSfxCache !== "undefined" && specSfxCache) for (var sn in specSfxCache) { var se = specSfxCache[sn]; if (se && se.el) push(se.el); }
+  ["bishaBlastEl", "dimBangEl", "contChime", "contHoly", "birdsEl"].forEach(function (id) { push(document.getElementById(id)); });
+  return out;
 }
-function updatePauseBtn() {
-  var b = $("pauseBtn");
-  if (!b) return;
-  b.style.display = pauseEligible() ? "flex" : "none";
+function bankOneShots() {
+  pauseSfxBank = [];
+  var els = oneShotEls();
+  for (var i = 0; i < els.length; i++) {
+    var el = els[i];
+    /* mid-play = sounding now, OR started and system-paused before
+       this bank ran (iOS backgrounding): currentTime > 0 and not
+       ended catches both — a never-played element sits at 0 */
+    if (el && !el.ended && (el.currentTime > 0 || !el.paused)) { pauseSfxBank.push(el); try { el.pause(); } catch (e) {} }
+  }
 }
-function pauseGame() {
-  if (!pauseEligible()) return;
-  S.paused = true;
-  S.pauseStartedAt = Date.now();
-  _pFreezeTimers();
-  pauseFilmResume = !!(film && !film.paused && !film.ended && film.getAttribute("src"));
-  pauseSamResume = !!(samEl && !samEl.paused && !samEl.ended && samEl.getAttribute("src") && samEl.style.display !== "none");
-  pauseSoloResume = !!(soloEl && soloScreenEl && soloScreenEl.style.display !== "none" && !soloEl.paused && !soloEl.ended && soloEl.getAttribute("src"));
+function resumeOneShots(spend) {
+  if (!pauseSfxBank.length) return;
+  var bank = pauseSfxBank;
+  if (spend) pauseSfxBank = [];
+  if (!S || S.muted) return;
+  for (var i = 0; i < bank.length; i++) {
+    var el = bank[i];
+    if (!el || el.ended) continue;
+    try { var p = el.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {}
+  }
+}
+/* ---- the pause banking, shared by the gold PAUSE and the save
+   screen (?b=3499) ----
+   Every audible source is banked here and ONLY here, so the two
+   freezes can never drift apart. ?b=3499 defect fixes baked in:
+   (1) the film banks and the bed/karate/growl banks no longer test a
+   bare !el.paused — if the SYSTEM had already paused the element
+   (iOS backgrounding / interruption lands before the tap does), the
+   old bank read false and the resume never restarted it: the films
+   now bank on has-src-and-not-ended, the bed/karate layer on their
+   cued territory (bedCued, the pauseMusicCued treatment the music
+   got in 2026-12-29), the growl on started-and-not-ended;
+   (2) the one-shot registry above is banked too;
+   (3) the WebAudio context banks on "exists and not closed", not
+   "was running" — an iOS "interrupted" context banked false under
+   the old test and was never resumed (see resumeBankedMedia). */
+function bankMediaForPause() {
+  pauseFilmResume = !!(film && !film.ended && film.getAttribute("src"));
+  pauseSamResume = !!(samEl && !samEl.ended && samEl.getAttribute("src") && samEl.style.display !== "none");
+  pauseSoloResume = !!(soloEl && soloScreenEl && soloScreenEl.style.display !== "none" && !soloEl.ended && soloEl.getAttribute("src"));
   var parallaxFilmEl = $("parallaxFilm");
-  pauseParallaxResume = !!(parallaxFilmEl && S.phase === "parallax" && parallaxFilmEl.style.display !== "none" && !parallaxFilmEl.paused && !parallaxFilmEl.ended && parallaxFilmEl.getAttribute("src"));
+  pauseParallaxResume = !!(parallaxFilmEl && S.phase === "parallax" && parallaxFilmEl.style.display !== "none" && !parallaxFilmEl.ended && parallaxFilmEl.getAttribute("src"));
   try { film.pause(); } catch (e) {}
   try { samEl.pause(); } catch (e) {}
   try { soloEl.pause(); } catch (e) {} /* a pause mid-solo freezes the cutaway scene with everything else */
@@ -2633,23 +2706,44 @@ function pauseGame() {
   }
   pauseBedResume = false;
   if (typeof bedElCache !== "undefined" && bedElCache) {
-    pauseBedResume = !bedElCache.paused;
+    pauseBedResume = !bedElCache.paused || bedCued();
     try { bedElCache.pause(); } catch (e) {}
   }
   pauseKfResume = false;
   if (typeof kfElCache !== "undefined" && kfElCache) {
-    pauseKfResume = !kfElCache.paused;
+    pauseKfResume = !kfElCache.paused || bedCued(); /* the karate layer's territory IS the bed's */
     try { kfElCache.pause(); } catch (e) {}
   }
   pauseGrowlResume = false;
   if (typeof growlElCache !== "undefined" && growlElCache) {
-    pauseGrowlResume = !growlElCache.paused;
+    pauseGrowlResume = !growlElCache.ended && (growlElCache.currentTime > 0 || !growlElCache.paused);
     try { growlElCache.pause(); } catch (e) {}
   }
+  bankOneShots();
   pauseChaseResume = S.phase === "chase";
   if (pauseChaseResume && window.__D7_PAUSE) window.__D7_PAUSE(); /* the chase's films + running sound bank with everything else */
-  pauseACResume = !!(AC && AC.state === "running");
+  pauseACResume = !!(AC && AC.state !== "closed");
   if (AC && pauseACResume) { try { var sp = AC.suspend(); if (sp && sp.catch) sp.catch(function () {}); } catch (e) {} }
+}
+function pauseEligible() {
+  if (!S || S.paused || pauseCountingIn) return false;
+  if (S.hp <= 0) return false;
+  if (S.phase === "parallax") return true; /* the Parallax Relm ending chain freezes like everything else — film and card timers hold */
+  if (S.phase === "chase") return true; /* the Dungeon 7 chase freezes the same way — its films, music and QTE ring all bank */
+  if (S.phase === "dimension") { var d = S.dim; return !!(d && d.active && !d.draftOpen && !d.dead); }
+  return ["choosing", "film", "enemy", "defense", "waiting"].indexOf(S.phase) >= 0;
+}
+function updatePauseBtn() {
+  var b = $("pauseBtn");
+  if (!b) return;
+  b.style.display = pauseEligible() ? "flex" : "none";
+}
+function pauseGame() {
+  if (!pauseEligible()) return;
+  S.paused = true;
+  S.pauseStartedAt = Date.now();
+  _pFreezeTimers();
+  bankMediaForPause(); /* every audible source banks in one place (shared with the save screen, ?b=3499) */
   $("stage").classList.add("paused");
   var inDim = S.phase === "dimension" && S.dim && S.dim.active;
   $("pauseLoc").textContent = S.phase === "parallax" ? "PARALLAX RELM" : S.phase === "chase" ? "PARALLAX RELM \u2014 THE CHASE" : inDim ? "LEVEL 6 \u2014 THE DIMENSION" : "DUNGEON " + Math.min(5, S.dungeon);
@@ -2682,18 +2776,31 @@ function pauseGame() {
 function restartBankedAudio() {
   if (!S || S.muted) return;
   if (pauseChaseResume && window.__D7_RESUME) window.__D7_RESUME(); /* the chase's sound restarts inside the RESUME tap too, while the gesture can still unlock it (bank kept — finishResume's call is the one that spends it) */
-  if (AC && pauseACResume) { try { var pr = AC.resume(); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {} }
+  /* ?b=3499: resume the context from ANY non-running state — iOS also
+     parks it in "interrupted" (backgrounding, calls), which the old
+     "suspended"-only handling never revived, taking every WebAudio
+     sound (synth SFX, zombie voices, the hum) down with it */
+  if (AC && pauseACResume && AC.state !== "running") { try { var pr = AC.resume(); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {} }
   /* the cued track restarts inside the tap whether or not it was
      playing when the pause banked it (see pauseMusicCued) */
   if ((pauseMusicResume || pauseMusicCued) && musicCur && typeof musicEls !== "undefined" && musicEls[musicCur]) { try { var pm = musicEls[musicCur].play(); if (pm && pm.catch) pm.catch(function () { _nativeSetTimeout(function () { armAudioRescue(); }, 2100); }); } catch (e) {} }
-  if (pauseBedResume && typeof bedElCache !== "undefined" && bedElCache) { try { var pb = bedElCache.play(); if (pb && pb.catch) pb.catch(function () {}); } catch (e) {} }
-  if (pauseKfResume && typeof kfElCache !== "undefined" && kfElCache) { try { var pk = kfElCache.play(); if (pk && pk.catch) pk.catch(function () {}); } catch (e) {} }
+  /* ?b=3499: the bed/karate restarts clear the failure latches first
+     (the rescue tap's discipline). Pausing the element aborts any
+     play() still in flight, and bedAttempt's rejection handler reads
+     that abort as a stream failure and latches bedFailed/kfFailed —
+     with the latch set, the resume's own bedSync/kfSync REFUSED to
+     retry (their rule: a failed layer retries only at a cycle start)
+     and the layer stayed silent until an extra tap or the next
+     cycle. A resume tap is a fresh start attempt: unlatch it. */
+  if (pauseBedResume && typeof bedElCache !== "undefined" && bedElCache) { bedFailed = false; bedRetrySpent = false; bedPlayPending = false; try { var pb = bedElCache.play(); if (pb && pb.catch) pb.catch(function () {}); } catch (e) {} }
+  if (pauseKfResume && typeof kfElCache !== "undefined" && kfElCache) { kfFailed = false; kfRetrySpent = false; kfPlayPending = false; try { var pk = kfElCache.play(); if (pk && pk.catch) pk.catch(function () {}); } catch (e) {} }
   if (pauseGrowlResume && typeof growlElCache !== "undefined" && growlElCache) { try { var pg = growlElCache.play(); if (pg && pg.catch) pg.catch(function () {}); } catch (e) {} }
+  resumeOneShots(false); /* the banked one-shots restart inside the tap too — bank kept; resumeBankedMedia's call spends it */
 }
 var audioRescueArmed = false;
 function bankedAudioStillDown() {
   if (!S || S.muted || S.paused) return false;
-  if (AC && AC.state === "suspended") return true;
+  if (AC && (AC.state === "suspended" || AC.state === "interrupted")) return true; /* ?b=3499: "interrupted" counts as down too — iOS parks the context there and nothing else revived it */
   if (musicCur && typeof musicEls !== "undefined" && musicEls[musicCur] && musicEls[musicCur].paused) return true;
   /* the finale's own tracks ride the same rescue (Jimmy, 2026-12-29):
      the chase's fast track and the clay realm's A2 are separate
@@ -2711,7 +2818,7 @@ function audioRescueTap() {
   document.removeEventListener("pointerdown", audioRescueTap, true);
   audioRescueArmed = false;
   if (!S || S.muted || S.paused) return;
-  if (AC && AC.state === "suspended") { try { var pr = AC.resume(); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {} }
+  if (AC && AC.state !== "running" && AC.state !== "closed") { try { var pr = AC.resume(); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {} }
   if (musicCur && typeof musicEls !== "undefined" && musicEls[musicCur] && musicEls[musicCur].paused) { try { var pm = musicEls[musicCur].play(); if (pm && pm.catch) pm.catch(function () {}); } catch (e) {} }
   /* the finale tracks answer the rescue tap as well */
   var mtTap = document.getElementById("d7-mus-track");
@@ -2749,6 +2856,36 @@ function resumeGame() {
   _nativeSetTimeout(function () { if (ep === pauseEpoch && pauseCountingIn) c.textContent = "1"; }, 1200);
   _nativeSetTimeout(function () { if (ep === pauseEpoch) finishResume(); }, 1800);
 }
+/* ---- the resume, shared by the gold PAUSE's finishResume and the
+   save screen's close (?b=3499) ----
+   Re-asserts every banked source and SPENDS the banks. The bed and
+   karate layer unlatch before their sync (see restartBankedAudio:
+   a pause-aborted play() latches their failure flags, and a latched
+   layer refuses the resume's own retry); the WebAudio context
+   resumes from any non-running state, "interrupted" included. */
+function resumeBankedMedia() {
+  if (pauseFilmResume) { try { var pf = film.play(); if (pf && pf.catch) pf.catch(function () {}); } catch (e) {} }
+  if (pauseSamResume) { try { var ps = samEl.play(); if (ps && ps.catch) ps.catch(function () {}); } catch (e) {} }
+  if (pauseSoloResume) { try { var pso = soloEl.play(); if (pso && pso.catch) pso.catch(function () {}); } catch (e) {} }
+  if (pauseParallaxResume) { var ppx = $("parallaxFilm"); if (ppx) { try { var ppl = ppx.play(); if (ppl && ppl.catch) ppl.catch(function () {}); } catch (e) {} } } /* the Parallax film resumes exactly where the pause froze it */
+  pauseFilmResume = false; pauseSamResume = false; pauseSoloResume = false; pauseParallaxResume = false;
+  if (pauseChaseResume && window.__D7_RESUME) window.__D7_RESUME(true); pauseChaseResume = false; /* the chase's films + music re-assert with the rest — the FINAL call, which spends the chase bank */
+  if (AC && pauseACResume && AC.state !== "running") { try { var pr = AC.resume(); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {} }
+  pauseACResume = false;
+  if ((pauseMusicResume || pauseMusicCued) && !S.muted && musicCur && musicEls[musicCur]) { try { var pm = musicEls[musicCur].play(); if (pm && pm.catch) pm.catch(function () {}); } catch (e) {} }
+  pauseMusicResume = false; pauseMusicCued = false;
+  if (pauseBedResume && !S.muted) { bedFailed = false; bedRetrySpent = false; bedPlayPending = false; bedSync(); } /* resume the bed only if it was banked and the game is back in play — bedSync re-checks cue, phase, boss and paused; unlatched first (?b=3499) */
+  pauseBedResume = false;
+  if (pauseKfResume && !S.muted) { kfFailed = false; kfRetrySpent = false; kfPlayPending = false; kfSync(); } /* the karate foley layer resumes on the same terms as the bed */
+  pauseKfResume = false;
+  if (pauseGrowlResume && !S.muted && typeof growlElCache !== "undefined" && growlElCache) { try { var pgr = growlElCache.play(); if (pgr && pgr.catch) pgr.catch(function () {}); } catch (e) {} }
+  pauseGrowlResume = false;
+  resumeOneShots(true); /* the banked one-shots re-assert and the bank is spent */
+  syncCardPickable(); /* unpaused: a live choice set gets its steady white borders and label back on this frame */
+  humSync(); /* unpaused now: if a track is cued and the hum was never built, start it */
+  armAudioRescue(); /* if a banked restart was still rejected (iOS gesture rules), the player's next tap re-runs it */
+  _nativeSetTimeout(function () { armAudioRescue(); }, 2500); /* a stream's rejection can land after the first check — re-check once the dust settles (a no-op if the music is up or a rescue is already armed) */
+}
 function finishResume() {
   pauseCountingIn = false;
   if (!S || !S.paused) return;
@@ -2760,26 +2897,7 @@ function finishResume() {
   $("pauseCount").style.display = "none";
   $("stage").classList.remove("paused");
   _pThawTimers();
-  if (pauseFilmResume) { try { var pf = film.play(); if (pf && pf.catch) pf.catch(function () {}); } catch (e) {} }
-  if (pauseSamResume) { try { var ps = samEl.play(); if (ps && ps.catch) ps.catch(function () {}); } catch (e) {} }
-  if (pauseSoloResume) { try { var pso = soloEl.play(); if (pso && pso.catch) pso.catch(function () {}); } catch (e) {} }
-  if (pauseParallaxResume) { var ppx = $("parallaxFilm"); if (ppx) { try { var ppl = ppx.play(); if (ppl && ppl.catch) ppl.catch(function () {}); } catch (e) {} } } /* the Parallax film resumes exactly where the pause froze it */
-  pauseFilmResume = false; pauseSamResume = false; pauseSoloResume = false; pauseParallaxResume = false;
-  if (pauseChaseResume && window.__D7_RESUME) window.__D7_RESUME(true); pauseChaseResume = false; /* the chase's films + music re-assert with the rest — the FINAL call, which spends the chase bank */
-  if (AC && pauseACResume) { try { var pr = AC.resume(); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {} }
-  pauseACResume = false;
-  if ((pauseMusicResume || pauseMusicCued) && !S.muted && musicCur && musicEls[musicCur]) { try { var pm = musicEls[musicCur].play(); if (pm && pm.catch) pm.catch(function () {}); } catch (e) {} }
-  pauseMusicResume = false; pauseMusicCued = false;
-  if (pauseBedResume && !S.muted) bedSync(); /* resume the bed only if it was playing and the game is back in horde play — bedSync re-checks cue, phase, boss and paused */
-  pauseBedResume = false;
-  if (pauseKfResume && !S.muted) kfSync(); /* the karate foley layer resumes on the same terms as the bed */
-  pauseKfResume = false;
-  if (pauseGrowlResume && !S.muted && typeof growlElCache !== "undefined" && growlElCache) { try { var pgr = growlElCache.play(); if (pgr && pgr.catch) pgr.catch(function () {}); } catch (e) {} }
-  pauseGrowlResume = false;
-  syncCardPickable(); /* unpaused: a live choice set gets its steady white borders and label back on this frame */
-  humSync(); /* unpaused now: if a track is cued and the hum was never built, start it */
-  armAudioRescue(); /* if a banked restart was still rejected (iOS gesture rules), the player's next tap re-runs it */
-  _nativeSetTimeout(function () { armAudioRescue(); }, 2500); /* a stream's rejection can land after the first check — re-check once the dust settles (a no-op if the music is up or a rescue is already armed) */
+  resumeBankedMedia();
   dimLastTs = 0; /* the dimension clock restarts clean: no dt debt from the pause */
   updatePauseBtn();
 }
@@ -2864,7 +2982,7 @@ var AC = null;
 function ac() {
   if (S && S.paused) return null; /* paused: no new sound is scheduled and the context stays suspended until resume */
   if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { AC = null; } }
-  if (AC && AC.state === "suspended") AC.resume();
+  if (AC && (AC.state === "suspended" || AC.state === "interrupted")) { var rp = AC.resume(); if (rp && rp.catch) rp.catch(function () {}); } /* ?b=3499: "interrupted" too — an iOS-interrupted context was invisible to the old suspended-only test and stayed dead */
   return AC;
 }
 function tone(freq, dur, type, gain, slideTo) {
@@ -3601,13 +3719,25 @@ function bedInTerritory() {
   if (S.phase === "dimension") return true;
   return musicCur === "battle" && !S.boss;
 }
-function bedShouldPlay() {
-  if (!S || S.muted || S.paused) return false;
+/* bedCued: the bed's territory test WITHOUT the pause gate — "this
+   track is supposed to be sounding right now". The pause banking
+   reads it (see bankMediaForPause): an element the SYSTEM had
+   already paused before pauseGame ran (iOS backgrounding /
+   interruption) banks false on a bare !el.paused test and is then
+   never resumed — the exact flaw the music's pauseMusicCued fixed
+   for the music in 2026-12-29, never extended to the bed/karate
+   layer until ?b=3499. */
+function bedCued() {
+  if (!S || S.muted) return false;
   if (S.hp <= 0) return false;
   if (S.boss) return ["bossIn", "choosing", "film", "enemy", "defense", "waiting", "draft"].indexOf(S.phase) >= 0; /* boss fight: the bed rolls under the boss music until he dies */
   if (S.phase === "dimension") return !!(S.dim && S.dim.active && !S.dim.dead); /* DIMENSION + HER REALM (Jimmy, 2026-12-29: "Put the same sounds from horde into all those levels"): the horde bed + karate layer run under dimension combat too (under the "battle" cue in a strike visit, under the realm's own "Echoes of Time" cue in Dungeon 6 — the branch is phase-keyed so both ride it), the dimension's own draft modal included, exactly as the horde draft rides it. Her realm boss fight is a dimension phase (her boss lives on S.dim), so she is covered here, not by the S.boss branch. */
   if (musicCur !== "battle") return false;
   return ["choosing", "film", "enemy", "defense", "waiting", "draft"].indexOf(S.phase) >= 0;
+}
+function bedShouldPlay() {
+  if (!S || S.muted || S.paused) return false;
+  return bedCued();
 }
 function bedAttempt(fromCycleStart) {
   if (!bedShouldPlay()) return;
@@ -10487,8 +10617,11 @@ function clearSave() {
   syncContinueBtn();
 }
 function eraseSave() { clearSave(); }
-function saveRun() {
-  if (!S || !saveWindowOpen()) return;
+var saveScreenOn = false; /* the save screen's own freeze is up (see openSaveScreen below) */
+var savePauseStartedAt = 0;
+function writeSave() {
+  if (!S) return;
+  if (!saveScreenOn && !saveWindowOpen()) return; /* the screen's SAVE choice writes from inside its own freeze, where saveWindowOpen reads false (paused) — the screen IS the window there */
   var now = Date.now();
   var owned = [];
   Object.keys(S.stolenOwned || {}).forEach(function (name) {
@@ -10523,6 +10656,53 @@ function saveRun() {
   else centerMsg("SAVED — YOU CAN RESUME FROM THE TITLE SCREEN", 2000, "#ffd34d");
   syncSaveBtn();
 }
+/* ---- SAVE SCREEN (Jimmy, 2027-01-01): "When save options shows..
+   pause the game. Once you chose to save… save screen closes and
+   then you can countinue to play that game" ----
+   The SAVE RUN button no longer writes on the spot: it opens this
+   screen and the game takes a TRUE pause behind it — the identical
+   freeze the gold PAUSE takes (S.paused, the pTimer registry banked,
+   every audible source banked through bankMediaForPause, and on
+   close every Date.now() deadline shifted by the exact frozen span
+   and the media resumed through resumeBankedMedia). No clock in the
+   game moves while the screen is up. SAVE writes the slot, closes
+   the screen, and play continues from the frozen state; CANCEL
+   closes and continues the same way, nothing written. The automatic
+   save-point writes (PART H) do NOT open the screen — they call
+   writeSave() directly, exactly as before. */
+function openSaveScreen() {
+  if (saveScreenOn || !S || S.paused || pauseCountingIn) return;
+  if (!saveWindowOpen()) return;
+  saveScreenOn = true;
+  S.paused = true;
+  savePauseStartedAt = Date.now();
+  _pFreezeTimers();
+  bankMediaForPause();
+  $("stage").classList.add("paused");
+  $("saveWhere").textContent = isRealm() ? "DUNGEON 6 — LEVEL 1" : "DUNGEON " + S.dungeon;
+  $("saveScore").textContent = "SCORE " + S.score;
+  $("saveScreen").style.display = "flex";
+  syncSaveBtn(); /* paused now: the SAVE RUN button hides behind its own screen */
+  updatePauseBtn();
+}
+function closeSaveScreen(doSave) {
+  if (!saveScreenOn || !S) return;
+  if (doSave) writeSave(); /* writes from inside the freeze (see its guard), toast and all */
+  restartBankedAudio(); /* inside the tap: the banked sound restarts NOW, while the gesture can still unlock it */
+  var dur = Date.now() - (savePauseStartedAt || Date.now());
+  shiftPauseDeadlines(dur);
+  S.paused = false;
+  savePauseStartedAt = 0;
+  saveScreenOn = false;
+  $("saveScreen").style.display = "none";
+  $("stage").classList.remove("paused");
+  _pThawTimers();
+  resumeBankedMedia();
+  dimLastTs = 0; /* the dimension clock restarts clean: no dt debt from the freeze */
+  _autoSaveKey = isRealm() ? "d6" : "d3"; /* the save point's automatic write already happened when the window opened — the screen's freeze must not let the 250ms sync re-fire it on close (a CANCEL would otherwise write anyway) */
+  syncSaveBtn();
+  updatePauseBtn();
+}
 /* the two save windows, and nothing else: Dungeon 3 horde play with
    no boss live (the boss door closes it — startBoss flips the phase
    to "bossIn" and then S.boss exists), or realm Level 1 while the
@@ -10556,7 +10736,7 @@ function syncSaveBtn() {
      demand. One slot, newest wins, exactly as before. */
   if (show) {
     var key = isRealm() ? "d6" : "d3";
-    if (_autoSaveKey !== key) { _autoSaveKey = key; saveRun(); }
+    if (_autoSaveKey !== key) { _autoSaveKey = key; writeSave(); }
   } else _autoSaveKey = "";
 }
 setInterval(syncSaveBtn, 250);
@@ -11150,7 +11330,7 @@ function dimBlackHit(d, z) {
 function dimHurt(d, dmg, txt, color) {
   if (!d || d.dead || dmg <= 0) return false;
   if (d.tentInvulnT > 0) return false; /* NG+ TENTACLES: while the ghost tentacles ride him (6s), nothing in her worlds can touch him — no poison tick, blast, grab, whip or star gets through */
-  if ((d.dodgeT || 0) > 0) return false; /* DODGE: mid-dash he is untouchable — no blast, whip or star lands until the dash ends (0.22s) */
+  if ((d.dodgeT || 0) > 0) return false; /* DODGE: mid-roll he is untouchable — no blast, whip or star lands until the roll ends (~0.44s) */
   d.hp -= dmg;
   d.hurtT34 = 0.25; /* his white hurt flash on the 3/4 figure (?b=3483) */
   if (txt) dimAddFloater(d, d.px, d.py - 14, txt, color || "#ff6b6b");
@@ -11172,22 +11352,26 @@ function dimHurt(d, dmg, txt, color) {
   }
   return false;
 }
-/* DODGE (Jimmy, 2026-12-31): the realms' dash button. A tap dashes
-   him 0.22s at ~3.2x move speed along his current drag-move vector
-   (or his last facing when he stands still); while the dash burns he
-   is UNTOUCHABLE — contact, stars, whips and grab attempts all pass
-   through (checked in dimHurt, the contact block, the star funnel,
-   the whip crack and both grab sites), and a dodged hit never spends
-   an Aegis charge. A hold already on him is NOT broken: while he is
-   rooted (tentacle grab / whip root) the button is inert. The 2s
-   cooldown ticks on the frame clock (dimFrame), so pause and the
-   draft hold freeze it like every other realm clock. Ghost Step's
-   proc dodge and the Aegis Shield are separate systems, untouched. */
+/* DODGE = SAMURAI ROLL (Jimmy, 2026-12-31; roll per his 2027-01-01
+   order): the realms' dodge button. A tap ROLLS him — a committed
+   traveling shoulder roll along his current drag-move vector (or his
+   last facing when he stands still). The roll lasts ~0.44s (the clay
+   realm roll's character) at 1.6x move speed, covering EXACTLY the
+   ground the old 0.22s × 3.2x dash covered, so the realms' spacing
+   and balance do not shift; while the roll burns he is UNTOUCHABLE —
+   contact, stars, whips and grab attempts all pass through (checked
+   in dimHurt, the contact block, the star funnel, the whip crack and
+   both grab sites), and a dodged hit never spends an Aegis charge. A
+   hold already on him is NOT broken: while he is rooted (tentacle
+   grab / whip root) the button is inert. The 2s cooldown ticks on
+   the frame clock (dimFrame), so pause and the draft hold freeze it
+   like every other realm clock. Ghost Step's proc dodge and the
+   Aegis Shield are separate systems, untouched. */
 function dimDodge() {
   var d = S && S.dim;
   if (!d || !d.active || d.dead || d.draftOpen || S.paused) return false;
   if ((d.dodgeCdT || 0) > 0 || (d.dodgeT || 0) > 0) return false;
-  if (d.grab || d.whipGrab) return false; /* rooted: a hold is never dodged out of */
+  if (d.grab || d.whipGrab) return false; /* rooted: a hold is never rolled out of */
   var vx = 0, vy = 0;
   if (dimDrag.active) { vx = dimDrag.x - d.px; vy = dimDrag.y - d.py; }
   else {
@@ -11199,7 +11383,7 @@ function dimDodge() {
   var l = Math.sqrt(vx * vx + vy * vy);
   if (l < 4) { vx = d.moveDirX || d.face || 1; vy = d.moveDirY || 0; l = Math.sqrt(vx * vx + vy * vy) || 1; }
   d.dodgeDirX = vx / l; d.dodgeDirY = vy / l;
-  d.dodgeT = 0.22; d.dodgeCdT = 2.0;
+  d.dodgeT = 0.44; d.dodgeDur = 0.44; d.dodgeCdT = 2.0;
   d.dodgeTrail = [];
   SFX.whoosh("slash"); /* the realms' own plain-<audio> slash pool — no new asset */
   return true;
@@ -12001,12 +12185,13 @@ function enterDimension(attempt, prevRoll) {
        Both live on the visit state, so they wipe with the visit's
        picks at survive-out like everything else here */
     aegisT: 0, aegisFlashT: 0,
-    /* DODGE (Jimmy, 2026-12-31): dodgeT = dash seconds left (he is
-       untouchable while it burns), dodgeCdT = the 2s cooldown left,
-       dodgeDir = the dash vector, dodgeTrail = the silver afterimage
+    /* DODGE = ROLL (Jimmy, 2026-12-31; roll 2027-01-01): dodgeT =
+       roll seconds left (he is untouchable while it burns), dodgeDur
+       = the roll's full length, dodgeCdT = the 2s cooldown left,
+       dodgeDir = the roll vector, dodgeTrail = the silver afterimage
        ghosts. All live on the visit state and tick on the frame
        clock, so pause and the draft hold freeze them. */
-    dodgeT: 0, dodgeCdT: 0, dodgeDirX: 1, dodgeDirY: 0, dodgeTrail: [],
+    dodgeT: 0, dodgeDur: 0.44, dodgeCdT: 0, dodgeDirX: 1, dodgeDirY: 0, dodgeTrail: [],
     /* VIEW SWITCH (?b=3483): viewM 1 = the 3/4 view, 0 = the game's
        own top-down; viewAnim/viewT/viewNext run the random seamless
        tilts; deaths holds the portal-death effects; hurtT34 is the
@@ -12883,7 +13068,7 @@ function dimFrame(ts) {
   d.lastPx = d.px; d.lastPy = d.py;
   d.moving34 = wdist34 > 0.02;
   if (wdist34 > 0) d.walkPh34 = (d.walkPh34 || 0) + wdist34 / 8.5;
-  /* DODGE: the dash, its 2s cooldown and the afterimage ghosts burn
+  /* DODGE: the roll, its 2s cooldown and the afterimage ghosts burn
      on this same frame clock — pause, the draft hold and the death
      hold all freeze them (this block sits below those early-outs) */
   if (d.dodgeCdT > 0) d.dodgeCdT = Math.max(0, d.dodgeCdT - dt);
@@ -12910,18 +13095,19 @@ function dimFrame(ts) {
     if (kx || ky) { var kl = Math.sqrt(kx * kx + ky * ky); tx = d.px + kx / kl * 999; ty = d.py + ky / kl * 999; }
   }
   if ((d.dodgeT || 0) > 0 && !d.grab && !d.whipGrab) {
-    /* DODGE DASH: while the dash burns he rides the dash vector at
-       ~3.2x his (modifier-carrying) move speed — the drag point is
-       ignored until the dash ends, and each step lays a silver
-       afterimage ghost on the trail */
+    /* ROLL: while the roll burns he rides the roll vector at 1.6x his
+       (modifier-carrying) move speed for ~0.44s — the same ground the
+       old dash's 3.2x × 0.22s covered (3.2 × 0.22 = 1.6 × 0.44) — the
+       drag point is ignored until the roll ends, and each step lays a
+       silver afterimage ghost on the trail */
     var dashStep = DIM_PLAYER_SPEED * (1 + 0.08 * abLvl("fastchoices")) * (1 + 0.12 * dimAbLvl("swift")) * d.scale * dt;
     if (dimAbLvl("adrenal") > 0 && d.hp < d.maxHp * 0.3) dashStep *= 1 + (0.2 + 0.1 * (dimAbLvl("adrenal") - 1));
     if (dimAbLvl("bloodrush") > 0 && d.rushT > 0) dashStep *= 1 + Math.min(5, d.rushStacks || 0) * (0.06 + 0.02 * (dimAbLvl("bloodrush") - 1));
-    dashStep *= 3.2;
+    dashStep *= 1.6;
     d.px += d.dodgeDirX * dashStep; d.py += d.dodgeDirY * dashStep;
     d.moveDirX = d.dodgeDirX; d.moveDirY = d.dodgeDirY;
     if (Math.abs(d.dodgeDirX) > 0.2) d.face = d.dodgeDirX > 0 ? 1 : -1;
-    (d.dodgeTrail = d.dodgeTrail || []).push({ x: d.px, y: d.py, life: 0.3 });
+    (d.dodgeTrail = d.dodgeTrail || []).push({ x: d.px, y: d.py, life: 0.3, max: 0.3 });
     d.px = Math.min(Math.max(d.px, 12), d.W - 12);
     d.py = Math.min(Math.max(d.py, 12), d.H - 12);
   }
@@ -13625,6 +13811,7 @@ function dim34Init() {
     walk1: L("data:image/webp;base64,UklGRoQBAABXRUJQVlA4THcBAAAv70BIEEdANGAZVSdpshcQDVhG1Uma6i9qAhBgBBiXi/71ZJj/kMBm24BA2kriv20Ax9W2K8oLeGn5uynJZ+wJ77gB51+BBpdgb4Wt3ez7v3v3DSYR/Z8AaLCLd///AKOsAHDlnYC4lp1wjK65aLj32e2avJ2zt/i1irj42/nswi3UkNwtUy+AscrBOedets2FsgGgQvR1yxYNYCw5uHjiGp/335fgzkwPskJSICy7l5WFtEw2VofJCu+99/5Iior3nqHZ0oQcFCNK3piJhlUlT4loE5JSYbaQ5Cnh/VFHoguZ8N6LxWTvcCFFxczYWEUe18JLfNC/LsvugQZrS714WN+rRqwfUh7W8Dn+9E4Y4qPKwR3LlcNC1leHh7Xw1srFYrJ0j7hVXlh9wAf9+xpdXFeQuXdSU1Qmq4ywFsk9ErMeAGbZsJaCgvI5Y8Cn+bfWo3oOSSkBoBxoPifIQUyis0hMlu7xXkdX2O2ffJZ/Xa682zvZLQUA"), walk2: L("data:image/webp;base64,UklGRooBAABXRUJQVlA4TH0BAAAv70BIEEdANGAZVSdpshcQDVhG1Uma6i9qAhBgBBiXi/71ZJj/kMBm24BA2kriv20gx7W1OYqeywypPyJC60PkJT/YQPMvoCd3PlbekTslq337H5l5MlJE/ycAGmzx7uMfYJAVAFbeCYi17IRjsOaiYQ+z2zS5P2Yv8XMVsfj98WjrZa0huUumXgBDlUszs3/LYmvZAFAh+n/JFg1gKLm0eOIcT/f7l+Dume5lhaRAePZOR0YvnEjPZGOx+BRCCDfkgyB7YfDySAiBa/dJT6LklbtijF6ZvEtEm5CUCveJJO8SIdyIhTefyEQIoQHZy0V0IrVjB9RydzbXkG9z4a0+tJ1bigIw1vs6P1SV+Do/fFmIju4W/3k4HA4/Hgiz5eOW5cBeGj7PcwNfs75A5F97eZPB4pqQ9soTq/fAFsvT+MHI6JWxrkVyi8R9BwD7DZLcMQ9rZuJJf/8CoDY9nv4tCPeJcTyL73A9nsn3r6i8XFhht1UyWDmeye0GoQQA"),
     chopR1: L("data:image/webp;base64,UklGRo4BAABXRUJQVlA4TIIBAAAv70BIEEdANGAZVSdpshcQDVhG1Uma6i9qAhBgBBiXi/71ZJj/kMBm24BA2kriv20Ax7XtuM2TmKHV71waP0gv6DkbiLkCB1pC0qdSWnfetyiSkkd+KEBE/ycA5lfC1f8/QGNWAEh6ZUBkzspwNDK70ZBlVrkkXBmTljQWx1P0EH61IhI+nk4yHsZJDDucb5mLHSLtBdBk2YiI/A6DjDO0nLYNADIE/4ZoowE0KRsJT7wCzGwg5mV+XPrC1TK7w4Uvcw7XsNRodL0shzMvax2pkZzT4RIWrq0mfnrv/Y6cC5ewzHnvOVbt7EmQfFPNQzpzoarkfiJoNDRzR5L7Ce93diTYkRPee1MS7EijoqrMbBu2usykPtV2fPVz2ot+sSbi0J+ldTj0fd9//4QX8kHifO0BU23HuyrzG4ZGwhPTmmo5EN5q5jWR5P+CNHMNAG0u0q2QqCrGaySxcTWi4xwucOHaajTS29UVAAakRma7ArRmpZHEaiUEV7d0SXq1dmI0AQ=="), chopR2: L("data:image/webp;base64,UklGRsgBAABXRUJQVlA4TLwBAAAv70BIEFegNAASNkyFRDPNaNVoADIqSVO94J79vzvUtG0EFcAzdeodwEN/GOY/AJBYMpJIiZQdf2878s9tQY5s23LVHEn0kW4EZKpLkat0YALwBkAnD8H5jx5D+FMgs9M/Tb2WnluyK6L/E4AVXAk3//4BerMCQPIbAyI1G8PRS3WjIa+zWTvZJj/7sBU5k/B2eyYisvHe+0MTkvrs49YC6EvJ0vtTEZGNzQBQJuiTTQbQF5DwJoL3+uer4sh4Z1ZIGghNbl8T2ZmGQTMnUhNZ3TJo/o1zzl2RtmPQkgHnHJeqUyWSFkELx4LkhaqxGLQmeRsJ1iI7S6DVJ5K8jTh3ZSQGfa0TGXHOFegAY6D5LQAMRYITaTSw1JoTi9uGFuEKTH6cM/dtx1zTMiAx7WF+rfsAMJqBQZNT5jdpDHoJq7YAcDeHf4d/vRIuEe4lbDaumZ/y8nJuCRCuo0uWTxH5u9v9/GXHopeaXy/4xyDEtfDE4h3yd7sTo/Jm/5Nj0MJYliK5RqLaAsC4QgKgQIvMMQ3v6Y8biqaQnc1oUXxcJ0FluwKMC5ImYtB4i9dpVyR3dUPym3rv5XqD5QQ="),
     chopL1: L("data:image/webp;base64,UklGRoQBAABXRUJQVlA4THgBAAAv70BIEEdANGAZVSdpshcQDVhG1Uma6i9qAhBgBBiXi/71ZJj/kMBm24BA2kriv20AxwElq80AF2Aqu0RD3K8yzgm8J0hEjpDaHbWrcG+G2eVX8ISliP5PAMFzzfaboIJ2+ICqOZ128tCqeU7k4NkLVKjZzlXzMrFBtYKaZ28P7itImEHtpH7M42G4sg0k5uCGDNUqA4/7/sLM/MpS0JqPvcn/YTqBVn6kJRI9J9h+pRS0+uOLiPKYtPXHF1HIpVqhhxlgxQzLasSNDmZw5BSnagsXRDSX6iPGGD98IiVwtCI6jjZeBM0s8qka3TAS3XdVSQeNR5y+q6q2khkvolO1lTlBQ7WV2fHClCXCQpe6BpESIvxfsJKIK/4bRJiqPwv5s3+7rutuIJGIK16Rb1hJ7Nw3EbYLAJksyT5f2cA3I0GzV0RETRYROSOhseQ/9TCDj9yNjzb4SKso3SNSno5QVlwhatCjoux4UXNicX6yaDypOf3sBBQB"), chopL2: L("data:image/webp;base64,UklGRsoBAABXRUJQVlA4TL4BAAAv70BIEFegNAASNkyFRDPNaNVoADIqSVO94J79vzvUtG0EFcAzdeodwEN/GOY/AJBYMpJIiZQdf2878s9tQYps23LdHEnukS5yg1RHNlflOiPwG0DaISQ4QcJGFg00C/7T1Gt/A94tJRXR/wnAxm4v/n8ENTjBFaqXdJzIqtVLScshxRub0ct+bofM/rcl2oD8mud5vhUReV0W8b/aEe/bEm1FbkVEfs+zrHM1OLaVLLxEJuEI1y8AgVvxZ2hwrCvXpOEOp7V2abQhmTSx1MBoY5GTkapjHNkaENUX55x7TCFpFrT4SOra+XOQrcUgP6i66DwkzcGkxV30sypLtpbixYWfVVVHFrcIwJTBRaqO3NfWTqiOzN4CwJBC0kAEC5DE2jp8+p74MUJVSwGDpUg0Gx1QKv4pCwADkpiHbOuf+JsVAF3vyY+f/u/+cwAYSPE3FuDP+3tS/Fezsds9iBQJc10OgCW4QXSp+C/fE0P7W7n+7nZIn3KpjilhHGT9yvu/K5of6zxku0HSAcDA7Nse3rgOiUMGHNPKNWk0shqQDtmHbRIUthfq71DcaGA/hwDZGgZJ3UDZ+17St07sIQ=="),
+    roll1: L("data:image/webp;base64,UklGRiwBAABXRUJQVlA4TCABAAAv70BIED9AJEAatMIBs1ckEiANWuGA1X8SamAGzfsIwPxHIkotAEQ7v20HyNG2N04+m3DWT7zuaIc749/QACqApAJIcgnb/+hXJP9OEf2fAOz9v/f//paG5O0/APQKYKhcgRhqqTmo+UxnGOpzt5QpexVkjQGgwiXJ03RJRPQSQgjHGgMwJbmrkL5l1hgAiigO4YKI6EVTDDZbyBXEkK0ymEebXjALJL8kONYXLmYeI2stZz/5wiPtYEsF55bMzKO1vqW+ePa9agvfsW649/4zsHygQm64pt6wMfOdc84tK+CT/4t5f5VXzPW1gzjUW3BLFQGguwN8mdtNTkhWIIMtTCGuxcybRHLnAHC9gQRAYo62hgpnmzsMldf6ejc36E0="), roll2: L("data:image/webp;base64,UklGRu4AAABXRUJQVlA4TOEAAAAv70BIED9AJmCZ9NolAhUQCZAGrZKcwC/JRDAE+DPZBNC/mAzzH4oAwVzUyeK/WXAc23abPI8bQCu24g9U8F2BESVQQKaA2P8oOBEfQRH9nwBk/2f/Z//njY5M+PcPw1pJVp8+pNVAtOQMKy2nqSpfSPuNTLggCSvifF5xbkol4kfiy/CshWjJE0FeEambLJyjDSstu+SqFVVlBwDtiNQJ8bQSt/BdF09xrqIS1XlCsOIJwHZ0vMYP+zBu5vcGAN2NjTFmxRiA7Sh4IAuTPKGVAgBsE1XFbX7D3c33V/Y/OwMA"), roll3: L("data:image/webp;base64,UklGRk4BAABXRUJQVlA4TEIBAAAv70BIEEdANGAZVSdpshcQDVhG1Uma6i9qAhBgBBiXi/71ZJj/kMBm24BA2kriv20Ax7ZtN82V5NDqdZRaz8s9i+vQ2xoBaQjuXcktHfPW5/9PhktwRP8nAP/+/ye1hYvbP0AtKwAsvRAQW2chHLWtXTRsM4urJotldBd+VhELL5ZL63d9DYntIvUCqLMMzMx+u876sgEgQ/CvixYNoE4ZWHjFJ0lWmrHGIaMFwqNLWRmRHsk1q0PjiV9t27Zv5EaQlVy0bcu++0hPguSLe9xklvhOyoJnJb9XBGfrVAv38WxThWK26e8kWQlC49E/4fmGMFo+3plYAcrhfWYWiln41dO1owQ884jZKwCoLXzzpbbwFm3t+Qx9UWk8M/q5SApDrNy4lwAwvEISbCJK5ByusFQBWa0ru/h8hr17a8TSi6se"),
     white: L("data:image/webp;base64,UklGRqoAAABXRUJQVlA4TJ0AAAAv70BIEA8w+FM///Mf8HAc23abPPJSJbgUlWaVRikqwUvyJWfefLGK6P8EyN5Kaj7amVIAJnZUriY3uDnyYnUrNyAWASJXqinaXcsyw9sBXOlsKIAjOx6chEpvQsUjUmTwaIVRnNBi6mNJFmhnSnmk19+ItDSo0z/J4SLrCpMQYVFjRAKyVMh67i9LakMagqTXFWASJk//WSsgh4mZAA==")
   };
 }
@@ -14035,6 +14222,13 @@ function dimDrawBossSpr34(d, nowMs) {
 }
 function dim34HeroFrame(d, nowMs) {
   if (!DIM34_IMG) return null;
+  if ((d.dodgeT || 0) > 0) {
+    /* ROLL (Jimmy, 2027-01-01): mid-roll he wears the roll frames —
+       entry, tucked ball, exit — keyed on the roll's own progress
+       (the top-down-world demo's timing: ~27% / ~73% cuts) */
+    var rp = 1 - d.dodgeT / (d.dodgeDur || 0.44);
+    return DIM34_IMG["roll" + (rp < 0.27 ? "1" : rp < 0.73 ? "2" : "3")];
+  }
   if (d.slashAnim > 0) {
     var side = d.chopSide34 < 0 ? "L" : "R";
     return DIM34_IMG["chop" + side + (d.slashAnim > 0.09 ? "1" : "2")];
@@ -14626,7 +14820,9 @@ $("pauseQuitBtn").addEventListener("click", function () { quitToTitle(); });
 document.addEventListener("visibilitychange", function () { if (document.hidden) pauseGame(); });
 $("startBtn").addEventListener("click", function () { ac(); newRun(false); });
 var pendingNG = false, pendingTent = false, pendingBisha = null, pendingBishaAt = 0;
-$("saveRunBtn").addEventListener("click", function () { saveRun(); });
+$("saveRunBtn").addEventListener("click", function () { openSaveScreen(); }); /* the button opens the save screen now (Jimmy, 2027-01-01) — the write itself happens on the screen's SAVE */
+$("saveDoBtn").addEventListener("click", function () { closeSaveScreen(true); });
+$("saveCancelBtn").addEventListener("click", function () { closeSaveScreen(false); });
 $("continueBtn").addEventListener("click", function () { continueRun(); });
 $("eraseSaveBtn").addEventListener("click", function () { eraseSave(); });
 $("againBtn").addEventListener("click", function () { ac(); newRun(true); });
@@ -15627,7 +15823,7 @@ window.SB_DEBUG = {
   hordeDue: function () { hordeAtkNextAt = Date.now(); },
   hordeAtkState: function () { return { busy: hordeAtkBusy, nextInMs: hordeAtkNextAt > 0 ? Math.max(0, hordeAtkNextAt - Date.now()) : hordeAtkNextAt, mist: mistZoneActive(), frost: frostZoneActive() }; },
   state: function () { return S; },
-  saveWrite: function () { saveRun(); return loadSave(); },
+  saveWrite: function () { writeSave(); return loadSave(); },
   saveData: function () { return loadSave(); },
   saveBtn: function () { var b = $("saveRunBtn"); return b ? { display: b.style.display, text: b.textContent } : null; },
   saveContinue: function () { continueRun(); return true; },
@@ -16414,11 +16610,15 @@ window.SB_DEBUG = {
         var wrap = document.getElementById("d7layer"); if (wrap) wrap.style.display = "none";
       };
       window.__D7_PAUSE = function () {
-        chaseBank = { chase: !vidChase.paused && !vidChase.ended, chomp: !vidChomp.paused && !vidChomp.ended, mus: !musTrack.paused, steps: !stepsEl.paused };
+        chaseBank = { chase: !vidChase.paused && !vidChase.ended, chomp: !vidChomp.paused && !vidChomp.ended, mus: !musTrack.paused, steps: !stepsEl.paused,
+          whoosh: !whooshEl.ended && (whooshEl.currentTime > 0 || !whooshEl.paused), clang: !clangEl.ended && (clangEl.currentTime > 0 || !clangEl.paused), grab: !grabEl.ended && (grabEl.currentTime > 0 || !grabEl.paused) }; /* ?b=3499: the QTE one-shots bank too — they used to play straight through the pause */
         try { vidChase.pause(); } catch (e) {}
         try { vidChomp.pause(); } catch (e) {}
         try { musTrack.pause(); } catch (e) {}
         try { stepsEl.pause(); } catch (e) {}
+        try { whooshEl.pause(); } catch (e) {}
+        try { clangEl.pause(); } catch (e) {}
+        try { grabEl.pause(); } catch (e) {}
         stopHum();
       };
       /* TWO-STAGE resume (Jimmy, 2026-12-29 — music lost after pause):
@@ -16438,6 +16638,9 @@ window.SB_DEBUG = {
         if (bank.chomp) { var p2 = vidChomp.play(); if (p2 && p2.catch) p2.catch(function () {}); }
         if (bank.mus) { var p3 = musTrack.play(); if (p3 && p3.catch) p3.catch(function () { if (finalCall && window.__SB_ARM_RESCUE) window.__SB_ARM_RESCUE(); }); }
         if (bank.steps) { var p4 = stepsEl.play(); if (p4 && p4.catch) p4.catch(function () {}); }
+        if (bank.whoosh) { var p5 = whooshEl.play(); if (p5 && p5.catch) p5.catch(function () {}); }
+        if (bank.clang) { var p6 = clangEl.play(); if (p6 && p6.catch) p6.catch(function () {}); }
+        if (bank.grab) { var p7 = grabEl.play(); if (p7 && p7.catch) p7.catch(function () {}); }
       };
       document.getElementById("d7-retry-btn").addEventListener("click", function () {
         /* the EATEN card's FIGHT HER AGAIN (Jimmy's original design,
