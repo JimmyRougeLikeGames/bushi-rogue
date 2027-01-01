@@ -1312,6 +1312,38 @@
   box-shadow: 0 0 22px rgba(255,180,0,.35), 0 8px 20px rgba(0,0,0,.6); cursor: pointer; }
 #bishaBtn:disabled { opacity: .45; box-shadow: none; }
 #bishaBtn:active { transform: scale(.96); }
+/* ?b=3451 VS-BOARD UI LAW (Jimmy, 2027-01-01): the filmed game's
+   choices and HUD must NEVER show on any Vampire Survivors board —
+   dimension visits, Dungeon 6, the clay realm. #realm-root forms no
+   stacking context above the filmed chrome and #dimLayer only covers
+   z<40, so the guard is explicit: body.vsSeat is on for EVERY VS
+   board (set in enterDimension and at the clay door, removed by
+   dimSurvive / the 7th shadow death / stopFinale) and hides the
+   complete filmed-UI set; body.claySeat adds the clay-only set (the
+   dimension's own layers and entry cards, the gold pause — the clay
+   realm has no pause — and the filmed stage itself). VS-native HUDs
+   live inside #dimLayer / #realm-root and are never in these lists;
+   #muteBtn (the global sound toggle the realm music obeys) and
+   #saveRunBtn (its Dungeon 6 Level 1 window is a standing save law,
+   and its window logic never opens in the clay realm) stay out. */
+body.vsSeat #hud, body.vsSeat #radarWrap, body.vsSeat #bossIcons,
+body.vsSeat #chips, body.vsSeat #stolenChips, body.vsSeat #banner,
+body.vsSeat #centerMsg, body.vsSeat #abilityReadout, body.vsSeat #blockedFlash,
+body.vsSeat #archText, body.vsSeat #cardStack, body.vsSeat #blockBtn,
+body.vsSeat #blockArrow, body.vsSeat #bossTitle, body.vsSeat #soloScreen,
+body.vsSeat #bloodMoon, body.vsSeat #fogDrift, body.vsSeat #themeTint,
+body.vsSeat #bossTint, body.vsSeat #rain, body.vsSeat #letterTop,
+body.vsSeat #letterBot, body.vsSeat #tentFx, body.vsSeat #starShatter,
+body.vsSeat #noticeScreen, body.vsSeat #titleScreen, body.vsSeat #draftScreen,
+body.vsSeat #stealScreen, body.vsSeat #pickScreen, body.vsSeat #overScreen,
+body.vsSeat #completeScreen, body.vsSeat #bishaBtn, body.vsSeat #bossFx,
+body.vsSeat #zoneLayer, body.vsSeat #sliceFx, body.vsSeat #scratch,
+body.vsSeat #blurTrans, body.vsSeat #bossHitVignette, body.vsSeat #bossAura,
+body.vsSeat .shieldFly, body.vsSeat .shieldShard, body.vsSeat .bleedFloat,
+body.vsSeat .smokePuff, body.vsSeat .starSlash { display: none !important; }
+body.claySeat #dimLayer, body.claySeat #mysticLayer, body.claySeat #teleFlash,
+body.claySeat #realmBlack, body.claySeat #parallaxLayer, body.claySeat #pauseBtn,
+body.claySeat #film, body.claySeat #samCenter { display: none !important; }
 /* the statue flash: Jimmy's own uploaded photo, strobing over the
    live game exactly like the chase grab-flash — pointer-events none,
    sized to stay clear of the top HUD strip and its clocks */
@@ -10320,6 +10352,12 @@ function resumeCycle() {
   kfStart(); /* the karate foley layer resumes with it, on the same terms */
 }
 function startCycle() {
+  /* ?b=3451: a VS board owns the screen — a filmed cycle must never
+     ignite inside one (the realm jump's pending startCycle timer did
+     exactly that inside the Kali board, choices and all). Every
+     legitimate cycle start happens with the seat guard off: newRun
+     runs stopFinale before it arms this timer. */
+  if (window.__realmOn || document.body.classList.contains("vsSeat")) return;
   S.cycleTime = 0;
   /* DIMENSION STRIKE (per-dungeon): THIS dungeon gets its own
      strike, rolled now as its horde phase begins — a strike point
@@ -11478,6 +11516,50 @@ var PARALLAX_FILMS = [
 ];
 var parallaxGen = 0;
 var parallaxStep = ""; /* rig witness: black / title / film0..2 / endcard / done */
+/* ?b=3451 VS-BOARD SEAT GUARD (Jimmy, 2027-01-01: the filmed game's
+   choices and HUD must never show on ANY Vampire Survivors board —
+   dimension visits, Dungeon 6, clay realm alike). The CSS law at
+   body.vsSeat / body.claySeat does the hiding; these are its doors.
+   vsSeatOn rides enterDimension (every strike visit and every
+   Dungeon 6 board), vsSeatOff rides dimSurvive, the 7th shadow
+   death, and stopFinale below — the chokepoint every run reset,
+   quit, continuation entry and Kali kill already funnels through,
+   so the filmed game always comes back to a clean title/run state
+   with nothing double-hidden. */
+function vsSeatOn() { document.body.classList.add("vsSeat"); }
+function vsSeatOff() { document.body.classList.remove("vsSeat"); }
+function claySeatOff() { document.body.classList.remove("claySeat"); }
+/* entering the clay realm the filmed run must be DEAD, not merely
+   covered: its pending cycle timer is what resurrected the whole
+   Dungeon 1 presentation (choices, countdown, surge, banner) inside
+   the Kali board on the realm-jump route. Kill its timers and beds,
+   park its stage and shield, and let the claySeat CSS hold every
+   filmed element off the board for as long as the realm is up. */
+function hideFilmedSeat() {
+  _pClearAllTimers();
+  cancelBossCombo();
+  bedStop(); kfStop(); crackStop(); growlStop();
+  hideSoloScreen();
+  hideBlurTransition();
+  tentFxHide();
+  var bb = $("blockBtn"); if (bb) bb.style.display = "none";
+  var ba = $("blockArrow"); if (ba) ba.style.display = "none";
+  var cs = $("cardStack"); if (cs) cs.style.display = "none";
+  try { film.pause(); } catch (e) {}
+  try { if (samEl) samEl.pause(); } catch (e) {}
+  updatePauseBtn(); /* every caller has phase "clayrealm" set already: the gold pause is ineligible in the realm and goes off */
+}
+/* THE ONE DOOR into the Mystic Clay Realm — the finale handoff, the
+   eaten refight, the dice win and the realm jump all come through
+   here: realm root on, seat guard on, filmed seat torn down. */
+function clayRealmShow() {
+  var R = document.getElementById("realm-root");
+  if (R) R.classList.add("on");
+  window.__realmOn = true;
+  document.body.classList.add("vsSeat");
+  document.body.classList.add("claySeat");
+  hideFilmedSeat();
+}
 /* tear down the whole Dungeon 7 finale (chase layer + clay realm)
    whenever the run resets — a new run or a quit to title never
    inherits a chase still running or a realm still on screen */
@@ -11487,6 +11569,7 @@ function stopFinale() {
   var dl = $("d7layer"); if (dl) dl.style.display = "none";
   var rr = document.getElementById("realm-root"); if (rr) rr.classList.remove("on");
   window.__realmOn = false;
+  vsSeatOff(); claySeatOff(); /* ?b=3451: leaving the VS seats restores the filmed game */
 }
 function parallaxAbort() {
   parallaxGen++;
@@ -11923,6 +12006,7 @@ function enterDimension(attempt, prevRoll) {
   if (abHeal > 0) S.dim.hp = Math.min(S.dim.maxHp, S.dim.hp + abHeal);
   S.phase = "dimension";
   hideBlurTransition(); /* the dimension takes the stage: no blur transition rides in */
+  vsSeatOn(); /* ?b=3451: every VS board (strike visits + Dungeon 6) hides the filmed UI set */
   $("dimLayer").style.display = "block";
   dimSizeCanvas();
   var d = S.dim;
@@ -13350,6 +13434,7 @@ function dimDie() {
       if (dimRaf) { cancelAnimationFrame(dimRaf); dimRaf = 0; }
       d.active = false;
       $("dimLayer").style.display = "none";
+      vsSeatOff(); /* ?b=3451: the run is over — the filmed game is restored for the RUN OVER flow */
       S.deathCause = "THE DIMENSION CLAIMS YOU \u2014 7 DEATHS IN HER REALMS";
       doDeath();
     }, 1600);
@@ -13385,6 +13470,7 @@ async function dimSurvive() {
   dimRenderAbChips();
   if (dimRaf) { cancelAnimationFrame(dimRaf); dimRaf = 0; }
   $("dimLayer").style.display = "none";
+  vsSeatOff(); /* ?b=3451: the visit is over — the filmed game is restored (the finale branch re-enters via enterDimension, which re-arms the guard) */
   dimMsgHide();
   film.style.opacity = ""; film.style.transform = ""; film.style.transition = "";
   setFilm(CLIPS.hordeIdle, { loop: true }); /* beginning-loop law: back into horde gameplay the stage restores to the horde's own standing film, never CLIPS.idle */
@@ -14430,18 +14516,14 @@ function stopContinuation() {
   contTapHint.classList.remove("on");
 }
 function enterBoard16Refight() {
-  var R = document.getElementById("realm-root");
-  if (R) R.classList.add("on");
   S.phase = "clayrealm";
-  window.__realmOn = true;
+  clayRealmShow(); /* ?b=3451: the one clay door — realm on, filmed seat hidden + torn down */
   if (window.__MCR_ENTER_BOARD16) window.__MCR_ENTER_BOARD16();
 }
 function enterKaliBoard() {
   if (S) S.bishaGranted = true; /* BISHAMONTEN is granted on entering her board */
-  var R = document.getElementById("realm-root");
-  if (R) R.classList.add("on");
   S.phase = "clayrealm";
-  window.__realmOn = true;
+  clayRealmShow(); /* ?b=3451: the one clay door — realm on, filmed seat hidden + torn down */
   if (window.__MCR_ENTER_KALI) window.__MCR_ENTER_KALI();
 }
 /* ---------- the dice (ported from the approved demo) ---------- */
@@ -14748,10 +14830,8 @@ function jumpTo(dest) {
   if (dest === "clay") {
     _pClearAllTimers();
     var ns2 = document.getElementById("noticeScreen"); if (ns2) ns2.style.display = "none";
-    var R = document.getElementById("realm-root");
-    if (R) R.classList.add("on");
     S.phase = "clayrealm";
-    window.__realmOn = true;
+    clayRealmShow(); /* ?b=3451: the one clay door — realm on, filmed seat hidden + torn down */
     if (window.__MCR_ENTER) window.__MCR_ENTER();
     return;
   }
@@ -15584,9 +15664,8 @@ window.SB_DEBUG = {
         state = "realm";
         stage.style.display = "none";
         document.getElementById("d7layer").style.display = "none";
-        document.getElementById("realm-root").classList.add("on");
         if (window.SB) { SB.phase = "clayrealm"; if (typeof updatePauseBtn === "function") updatePauseBtn(); }
-        window.__realmOn = true;
+        if (typeof clayRealmShow === "function") clayRealmShow(); /* ?b=3451: the one clay door — realm on, filmed seat hidden + torn down */
         if (window.__MCR_ENTER) window.__MCR_ENTER();
       }
 
