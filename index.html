@@ -13886,11 +13886,21 @@ async function dimSurvive() {
      moment runs outside this engine (the frame loop is not live), so
      a switch can never fire through it; her Level 16 fight holds the
      tilt for the whole duel (dimViewUpdate).
-   - HIS FIGURE: the 3/4 samurai (flesh face, black topknot, the
-     gen_hero34 pose set, side-following chops, the silver slice arc)
-     in BOTH views, unmorphed during switches, at a RENDERED 1.10x
+   - HIS FIGURE (?b=3547 — Jimmy's new ruling, superseding the
+     both-views 3/4 figure this section shipped with): his drawn
+     figure FOLLOWS THE VIEW. In the 3/4 view he is the 3/4 samurai
+     (flesh face, black topknot, the gen_hero34 pose set,
+     side-following chops, the silver slice arc) at a RENDERED 1.10x
      the standard zombie's visible height — solved by rendered
-     height in this engine's own units (see DIM34_HERO_H).
+     height in this engine's own units (see DIM34_HERO_H). In the
+     top-down view he is the game's own overhead figure again —
+     the pre-?b=3483 seat's samurai from above (dimDrawHeroTop34) —
+     the two forms crossfading with the tilt exactly like the
+     zombies and HER. Only the drawn figure changes: position, HP,
+     shards, cooldowns and enemies are identical across the morph.
+     The top-down ROLL wears the dash-era overhead treatment (the
+     figure never tumbles from above; silver afterimage ghosts
+     trail the roll) — the overhead seat never had roll frames.
    - PORTAL DEATHS: every zombie kill breaks into chunks off the
      victim's current figure and spirals into a violet portal
      (~0.8s, ring-flash close) in both views. BLACK never portals;
@@ -14361,14 +14371,96 @@ function dim34HeroFrame(d, nowMs) {
   if (d.moving34) return DIM34_IMG["walk" + (Math.floor(d.walkPh34 || 0) % 2 === 0 ? "1" : "2")];
   return DIM34_IMG["idle" + (Math.floor(nowMs / 700) % 2 === 0 ? "1" : "2")];
 }
-function dimDrawHero34(d, nowMs) {
+/* ---------------- HIS FIGURE FOLLOWS THE VIEW (?b=3547) ----------------
+   Jimmy's ruling (2027-01-02): "in the real games automatically
+   when 3/4 and top down world switches, make samurai in top down
+   world stay top down." The top-down form is the game's own
+   overhead figure — the pre-?b=3483 seat's painter, restored below
+   (dimDrawHeroTop34) — and the two forms crossfade with the tilt
+   exactly like the zombies and HER (dimDrawBoss34's pattern).
+   Only the drawn figure changes. */
+function dimDrawHeroTop34(d, nowMs) {
   var ctx = dimCtx;
-  if (!DIM34_IMG) dim34Init();
+  var px = Math.round(d.px), py = Math.round(d.py);
+  var fade = ctx.globalAlpha; /* the dispatcher's (1 - viewM) */
+  var invis = d.invisT > 0 ? 0.35 : 1;
+  /* DODGE afterimage: silver ghosts of his overhead figure along
+     the roll path — the dash-era treatment: from above the figure
+     itself never tumbles, the ghosts carry the motion (the
+     overhead seat never had roll frames; ?b=3547) */
+  if (d.dodgeTrail) for (var i = 0; i < d.dodgeTrail.length; i++) {
+    var gt = d.dodgeTrail[i], ga = Math.max(0, gt.life / (gt.max || 0.3));
+    ctx.globalAlpha = fade * ga * 0.5;
+    ctx.fillStyle = "#aebdd2"; ctx.fillRect(Math.round(gt.x) - 8, Math.round(gt.y) - 7, 16, 15);
+    ctx.fillStyle = "#e8eef5"; ctx.fillRect(Math.round(gt.x) - 8, Math.round(gt.y) - 7, 16, 4);
+  }
+  /* the samurai from above: black robes, topknot, sleeve daggers —
+     the pre-?b=3483 seat's figure, rect for rect */
+  ctx.globalAlpha = fade * invis;
+  ctx.fillStyle = "rgba(0,0,0,.45)"; ctx.fillRect(px - 8, py + 7, 16, 4);
+  ctx.fillStyle = "#101014"; ctx.fillRect(px - 8, py - 7, 16, 15);           /* robes */
+  ctx.fillStyle = "#1d1d26"; ctx.fillRect(px - 8, py - 7, 16, 4);
+  ctx.fillStyle = "#c8a06a"; ctx.fillRect(px - 4, py - 5, 8, 6);              /* head */
+  ctx.fillStyle = "#0a0a0c"; ctx.fillRect(px - 2, py - 9, 4, 4);              /* topknot */
+  ctx.fillStyle = "#3d3d4d"; ctx.fillRect(px - 8, py + 1, 16, 2);             /* sash line */
+  /* the hurt flash: a white wash over the overhead figure, the
+     same read the 3/4 form gets from its white sprite */
+  if (d.hurtT34 > 0) {
+    ctx.globalAlpha = fade * invis * Math.min(1, d.hurtT34 / 0.25) * 0.45;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(px - 8, py - 7, 16, 15); ctx.fillRect(px - 4, py - 5, 8, 6); ctx.fillRect(px - 2, py - 9, 4, 4);
+    ctx.globalAlpha = fade * invis;
+  }
+  /* sleeve daggers + slash arc: a bold bright white arc swipe on
+     the slash side, fading over the slash anim */
+  ctx.fillStyle = "#dfe6ee";
+  if (d.slashAnim > 0) {
+    var dir2 = d.chopSide34 || d.slashSide, arcA = Math.max(0, d.slashAnim / 0.18);
+    var arcR = dimSlashReach(d) * 0.82;
+    ctx.globalAlpha = fade * invis * arcA;
+    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 4; ctx.lineCap = "round";
+    ctx.beginPath();
+    if (dir2 > 0) ctx.arc(px, py, arcR, -1.15, 1.15); else ctx.arc(px, py, arcR, Math.PI - 1.15, Math.PI + 1.15);
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(190,215,255,.8)"; ctx.lineWidth = 2;
+    ctx.beginPath();
+    if (dir2 > 0) ctx.arc(px, py, arcR * 0.78, -1.0, 1.0); else ctx.arc(px, py, arcR * 0.78, Math.PI - 1.0, Math.PI + 1.0);
+    ctx.stroke();
+    ctx.globalAlpha = fade * invis;
+    ctx.fillStyle = "#dfe6ee";
+  }
+  ctx.fillRect(px + (d.face > 0 ? 8 : -11), py - 2, 4, 2);
+  ctx.fillRect(px + (d.face > 0 ? -11 : 8), py + 3, 4, 2);
+  /* AEGIS SHIELD (dimension): the same violet emblem the 3/4 form
+     wears, re-anchored to the overhead figure's right shoulder */
+  if (dimAbLvl("aegis") > 0) {
+    var ax = px + 13, ay = py - 9;
+    var ready = (d.aegisT || 0) <= 0;
+    var pulse = ready ? (0.75 + 0.25 * Math.sin(nowMs / 180)) : 0.5;
+    ctx.save();
+    if ((d.aegisFlashT || 0) > 0) { ctx.globalAlpha = fade * d.aegisFlashT / 0.3 * 0.5; ctx.fillStyle = "#c9a6ff"; ctx.beginPath(); ctx.arc(ax, ay, 12, 0, 6.29); ctx.fill(); }
+    ctx.globalAlpha = fade * pulse;
+    ctx.fillStyle = ready ? "#8a5cff" : "#4a3a6e";
+    ctx.beginPath(); ctx.moveTo(ax, ay - 6); ctx.lineTo(ax + 5, ay - 4); ctx.lineTo(ax + 5, ay + 2); ctx.quadraticCurveTo(ax + 5, ay + 6, ax, ay + 8); ctx.quadraticCurveTo(ax - 5, ay + 6, ax - 5, ay + 2); ctx.lineTo(ax - 5, ay - 4); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = ready ? "#d9c2ff" : "#6a5a8e"; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = "#0d0a18"; ctx.fillRect(ax - 2, ay - 2, 4, 3);
+    ctx.fillStyle = "#e8ddff"; ctx.fillRect(ax - 1, ay - 1, 1, 1); ctx.fillRect(ax + 1, ay - 1, 1, 1);
+    ctx.restore();
+    if (!ready) {
+      var total = aegisRecharge(d), frac = total > 0 ? 1 - (d.aegisT || 0) / total : 1;
+      ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(ax - 6, ay + 10, 12, 2);
+      ctx.fillStyle = "#b18cff"; ctx.fillRect(ax - 6, ay + 10, Math.round(12 * Math.max(0, Math.min(1, frac))), 2);
+    }
+  }
+  ctx.globalAlpha = fade;
+}
+function dimDrawHero34x(d, nowMs) {
+  var ctx = dimCtx, m = d.viewM;
   var px = Math.round(d.px), feetY = Math.round(d.py) + 8;
-  var HH = dim34HeroH(d), HW = HH * (240 / 290);
-  var alpha = d.invisT > 0 ? 0.35 : 1;
-  var chestY = feetY - HH * 0.55;
-  /* STAR MENDER materialize burst (kept from the top-down figure) */
+  var HH = dim34HeroH(d), chestY = feetY - HH * 0.55;
+  /* STAR MENDER materialize burst: an effect ring, not the figure —
+     drawn once, the same in both views (it lived in dimDrawHero34
+     before ?b=3547) */
   if (d.matT > 0) {
     var mp = 1 - d.matT / 0.7;
     ctx.save();
@@ -14379,12 +14471,31 @@ function dimDrawHero34(d, nowMs) {
     for (var mi = 0; mi < 6; mi++) { var ma = mi * 1.047 + mp * 2, mr = 6 + mp * 22; ctx.fillRect(px + Math.cos(ma) * mr - 1, chestY + Math.sin(ma) * mr - 1, 2, 2); }
     ctx.restore();
   }
+  if (m < 0.99) {
+    ctx.save();
+    ctx.globalAlpha = 1 - m;
+    var sqh = 0.82 + 0.18 * (1 - m);
+    ctx.translate(d.px, d.py); ctx.scale(sqh, sqh); ctx.translate(-d.px, -d.py);
+    dimDrawHeroTop34(d, nowMs);
+    ctx.restore();
+  }
+  if (m > 0.01) dimDrawHero34(d, nowMs);
+}
+function dimDrawHero34(d, nowMs) {
+  var ctx = dimCtx;
+  if (!DIM34_IMG) dim34Init();
+  var px = Math.round(d.px), feetY = Math.round(d.py) + 8;
+  var HH = dim34HeroH(d), HW = HH * (240 / 290);
+  var alpha = (d.invisT > 0 ? 0.35 : 1) * (d.viewM == null ? 1 : d.viewM); /* the 3/4 form fades in with the tilt (?b=3547) */
+  var chestY = feetY - HH * 0.55;
+  /* (the STAR MENDER materialize burst is drawn once by the
+     dispatcher, dimDrawHero34x — the same in both views, ?b=3547) */
   /* dodge ghosts: his white silhouette at the dash's fading steps */
   if (d.dodgeTrail && d.dodgeTrail.length && dim34Ready(DIM34_IMG.white)) {
     for (var gi = 0; gi < d.dodgeTrail.length; gi++) {
       var gt = d.dodgeTrail[gi], ga = Math.max(0, Math.min(1, gt.life / gt.max));
       ctx.save();
-      ctx.globalAlpha = ga * 0.5;
+      ctx.globalAlpha = ga * 0.5 * (d.viewM == null ? 1 : d.viewM);
       ctx.drawImage(DIM34_IMG.white, gt.x - HW / 2, gt.y + 8 - HH + HH * 5 / 290, HW, HH);
       ctx.restore();
     }
@@ -14392,7 +14503,7 @@ function dimDrawHero34(d, nowMs) {
   /* ground shadow */
   ctx.fillStyle = "rgba(0,0,0,.45)";
   ctx.beginPath(); ctx.ellipse(px, feetY + 1, HW * 0.30, 3, 0, 0, 6.29); ctx.fill();
-  /* the figure — the 3/4 samurai, the same in both views, unmorphed */
+  /* the figure — the 3/4 samurai, the 3/4 view's form (?b=3547) */
   var img = dim34HeroFrame(d, nowMs);
   if (dim34Ready(img)) {
     ctx.save();
@@ -14438,8 +14549,8 @@ function dimDrawHero34(d, nowMs) {
     var ready = (d.aegisT || 0) <= 0;
     var pulse = ready ? (0.75 + 0.25 * Math.sin(nowMs / 180)) : 0.5;
     ctx.save();
-    if ((d.aegisFlashT || 0) > 0) { ctx.globalAlpha = d.aegisFlashT / 0.3 * 0.5; ctx.fillStyle = "#c9a6ff"; ctx.beginPath(); ctx.arc(ax, ay, 12, 0, 6.29); ctx.fill(); ctx.globalAlpha = 1; }
-    ctx.globalAlpha = pulse;
+    if ((d.aegisFlashT || 0) > 0) { ctx.globalAlpha = d.aegisFlashT / 0.3 * 0.5 * (d.viewM == null ? 1 : d.viewM); ctx.fillStyle = "#c9a6ff"; ctx.beginPath(); ctx.arc(ax, ay, 12, 0, 6.29); ctx.fill(); ctx.globalAlpha = 1; }
+    ctx.globalAlpha = pulse * (d.viewM == null ? 1 : d.viewM);
     ctx.fillStyle = ready ? "#8a5cff" : "#4a3a6e";
     ctx.beginPath(); ctx.moveTo(ax, ay - 6); ctx.lineTo(ax + 5, ay - 4); ctx.lineTo(ax + 5, ay + 2); ctx.quadraticCurveTo(ax + 5, ay + 6, ax, ay + 8); ctx.quadraticCurveTo(ax - 5, ay + 6, ax - 5, ay + 2); ctx.lineTo(ax - 5, ay - 4); ctx.closePath(); ctx.fill();
     ctx.strokeStyle = ready ? "#d9c2ff" : "#6a5a8e"; ctx.lineWidth = 1; ctx.stroke();
@@ -14686,7 +14797,7 @@ function dimDraw(d) {
       if (d.viewM < 0.99) { ctx.save(); ctx.globalAlpha = 1 - d.viewM; var sqz = 0.82 + 0.18 * (1 - d.viewM); ctx.translate(fit.z.x, fit.z.y); ctx.scale(sqz, sqz); ctx.translate(-fit.z.x, -fit.z.y); dimDrawZombieTop34(d, fit.z, nowMs); ctx.restore(); }
       if (d.viewM > 0.01) dimDrawZombieSpr34(d, fit.z, nowMs);
     } else if (fit.b) dimDrawBoss34(d, nowMs);
-    else dimDrawHero34(d, nowMs);
+    else dimDrawHero34x(d, nowMs);
   }
   /* the tentacle holding him: a thick violet rope from it to him */
   if (d.grab && d.grab.z) {
@@ -14736,16 +14847,27 @@ function dimDraw(d) {
     }
   }
   /* SECOND SHADOW (realm): the shadow copy that slashes with him —
-     drawn with his own 3/4 silhouette (?b=3483), so his figure stays
-     one figure in both views */
+     his figure follows the view like his own (?b=3547): the
+     overhead rect form in the top-down view (its pre-?b=3483
+     drawing), his 3/4 silhouette in the 3/4 view */
   if (dimAbLvl("secondshadow") > 0) {
-    var shim34 = DIM34_IMG ? dim34Silhouette(DIM34_IMG.idle1) : null;
-    if (shim34) {
-      var shh34 = dim34HeroH(d), shw34 = shh34 * (240 / 290);
+    var shx2 = Math.round(d.shadowX), shy2 = Math.round(d.shadowY);
+    if (d.viewM < 0.99) {
       ctx.save();
-      ctx.globalAlpha = 0.5;
-      ctx.drawImage(shim34, Math.round(d.shadowX) - shw34 / 2, Math.round(d.shadowY) + 8 - shh34 + shh34 * 5 / 290, shw34, shh34);
+      ctx.globalAlpha = 0.45 * (1 - d.viewM);
+      ctx.fillStyle = "#23233a"; ctx.fillRect(shx2 - 8, shy2 - 7, 16, 15);
+      ctx.fillStyle = "#c9a7ff"; ctx.fillRect(shx2 - 4, shy2 - 5, 8, 6);
       ctx.restore();
+    }
+    if (d.viewM > 0.01) {
+      var shim34 = DIM34_IMG ? dim34Silhouette(DIM34_IMG.idle1) : null;
+      if (shim34) {
+        var shh34 = dim34HeroH(d), shw34 = shh34 * (240 / 290);
+        ctx.save();
+        ctx.globalAlpha = 0.5 * d.viewM;
+        ctx.drawImage(shim34, shx2 - shw34 / 2, shy2 + 8 - shh34 + shh34 * 5 / 290, shw34, shh34);
+        ctx.restore();
+      }
     }
   }
   /* LEVEL 16 — THE MYSTIC SHADOW HERSELF: a large bandage-wrapped
@@ -14754,7 +14876,7 @@ function dimDraw(d) {
      and HP bar (red) ride above her. */
   /* (her figure is painted in the sorted figure pass above — dimDrawBoss34, ?b=3483) */
   /* (the samurai is painted in the sorted figure pass above —
-     dimDrawHero34: the 3/4 samurai in both views, ?b=3483) */
+     dimDrawHero34x: his figure follows the view, ?b=3547) */
   /* portal deaths (?b=3483): the dead spiral into the violet portal */
   dimDrawDeaths34(d);
   /* floating damage numbers: rise and fade over ~0.6s */
