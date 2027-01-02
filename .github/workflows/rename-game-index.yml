@@ -1,0 +1,16 @@
+name: Rename game-index to index
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  rename:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          git mv game-index.html index.html
+          git config user.name "JimmyRougeLikeGames"
+          git config user.email "JimmyRougeLikeGames@users.noreply.github.com"
+          git commit -m "b=3539 boss thuds 1 5 8"
+          git push
