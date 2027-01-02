@@ -706,7 +706,12 @@
   #dimDeaths { font-size: 12px; font-weight: 900; letter-spacing: .14em; color: #c9a7ff; text-shadow: 0 1px 5px #000; margin-top: 3px; opacity: .85; }
   #dimDeaths.warn { color: #ff5252; }
   #dimBossClock { display: none; font-size: 13px; font-weight: 900; letter-spacing: .12em; color: #ffd34d; text-shadow: 0 1px 5px #000; margin-top: 3px; opacity: .9; }
-  #dimAbility { min-height: 17px; font-size: 12.5px; font-weight: 700; color: #fff; text-shadow: 0 1px 5px #000; margin-top: 3px; opacity: .92; }
+  /* ?b=3563 (Jimmy's addition): the ability readout moved to the
+     BOTTOM strip with the event notices — fixed, right edge reserved
+     clear of the DODGE column, and dimAbilityStack() lifts it above
+     the event banner whenever the banner is up (they stack, never
+     overlap). Its low slot is the banner's own (+66). */
+  #dimAbility { position: fixed; left: 0; right: 108px; bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 66px); z-index: 6; text-align: center; pointer-events: none; min-height: 17px; font-size: 12.5px; font-weight: 700; color: #fff; text-shadow: 0 1px 5px #000; opacity: .92; }
   #dimAbilityName { font-weight: 900; letter-spacing: .08em; margin-right: 6px; }
   #dimDraftClock { font-size: clamp(22px, 6.5vw, 32px); font-weight: 900; color: #fff; text-shadow: 0 2px 8px #000; line-height: 1.05; }
   #dimDraftBoss { font-size: 13px; font-weight: 900; letter-spacing: .12em; color: #ffd34d; text-shadow: 0 1px 5px #000; margin: 2px 0 10px; }
@@ -719,15 +724,22 @@
   #dimMsg { position: absolute; left: 0; right: 0; top: 36%; z-index: 4; text-align: center; pointer-events: none;
     font-size: clamp(22px, 6.4vw, 36px); font-weight: 900; letter-spacing: .1em; color: #fff; padding: 0 16px;
     text-shadow: 0 2px 12px #000, 0 0 26px rgba(150,80,255,.95); opacity: 0; transition: opacity .2s; }
-  /* WORLD EVENTS (?b=3555): the announce banner + the live-event chip */
-  #dimEvtBanner { position: absolute; left: 0; right: 0; top: 26%; z-index: 5; text-align: center; pointer-events: none;
+  /* WORLD EVENTS (?b=3555): the announce banner + the live-event chip.
+     ?b=3563 (Jimmy): both notices moved to the BOTTOM strip so the
+     playfield stays open. The stack rides above the hint line, inside
+     the screen region left of the DODGE button's column (the banner
+     box reserves right: 108px; the chip centers on that same region),
+     so neither notice ever reaches the dodge button — and the clocks
+     and HUD up top stay uncovered for the banner's whole linger. */
+  #dimEvtBanner { position: absolute; left: 0; right: 108px; z-index: 5; text-align: center; pointer-events: none;
+    bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 66px);
     opacity: 0; transition: opacity .25s; padding: 0 16px; }
   #dimEvtBannerName { font-size: clamp(26px, 7.4vw, 42px); font-weight: 900; letter-spacing: .1em; color: #fff;
     text-shadow: 0 2px 12px #000, 0 0 26px rgba(150,80,255,.9); }
   #dimEvtBannerSub { margin-top: 5px; font-size: clamp(11px, 3vw, 14px); font-weight: 800; letter-spacing: .22em;
     color: #e9d5ff; text-shadow: 0 1px 6px #000; }
-  #dimEvtChip { position: absolute; left: 50%; transform: translateX(-50%); z-index: 5; display: none;
-    top: calc(env(safe-area-inset-top, 0px) + 118px); padding: 4px 12px; border-radius: 999px; pointer-events: none;
+  #dimEvtChip { position: absolute; left: calc(50% - 54px); transform: translateX(-50%); z-index: 5; display: none;
+    bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 36px); padding: 4px 12px; border-radius: 999px; pointer-events: none;
     background: rgba(10,8,18,.72); border: 1px solid rgba(255,255,255,.4);
     font-size: 12px; font-weight: 800; letter-spacing: .14em; color: #fff; text-shadow: 0 1px 4px #000; }
   #dimHint { position: absolute; left: 0; right: 0; z-index: 3; text-align: center; pointer-events: none;
@@ -1186,7 +1198,14 @@
         animation: mcr-pulse 0.6s ease-in-out infinite alternate;
       }
 #realm-root #mcr-ability {
-        min-height: 17px; margin-top: 6px; text-align: center;
+        /* ?b=3563 (Jimmy's addition): the ability readout moved to the
+           BOTTOM strip with the event notices — fixed, right edge
+           reserved clear of the button column, and mcrAbilityStack()
+           lifts it above the event banner whenever the banner is up
+           (they stack, never overlap). Its low slot is the banner's
+           own (+48). */
+        position: fixed; left: 0; right: 112px; bottom: calc(env(safe-area-inset-bottom, 0px) + 48px); z-index: 39; pointer-events: none;
+        min-height: 17px; text-align: center;
         font-size: 12.5px; font-weight: 700; color: #fff;
         text-shadow: 0 1px 5px rgba(0,0,0,0.9);
       }
@@ -1210,7 +1229,12 @@
         color: var(--gold); text-shadow: 0 2px 6px rgba(0,0,0,0.9);
       }
 #realm-root #mcr-evt-banner {
-        position: absolute; left: 0; right: 0; top: 26%; text-align: center; z-index: 9; pointer-events: none;
+        /* ?b=3563 (Jimmy): the event notices moved to the BOTTOM strip so
+           the playfield stays open — the banner box reserves right: 112px,
+           clear of the whole right-hand button column (tentacles, dodge,
+           Bishamonten), and the chip centers on that same clear region */
+        position: absolute; left: 0; right: 112px; text-align: center; z-index: 9; pointer-events: none;
+        bottom: calc(env(safe-area-inset-bottom, 0px) + 48px);
       }
 #realm-root #mcr-evt-banner[hidden] { display: none; }
 #realm-root #mcr-evt-banner-t {
@@ -1222,7 +1246,8 @@
         color: #e9d5ff; text-shadow: 0 2px 6px rgba(0,0,0,0.9);
       }
 #realm-root #mcr-evt-chip {
-        position: absolute; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top, 0px) + 64px);
+        position: absolute; left: calc(50% - 56px); transform: translateX(-50%);
+        bottom: calc(env(safe-area-inset-bottom, 0px) + 14px);
         z-index: 9; pointer-events: none; padding: 4px 12px; border-radius: 999px;
         background: rgba(10, 8, 18, 0.72); border: 1px solid rgba(255,255,255,0.4);
         font-size: 12px; font-weight: 800; letter-spacing: 0.14em; color: #fff; text-shadow: 0 1px 4px #000;
@@ -5186,7 +5211,8 @@ function banner(text, ms) {
    card freeze/burn — announces itself on #abilityReadout: the name
    (gold for the player's own, the kind color for an enemy technique,
    ember-red for other enemy/dungeon events) over one plain-words line
-   saying what it does, held a full 3 seconds. A small queue (max 3)
+   saying what it does, held a full 11 seconds (3 + Jimmy's 8 more,
+   ?b=3563 — "so players can understand it better"). A small queue (max 3)
    gives every announcement its own full hold; the same name firing
    again inside 5 seconds is suppressed, so a proc that lands on every
    hit cannot spam the line. The hold runs on pTimeout, so a pause
@@ -5274,7 +5300,7 @@ function abilityPump() {
     el.style.display = "none";
     abilityShowing = null;
     abilityPump();
-  }, 3000);
+  }, 11000); /* ?b=3563: the readout holds 11s (3 + 8 more, Jimmy) — pTimeout banks it across a pause like every fight clock */
 }
 
 function effectFlash(color, ms) {
@@ -11486,6 +11512,12 @@ function makeWorldEvents(H) {
     tinyOn: false, giantOn: false, rt: null
   };
   H.__evt = E;
+  /* AUDIT FIX (?b=3563, F1): a fresh engine owns a clean notice line.
+     The banner/chip DOM is only ever written by the engine that owns
+     it, so a dead board's readout could haunt the next board until
+     its first event ended. A new seat's engine clears both on the
+     way in — and the seat entries clear them again at the door. */
+  H.banner(null); H.chip(null);
   function freshRt() {
     return { spots: [], strikes: [], stars: [], banks: [], lanterns: [],
              well: null, shrine: null, gold: null, giants: [],
@@ -11530,7 +11562,7 @@ function makeWorldEvents(H) {
   }
   function evtAnnounce(def) {
     H.banner(def);
-    E.bannerT = 2;
+    E.bannerT = 10; /* the NOTICE lingers 10s — the 2s warning plus 8 more to read it by (Jimmy, ?b=3563); a hazard still LANDS at warnT below, unchanged */
     if (def.kind === "hazard") { E.pending = def; E.warnT = 2; } /* a hazard lands 2s after its banner */
     else evtActivate(def); /* boons and chaos land ON the banner */
   }
@@ -11835,7 +11867,7 @@ function makeWorldEvents(H) {
     var def = EVT_BY_ID[id]; if (!def) return false;
     if (E.active) evtEnd();
     E.pending = null;
-    H.banner(def); E.bannerT = 2;
+    H.banner(def); E.bannerT = 10; /* same 10s notice linger as the natural announce path (?b=3563) */
     if (def.kind === "hazard") { E.pending = def; E.warnT = 0.25; }
     else evtActivate(def);
     evtFactors();
@@ -11900,10 +11932,11 @@ function dimEvtHooks(d) {
     banner: function (def) {
       var b = $("dimEvtBanner"), n = $("dimEvtBannerName"), s = $("dimEvtBannerSub");
       if (!b || !n || !s) return;
-      if (!def) { b.style.opacity = 0; return; }
+      if (!def) { b.style.opacity = 0; if (typeof dimAbilityStack === "function") dimAbilityStack(); return; }
       n.textContent = def.name; n.style.color = def.color;
       s.textContent = def.sub;
       b.style.opacity = 1;
+      if (typeof dimAbilityStack === "function") dimAbilityStack(); /* ?b=3563: a showing readout stacks above the banner */
     },
     chip: function (txt) {
       var c = $("dimEvtChip"); if (!c) return;
@@ -12247,7 +12280,7 @@ function realmUpdateStars(d, dt, nowMs) {
     if (!deadStar && d.boss && !d.bossGone && st.hitList.indexOf(d.boss) < 0) {
       var bdx = d.boss.x - st.x, bdy = d.boss.y - st.y, bdist = Math.sqrt(bdx * bdx + bdy * bdy);
       if (bdist < 19) {
-        dimDamageBoss(d, st.dmg);
+        dimDamageBoss(d, dimDealtF(d, st.dmg)); /* (?b=3563, F4): his thrown stars carry the dealt factor onto her */
         if (st.pierce > 0) { st.pierce--; st.hitList.push(d.boss); }
         else deadStar = true;
       }
@@ -12296,7 +12329,7 @@ function realmUpdateStars(d, dt, nowMs) {
       }
       if (d.boss && !d.bossGone && nowMs >= (d.bossOrbCd || 0)) {
         var bdx2 = d.boss.x - ox, bdy2 = d.boss.y - oy;
-        if (Math.sqrt(bdx2 * bdx2 + bdy2 * bdy2) <= 19) { d.bossOrbCd = nowMs + 500; dimDamageBoss(d, 1); }
+        if (Math.sqrt(bdx2 * bdx2 + bdy2 * bdy2) <= 19) { d.bossOrbCd = nowMs + 500; dimDamageBoss(d, dimDealtF(d, 1)); } /* (?b=3563, F4): his orbit star, factored like his other cuts */
       }
     }
   }
@@ -12889,6 +12922,10 @@ async function mysticShadowSequence() {
 function enterDimension(attempt, prevRoll) {
   stopBleed(); /* no bleed ticks inside the dimension */
   stopAcidBurn(); /* nor acid ticks — the realm HP pool stays untouched in there */
+  /* AUDIT FIX (?b=3563, F1): the event notice line starts clean at
+     this door too — no dead board's banner/chip rides into the seat */
+  var _evtB = $("dimEvtBanner"); if (_evtB) _evtB.style.opacity = 0;
+  var _evtC = $("dimEvtChip"); if (_evtC) _evtC.style.display = "none";
   /* NO bedStop/kfStop here anymore (Jimmy, 2026-12-29): the horde
      audio package plays IN the dimension — the package start lives at
      the tail of this function, once the visit state stands. */
@@ -13391,6 +13428,13 @@ function dimAddFloater(d, x, y, txt, color) {
 }
 /* central dimension damage: pops the damage number, applies Kick Cyclone
    knockback when the hit came from a slash; kills are swept separately */
+/* AUDIT FIX (?b=3563, F4): HIS damage carries the world-event dealt
+   factor onto HER too — the same max(1, round) dimDamage applies to
+   zombies, so BLOOD MOON / DOUBLE EDGE / BERSERK FOG deepen his cuts
+   in her fight exactly as the banner promises. Only his own attacks
+   route through here: event-hook damage, the statue's bite and her
+   bleed ticks keep their printed numbers, untouched. */
+function dimDealtF(d, dmg) { return (d.evt && d.evt.dealtF !== 1) ? Math.max(1, Math.round(dmg * d.evt.dealtF)) : dmg; }
 function dimDamage(d, z, dmg, fromSlash) {
   if (z.hp <= 0 || dmg <= 0) return;
   /* a VANISHED disappearing zombie is untargetable — no damage source
@@ -13442,12 +13486,13 @@ function dimSweepDead(d) {
 /* ============ DIMENSION ABILITY READOUT (Jimmy, 2026-12-30) ============
    The same law inside her worlds: a fired special, an Aegis save, a
    Second Wind save or her tentacle whip prints name + what it does on
-   the #dimAbility line under the realm clocks, held a full 3 seconds,
-   same-name repeats inside 5s suppressed, a small queue behind it.
-   Player texts are shared with the filmed game's ABILITY_INFO; the
-   dimension-only entries live in DIM_ABILITY_EXTRA. Plain setTimeout:
-   the line is cosmetic and the dimension banks its own pauses through
-   its frame loop. */
+   the #dimAbility line in the bottom strip, held a full 11 seconds
+   (3 + Jimmy's 8 more, ?b=3563), same-name repeats inside 5s
+   suppressed, a small queue behind it. Player texts are shared with
+   the filmed game's ABILITY_INFO; the dimension-only entries live in
+   DIM_ABILITY_EXTRA. The hold rides the game's pause-aware pTimeout
+   registry (?b=3563), so a pause or the save screen banks it like
+   every other fight clock — a frozen span never burns the hold. */
 var DIM_ABILITY_EXTRA = {
   "Poison Fog":    { side: "player", text: "Your ability — a poison burst and a lingering cloud" },
   "AEGIS SHIELD":  { side: "player", text: "Your ability — Aegis ate the hit whole" },
@@ -13469,6 +13514,17 @@ function showDimAbility(name, overrideText) {
   dimAbilityQueue.push({ name: name, text: overrideText || info.text, side: info ? (info.side || "player") : "player" });
   dimAbilityPump();
 }
+/* ?b=3563 (Jimmy's addition): the ability readout rides the bottom
+   strip — when the event banner is up the readout stacks ABOVE it;
+   when the banner is down it settles into the banner's own slot.
+   Called whenever the banner shows/hides and whenever a readout
+   pumps, so the two never overlap. */
+function dimAbilityStack() {
+  var el = $("dimAbility"); if (!el) return;
+  var b = $("dimEvtBanner");
+  var up = b && b.style.opacity === "1";
+  el.style.bottom = "calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + " + (up ? 146 : 66) + "px)";
+}
 function dimAbilityPump() {
   if (dimAbilityShowing || !dimAbilityQueue.length) return;
   var el = $("dimAbility"); if (!el) { dimAbilityQueue.length = 0; return; }
@@ -13479,16 +13535,18 @@ function dimAbilityPump() {
   nm.textContent = item.name;
   nm.style.color = item.side === "her" ? "#c9a7ff" : "#ffd34d";
   tx.textContent = item.text;
-  if (dimAbilityTimer) clearTimeout(dimAbilityTimer);
-  dimAbilityTimer = setTimeout(function () {
+  dimAbilityStack(); /* ?b=3563: settle into the bottom strip (above the event banner if it is up) */
+  if (dimAbilityTimer) pClearTimeout(dimAbilityTimer);
+  dimAbilityTimer = pTimeout(function () {
     nm.textContent = ""; tx.textContent = "";
     dimAbilityShowing = null;
     dimAbilityPump();
-  }, 3000);
+  }, 11000); /* ?b=3563: 11s hold (3 + 8 more, Jimmy), pause-banked by the pTimeout registry */
 }
 function dimFireSpecial(name) {
   if (!S || S.phase !== "dimension") return;
   var d = S.dim; if (!d || !d.active || d.dead) return;
+  if (d.evt && d.evt.frozen) return; /* ICE HAZARD (?b=3563, F2): frozen solid — his specials hold with the rest of his kit */
   var sp = S.stolenOwned[name]; if (!sp) return;
   var now = Date.now();
   if (now < (S.specialReadyAt[name] || 0)) return;
@@ -13540,7 +13598,7 @@ function dimFireSpecial(name) {
      shield first — with the same realm buffs and flash burst */
   if (d.boss && !d.bossGone) {
     var sbdx = d.boss.x - d.px, sbdy = d.boss.y - d.py;
-    if (Math.sqrt(sbdx * sbdx + sbdy * sbdy) <= radius + 16) { dimDamageBoss(d, dmg); if (flashDmg > 0) dimDamageBoss(d, flashDmg); }
+    if (Math.sqrt(sbdx * sbdx + sbdy * sbdy) <= radius + 16) { dimDamageBoss(d, dimDealtF(d, dmg)); if (flashDmg > 0) dimDamageBoss(d, dimDealtF(d, flashDmg)); } /* (?b=3563, F4): his specials carry the dealt factor onto her */
   }
   var survivors = inR.filter(function (z) { return z.hp > 0; });
   /* riders, keyed by the ORIGINAL boss technique (sp.tech) — the DoT
@@ -13640,6 +13698,7 @@ function dimFireBishamonten() {
 function dimFireTentacles() {
   if (!S || S.phase !== "dimension" || !S.tentEarned) return;
   var d = S.dim; if (!d || !d.active || d.dead || d.draftOpen) return;
+  if (d.evt && d.evt.frozen) return; /* ICE HAZARD (?b=3563, F2): frozen solid — the Tentacles hold with the rest of his kit */
   if ((d.tentCdT || 0) > 0 || (d.tentActiveT || 0) > 0) return;
   d.tentCdT = 26; d.tentActiveT = 6; d.tentInvulnT = 6; d.tentSweepT = 0;
   specSfxPlay("specTent"); /* PART G: Tentacles' signature in the dimension seat */
@@ -13665,12 +13724,13 @@ function dimTentacleSweep(d) {
   }
   if (d.boss && !d.bossGone) {
     var bdx = d.boss.x - d.px, bdy = d.boss.y - d.py;
-    if (bdx * bdx + bdy * bdy <= R * R) dimDamageBoss(d, 2);
+    if (bdx * bdx + bdy * bdy <= R * R) dimDamageBoss(d, dimDealtF(d, 2)); /* (?b=3563, F4): his Tentacles carry the dealt factor onto her */
   }
 }
 function dimFireFog() {
   if (!S || S.phase !== "dimension") return;
   var d = S.dim; if (!d || !d.active || d.dead) return;
+  if (d.evt && d.evt.frozen) return; /* ICE HAZARD (?b=3563, F2): frozen solid — Poison Fog holds with the rest of his kit */
   var now = Date.now();
   if (now < (S.fogReadyAt || 0)) return;
   showDimAbility("Poison Fog");
@@ -13704,7 +13764,7 @@ function dimFireFog() {
   /* HER FIGHT: Poison Fog damages her too — shield first */
   if (d.boss && !d.bossGone) {
     var fbdx = d.boss.x - d.px, fbdy = d.boss.y - d.py;
-    if (Math.sqrt(fbdx * fbdx + fbdy * fbdy) <= radius + 16) { dimDamageBoss(d, 18); dimDamageBoss(d, 9); }
+    if (Math.sqrt(fbdx * fbdx + fbdy * fbdy) <= radius + 16) { dimDamageBoss(d, dimDealtF(d, 18)); dimDamageBoss(d, dimDealtF(d, 9)); } /* (?b=3563, F4): his Fog carries the dealt factor onto her */
   }
   /* the lingering patch — pause-shifting and the zone tick ride the
      shared list exactly like Scorched Floor's burning zones */
@@ -13820,17 +13880,25 @@ function dimFrame(ts) {
   }
   /* NG+ TENTACLES: the cooldown, the untouchable window and the
      sweeps all tick on this same frame clock, so pause and the draft
-     hold freeze them like everything else in her worlds */
-  if (d.tentCdT > 0) d.tentCdT = Math.max(0, d.tentCdT - dt);
-  if (d.tentInvulnT > 0) d.tentInvulnT = Math.max(0, d.tentInvulnT - dt);
-  if (d.tentActiveT > 0) {
-    d.tentActiveT = Math.max(0, d.tentActiveT - dt);
-    d.tentSweepT = (d.tentSweepT || 0) - dt;
-    if (d.tentSweepT <= 0) { d.tentSweepT = 0.45; dimTentacleSweep(d); if (d.dead) return; }
-  }
-  if ((d.tentCdT || 0) > 0 || (d.tentActiveT || 0) > 0) {
-    d.tentChipT = (d.tentChipT || 0) - dt;
-    if (d.tentChipT <= 0) { d.tentChipT = 0.25; dimUpdateChips(); }
+     hold freeze them like everything else in her worlds.
+     AUDIT FIX (?b=3563, F2): ICE HAZARD freezes his whole kit in this
+     seat too, exactly like the clay seat's frozen branch — while the
+     board is frozen the cooldown, the untouchable window and the
+     sweeps all HOLD (no burn-down, no damage), and the block below
+     (his ability cycles, novas, thorn, DoTs and zones, and the star
+     pass) holds with it. Only her update runs on, further down. */
+  if (!(d.evt && d.evt.frozen)) {
+    if (d.tentCdT > 0) d.tentCdT = Math.max(0, d.tentCdT - dt);
+    if (d.tentInvulnT > 0) d.tentInvulnT = Math.max(0, d.tentInvulnT - dt);
+    if (d.tentActiveT > 0) {
+      d.tentActiveT = Math.max(0, d.tentActiveT - dt);
+      d.tentSweepT = (d.tentSweepT || 0) - dt;
+      if (d.tentSweepT <= 0) { d.tentSweepT = 0.45; dimTentacleSweep(d); if (d.dead) return; }
+    }
+    if ((d.tentCdT || 0) > 0 || (d.tentActiveT || 0) > 0) {
+      d.tentChipT = (d.tentChipT || 0) - dt;
+      if (d.tentChipT <= 0) { d.tentChipT = 0.25; dimUpdateChips(); }
+    }
   }
   /* VIEW SWITCH + PORTAL DEATHS (?b=3483): both tick on this frame
      clock, below the pause/draft/death early-outs, so every hold
@@ -14059,12 +14127,19 @@ function dimFrame(ts) {
     /* HER FIGHT: his slash strikes her too — shield first */
     if (!grabbedSlash && d.boss && !d.bossGone) {
       var hdx = d.boss.x - d.px, hdy = d.boss.y - d.py;
-      if (Math.sqrt(hdx * hdx + hdy * hdy) <= reach + 16) { dimDamageBoss(d, slashDmg); hitAny = true; }
+      if (Math.sqrt(hdx * hdx + hdy * hdy) <= reach + 16) { dimDamageBoss(d, dimDealtF(d, slashDmg)); hitAny = true; } /* (?b=3563, F4): his slash carries the dealt factor onto her */
     }
     if (hitAny) SFX.whoosh("slash");
     dimSweepDead(d);
     if ((d.visitKills || 0) > vkBefore) dimConnectSound(); /* a slash killed: the slice connect answers — once per slash, however many fell (the sweep just ran, so visitKills is the true count) */
   }
+  /* AUDIT FIX (?b=3563, F2): everything of HIS from here to the zone
+     sweep — the Aegis recharge, the timed-ability clocks, SHOCK NOVA
+     and every realm ability cycle, Blood Rush, and the damage-over-
+     time / zone ticks — holds while ICE HAZARD freezes the board,
+     matching the clay seat's frozen branch. Her update (above) and
+     the halted zombie pass (below) are not his kit and run on. */
+  if (!(d.evt && d.evt.frozen)) {
   /* AEGIS SHIELD (dimension): the recharge counts down in dimension
      time — dt-driven here, so pause and an open draft freeze it like
      every other dimension timer; at 0 the shield is charged again */
@@ -14153,7 +14228,7 @@ function dimFrame(ts) {
       d.blinkT = 10 - 2 * (abT - 1);
       var bx0 = d.px, by0 = d.py;
       d.zombies.forEach(function (z) { if (z.vanished) return; var bdx = z.x - bx0, bdy = z.y - by0; if (Math.sqrt(bdx * bdx + bdy * bdy) <= dimSlashReach(d) + z.size * 0.5) dimDamage(d, z, 3, false); });
-      if (d.boss && !d.bossGone) { var bbd = Math.sqrt((d.boss.x - bx0) * (d.boss.x - bx0) + (d.boss.y - by0) * (d.boss.y - by0)); if (bbd <= dimSlashReach(d) + 16) dimDamageBoss(d, 3); }
+      if (d.boss && !d.bossGone) { var bbd = Math.sqrt((d.boss.x - bx0) * (d.boss.x - bx0) + (d.boss.y - by0) * (d.boss.y - by0)); if (bbd <= dimSlashReach(d) + 16) dimDamageBoss(d, dimDealtF(d, 3)); } /* (?b=3563, F4): his Blink Step burst, factored like his other cuts */
       var bAng = dimDrag.active ? Math.atan2(dimDrag.y - d.py, dimDrag.x - d.px) : Math.atan2(d.moveDirY || 0, d.moveDirX || d.face || 1);
       d.px = Math.min(Math.max(d.px + Math.cos(bAng) * 70, 12), d.W - 12);
       d.py = Math.min(Math.max(d.py + Math.sin(bAng) * 70, 12), d.H - 12);
@@ -14226,6 +14301,7 @@ function dimFrame(ts) {
     }
   }
   for (var zc = d.zones.length - 1; zc >= 0; zc--) if (nowMs >= d.zones[zc].until) d.zones.splice(zc, 1);
+  } /* (?b=3563, F2): the end of his frozen kit — everything above holds under ICE HAZARD */
   dimSweepDead(d);
   /* zombies shamble + contact damage. Halt/frozen = speed 0 and no
      contact; slow = half speed; a live decoy draws the shamble. */
@@ -14377,8 +14453,11 @@ function dimFrame(ts) {
     if (d.grab.tickT >= 0.8) { d.grab.tickT -= 0.8; if (dimHurt(d, 2, "-2", "#ff6b6b")) { d.grab = null; return; } }
   }
   if (d.whipGrab) { d.whipGrab.t -= dt; if (d.whipGrab.t <= 0) d.whipGrab = null; }
-  /* his stars, her stars, and the orbit star fly here */
-  if (realmUpdateStars(d, dt, nowMs)) return;
+  /* his stars, her stars, and the orbit star fly here.
+     AUDIT FIX (?b=3563, F2): under ICE HAZARD the whole pass hangs
+     with the frozen world — his stars and orbit deal nothing, and
+     her stars hang in the air exactly as they do on the clay boards */
+  if (!(d.evt && d.evt.frozen) && realmUpdateStars(d, dt, nowMs)) return;
   dimSweepDead(d);
   /* shards: linger on the floor; within ~70 CSS px (x1.6 per SHARD
      MAGNET level) they magnetize and fly to the player; pickup pays
@@ -18849,9 +18928,11 @@ window.SB_DEBUG = {
       }
       // ABILITY READOUT (Jimmy, 2026-12-30): her powers and the NG+
       // TENTACLES print name + what they do on the #mcr-ability line
-      // under the HUD stats, held a full 3 seconds, same-name repeats
-      // inside 5s suppressed, a small queue behind it. Plain timers —
-      // the line is cosmetic.
+      // under the HUD stats, held a full 11 seconds (3 + Jimmy's 8
+      // more, ?b=3563), same-name repeats inside 5s suppressed, a
+      // small queue behind it. The hold burns on the realm's own
+      // frame clock (mcrAbilityHoldT, ticked in frame()) — never
+      // while a draft holds the realm, so a frozen span eats none of it.
       var MCR_ABILITY_INFO = {
         "VIOLET NOVA":   { color: "#c084fc", text: "Her ability — she teleports off and fires a ring of 12 stars" },
         "TENTACLE HOLD": { color: "#c084fc", text: "Her ability — held 5 seconds: burn, poison and bleeding. Slash the tentacle to break free" },
@@ -18861,7 +18942,13 @@ window.SB_DEBUG = {
       var mcrAbilityQueue = [];
       var mcrAbilityShowing = null;
       var mcrAbilityLast = {};
-      var mcrAbilityTimer = null;
+      var mcrAbilityHoldT = 0; /* ?b=3563: the showing readout's remaining hold, in realm seconds */
+      function mcrAbilityExpire() {
+        var nm2 = document.getElementById("mcr-ability-name"), tx2 = document.getElementById("mcr-ability-text");
+        if (nm2) nm2.textContent = ""; if (tx2) tx2.textContent = "";
+        mcrAbilityShowing = null;
+        mcrAbilityPump();
+      }
       function showMcrAbility(name) {
         var info = MCR_ABILITY_INFO[name];
         if (!info) return;
@@ -18873,6 +18960,18 @@ window.SB_DEBUG = {
         mcrAbilityQueue.push(name);
         mcrAbilityPump();
       }
+      /* ?b=3563 (Jimmy's addition): the ability readout rides the
+         bottom strip — when the event banner is up the readout stacks
+         ABOVE it; when the banner is down it settles into the banner's
+         own slot. Called whenever the banner shows/hides and whenever
+         a readout pumps, so the two never overlap. */
+      function mcrAbilityStack() {
+        var el = document.getElementById("mcr-ability"); if (!el) return;
+        var b = document.getElementById("mcr-evt-banner");
+        var up = b && !b.hidden;
+        el.style.bottom = "calc(env(safe-area-inset-bottom, 0px) + " + (up ? 202 : 48) + "px)";
+      }
+
       function mcrAbilityPump() {
         if (mcrAbilityShowing || !mcrAbilityQueue.length) return;
         var name = mcrAbilityQueue.shift();
@@ -18884,12 +18983,8 @@ window.SB_DEBUG = {
         nm.textContent = name;
         nm.style.color = info.color;
         tx.textContent = info.text;
-        if (mcrAbilityTimer) clearTimeout(mcrAbilityTimer);
-        mcrAbilityTimer = setTimeout(function () {
-          nm.textContent = ""; tx.textContent = "";
-          mcrAbilityShowing = null;
-          mcrAbilityPump();
-        }, 3000);
+        mcrAbilityStack(); /* ?b=3563: settle into the bottom strip (above the event banner if it is up) */
+        mcrAbilityHoldT = 11; /* ?b=3563: the 11s hold (3 + 8 more, Jimmy) — frame() burns it on the realm clock, draft-held spans excluded */
       }
 
       function hurtPlayer(n) {
@@ -18901,7 +18996,7 @@ window.SB_DEBUG = {
         /* PART J: Kali-pool defense stats (board 17 only) */
         if (S.board >= 17 && S.kaliMods) {
           n = Math.max(1, Math.round(n * (1 - (S.kaliMods.hurtPct || 0))) - (S.kaliMods.armorFlat || 0));
-          if (S.kaliMods.thorns > 0 && S.kali) damageKali(S.kaliMods.thorns); /* CLASH REPAIR (?b=3427): this called hurtKali(), which exists only as a debug hook — the engine function is damageKali; thorns could never fire (ReferenceError on every standing hit with thorns drafted) */
+          if (S.kaliMods.thorns > 0 && S.kali) damageKali(evtDealtF(S.kaliMods.thorns)); /* CLASH REPAIR (?b=3427): this called hurtKali(), which exists only as a debug hook — the engine function is damageKali; thorns could never fire (ReferenceError on every standing hit with thorns drafted). (?b=3563, F4): his thorns carry the dealt factor onto her */
         }
         // NG+ TENTACLES: while they sweep, nothing touches him
         if (S.invulnT > 0) {
@@ -19081,6 +19176,14 @@ window.SB_DEBUG = {
       // shared damage path for the new systems (waves, stars,
       // chain, clone): respects the vanish, ignites on request,
       // and routes deaths through killZombie like everything else
+      /* AUDIT FIX (?b=3563, F4): HIS damage carries the world-event
+         dealt factor onto the bosses too — the same max(1, round)
+         damageZombie applies to zombies — so BLOOD MOON / DOUBLE
+         EDGE / BERSERK FOG deepen his cuts against the Mystic and
+         Kali exactly as the banner promises. Only his own attacks
+         route through here: event-hook damage, the statue's bites
+         and the bleed ticks keep their printed numbers. */
+      function evtDealtF(dmg) { return (S.evt && S.evt.dealtF !== 1) ? Math.max(1, Math.round(dmg * S.evt.dealtF)) : dmg; }
       function damageZombie(z, dmg, ignite) {
         if (!targetable(z)) return false;
         /* PART J: Kali-pool on-hit effects (board 17 only; the strike's
@@ -19284,13 +19387,13 @@ window.SB_DEBUG = {
         // her shields first. Her decoy takes them too, and a
         // tentacle holding him is cut where it grips.
         if (S.kali && S.board >= 17) {
-          var kDmg = 1 + (S.mods ? S.mods.slashDmg : 0) + (S.kaliMods ? (S.kaliMods.slashDmg || 0) + (S.kaliMods.kaliDmg || 0) : 0);
+          var kDmg = evtDealtF(1 + (S.mods ? S.mods.slashDmg : 0) + (S.kaliMods ? (S.kaliMods.slashDmg || 0) + (S.kaliMods.kaliDmg || 0) : 0)); /* (?b=3563, F4): his streaks carry the dealt factor onto Kali */
           if (Math.hypot(S.kali.x - p.x, (S.kali.y + 120) - p.y) <= 460) {
             S.kaliStreaks.push({ x: p.x, y: p.y, dmg: kDmg, t: 0 });
           }
         }
         if (S.mystic) {
-          var mDmg = 1 + (S.mods ? S.mods.slashDmg : 0);
+          var mDmg = evtDealtF(1 + (S.mods ? S.mods.slashDmg : 0)); /* (?b=3563, F4): his slash carries the dealt factor onto her — the decoy takes the same strike */
           if (Math.hypot(S.mystic.x - p.x, S.mystic.y - p.y) <= range + 14) {
             damageMystic(mDmg);
           }
@@ -19506,6 +19609,9 @@ window.SB_DEBUG = {
         S.zombies = []; S.stars = []; S.pstars = []; S.waves = []; S.bolts = []; S.novas = [];
         S.tents = []; S.whips = [];
         S.mystic = null; S.decoy = null; S.evt = null; /* WORLD EVENTS (?b=3555): a fresh board starts a fresh event clock — the first roll lands 20s in */
+        /* AUDIT FIX (?b=3563, F1): the notice line starts clean at this door too */
+        var _meb = document.getElementById("mcr-evt-banner"); if (_meb) _meb.hidden = true;
+        var _mec = document.getElementById("mcr-evt-chip"); if (_mec) _mec.hidden = true;
         S.kali = null; KALI_DEATH = null; KALI_TAKE = null; S.kaliShots = []; S.kaliLasers = []; S.kaliStreaks = []; S.kaliAbil = {}; S.kaliDraftsTaken = 0; S.kaliOffer = []; S.kaliDraftOpen = false; computeKaliMods(); rollKaliLook();
         dressBoard(b, S.run);
         mistSets = [];
@@ -19729,6 +19835,7 @@ window.SB_DEBUG = {
           clampToArena(p, 18);
           for (var k = 0; k < S.zombies.length; k++) clampToArena(S.zombies[k], 10);
           S.popupT -= dt;
+          if (S.evt && S.evt.noSpawns && S.popupT < 0.25) S.popupT = 0.25; /* STILLNESS (?b=3563, F5): her pop-ups wait at the gate with everything else that would arrive */
           if (S.popupT <= 0 && !S.zombies.some(function (z) { return z.kind === "mpopup"; })) {
             S.popupT = 30 + Math.random() * 22;
             var pa = Math.random() * Math.PI * 2;
@@ -20106,7 +20213,7 @@ window.SB_DEBUG = {
             }
           }
           if (S.mystic && Math.hypot(S.mystic.x - p.x, S.mystic.y - p.y) < 170) {
-            damageMystic(2);
+            damageMystic(evtDealtF(2)); /* (?b=3563, F4): his Tentacles carry the dealt factor onto her */
           }
         }
         if (S.tentT <= 0) { S.tentT = 0; syncHud(); }
@@ -20154,7 +20261,7 @@ window.SB_DEBUG = {
             z = S.zombies[k];
             if (targetable(z) && Math.hypot(z.x - p.x, z.y - p.y) < R) applyElement(z, pr.el, pr.dmg);
           }
-          if (S.mystic && Math.hypot(S.mystic.x - p.x, S.mystic.y - p.y) < R) damageMystic(pr.dmg);
+          if (S.mystic && Math.hypot(S.mystic.x - p.x, S.mystic.y - p.y) < R) damageMystic(evtDealtF(pr.dmg)); /* (?b=3563, F4) */
           spawnParts(p.x, p.y, ["#ffffff"], 6, 50, 0.3, 4);
         } else if (pr.type === "chain") {
           var cur = nearestZombie(p.x, p.y, 420);
@@ -20231,7 +20338,7 @@ window.SB_DEBUG = {
           if (S.mystic && S.mystic.orbCd <= 0 &&
               Math.hypot(S.mystic.x - ox, S.mystic.y - oy) < 26) {
             S.mystic.orbCd = 0.5;
-            damageMystic(orbs[k].dmg);
+            damageMystic(evtDealtF(orbs[k].dmg)); /* (?b=3563, F4) */
           }
         }
         for (var q2 = 0; q2 < S.zombies.length; q2++) {
@@ -20484,7 +20591,7 @@ window.SB_DEBUG = {
           }
           if (S.mystic && !wave.hitM && Math.hypot(S.mystic.x - wave.x, S.mystic.y - wave.y) < 44) {
             wave.hitM = true;
-            damageMystic(wave.dmg || 2);
+            damageMystic(evtDealtF(wave.dmg || 2)); /* (?b=3563, F4) */
           }
           if (wave.t > 0.95) S.waves.splice(wv, 1);
         }
@@ -20510,7 +20617,7 @@ window.SB_DEBUG = {
           var starHit = false;
           if (tgt && tgt.isMystic && S.mystic &&
               Math.hypot(S.mystic.x - pst.x, S.mystic.y - pst.y) < 24) {
-            damageMystic(pst.dmg || 1);
+            damageMystic(evtDealtF(pst.dmg || 1)); /* (?b=3563, F4) */
             starHit = true;
           }
           for (var pz = 0; pz < S.zombies.length && !starHit; pz++) {
@@ -20540,7 +20647,7 @@ window.SB_DEBUG = {
                 zf.slowT = 2.5;
               }
             }
-            if (S.mystic && Math.hypot(S.mystic.x - p.x, S.mystic.y - p.y) < fr) damageMystic(1);
+            if (S.mystic && Math.hypot(S.mystic.x - p.x, S.mystic.y - p.y) < fr) damageMystic(evtDealtF(1)); /* (?b=3563, F4): his Frost Nova carries the dealt factor onto her */
             spawnParts(p.x, p.y, ["#a8c5d6", "#e8eef0", "#8fb0c4"], 18, 70, 0.5, 4);
           }
         }
@@ -20577,7 +20684,7 @@ window.SB_DEBUG = {
               }
             }
             if (S.mystic && Math.hypot(S.mystic.x - cl.x, S.mystic.y - cl.y) <= 72) {
-              damageMystic(1 + (S.mods ? S.mods.cloneDmg : 0));
+              damageMystic(evtDealtF(1 + (S.mods ? S.mods.cloneDmg : 0))); /* (?b=3563, F4): his clone's chop carries the dealt factor onto her */
               cHit = true;
               cHits.push({ x: S.mystic.x, y: S.mystic.y });
             }
@@ -21937,6 +22044,7 @@ window.SB_DEBUG = {
         }
         // (1) TELEPORT ZOMBIES
         k.summCd -= cdt;
+        if (S.evt && S.evt.noSpawns && k.summCd < 0.25) k.summCd = 0.25; /* STILLNESS (?b=3563, F5 — Jimmy ruled FIX): the spawn gate stills her calls too. It gates what ARRIVES, never her — her control exemptions stand and every other clock of hers runs untouched */
         if (k.summCd <= 0) {
           k.summCd = 7 / realmThreatF(); /* PART F: Kali summons quicken with threat */
           if (S.zombies.length < 10) {
@@ -23523,10 +23631,11 @@ window.SB_DEBUG = {
           banner: function (def) {
             var b = document.getElementById("mcr-evt-banner"), t = document.getElementById("mcr-evt-banner-t"), s = document.getElementById("mcr-evt-banner-s");
             if (!b || !t || !s) return;
-            if (!def) { b.hidden = true; return; }
+            if (!def) { b.hidden = true; mcrAbilityStack(); return; }
             t.textContent = def.name; t.style.color = def.color;
             s.textContent = def.sub;
             b.hidden = false;
+            mcrAbilityStack(); /* ?b=3563: a showing readout stacks above the banner */
           },
           chip: function (txt) {
             var c = document.getElementById("mcr-evt-chip"); if (!c) return;
@@ -23583,8 +23692,9 @@ window.SB_DEBUG = {
         }
         if (rt.shrine) {
           p = rt.shrine;
-          ring(p.x, p.y, 58, "rgba(125,255,154,.75)");
-          disc(p.x, p.y, 58, "rgba(125,255,154,.14)");
+          var shR = 58 * E.H.u(); /* AUDIT FIX (?b=3563, F3): the ring is drawn at the heal check's own radius — 58u, which is 133 world units in this realm — so the picture never lies about where the healing reaches */
+          ring(p.x, p.y, shR, "rgba(125,255,154,.75)");
+          disc(p.x, p.y, shR, "rgba(125,255,154,.14)");
           sp = w2s(p.x, p.y);
           ctx.fillStyle = "rgba(190,255,205,.95)";
           ctx.fillRect(sp.x - 2, sp.y - 9 * SCALE, 4, 18 * SCALE); ctx.fillRect(sp.x - 9 * SCALE, sp.y - 2, 18 * SCALE, 4);
@@ -23657,6 +23767,13 @@ window.SB_DEBUG = {
         if (!window.__realmOn) { lastT = now; requestAnimationFrame(frame); return; }
         var dt = Math.min(0.05, (now - lastT) / 1000);
         lastT = now;
+        /* ?b=3563: the ability readout's 11s hold burns on this same
+           frame clock — but never while a draft holds the realm (the
+           seat's frozen span), and never while the realm is off */
+        if (mcrAbilityHoldT > 0 && !(S && S.phase === "draft")) {
+          mcrAbilityHoldT -= dt;
+          if (mcrAbilityHoldT <= 0) mcrAbilityExpire();
+        }
         frameTimes.push(now);
         while (frameTimes.length && now - frameTimes[0] > 2000) frameTimes.shift();
         update(dt);
