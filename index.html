@@ -182,7 +182,9 @@
      above the dimension layer (40) so it stays tappable in the
      realm, below the full screens (50) and the pause overlay (60),
      which cover it. The title's erase-save is a small text button
-     under the CONTINUE button. */
+     under the CONTINUE button. ?b=3523 (Jimmy, 2027-01-01): the
+     offer is ONE-USE per spot visit — save once and the button goes
+     away until the next spot (see saveSpotSpentKey). */
   #saveRunBtn { position: absolute; left: 50%; transform: translateX(-50%);
     bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 272px + var(--acq-offset, 0px));
     z-index: 48; display: none; pointer-events: auto;
@@ -10707,6 +10709,16 @@ function eraseSave() { clearSave(); }
 var saveScreenOn = false; /* the save screen's own freeze is up (see openSaveScreen below) */
 var saveClickSwallowUntil = 0; /* ?b=3515: the compat-click echo swallow — ONLY the click path is ever swallowed, and only for 600ms after a TOUCHEND-path save action fired (that window is the echo's whole lifetime; see the listener block). ?b=3507's quarantine sat inside open/closeSaveScreen themselves, so it discarded DELIBERATE taps too: Jimmy's tap-tap (SAVE RUN, then SAVE — the buttons sit ~28px apart on his phone, his finger barely moves) lands ~120-250ms after the open, inside the old 450ms, and both the touchend-fired close and its click were refused — the screen stayed up and nothing was written. probe-3515-hunt H2 reproduced the discard on the 3507 bytes at 428x926. A deliberate tap fires its own touchend and is now always honored; a deliberate click (no touch before it) is honored too — only a click that trails a touchend-fired action inside the window reads as the echo it is. */
 var savePauseStartedAt = 0;
+var saveSpotSpentKey = ""; /* ?b=3523 ONE-USE SAVE SPOTS (Jimmy, 2027-01-01, watching the ?b=3515 film): "U see how it's not going aways.. do u think I we offer a saved spot it will go away?" — confirmed by his tap: save once at a spot, then the button goes away. This holds the key of the spot visit whose one manual save has been spent ("" = nothing spent). A spot visit is keyed by the run and, in the realm, the attempt: newRun bumps runNumber (title START, CONTINUE and the realm jump all pass through it), so a fresh run offers every spot again; a Dungeon 6 death-restart re-enters Level 1 on a new attempt (dimDie -> enterDimension(attempt + 1)) — a new arrival at the spot, so it re-offers too. CANCEL never spends: only a completed SAVE in closeSaveScreen sets this. The PART H auto-save seats are NOT governed by the flag — they write on arrival exactly as before; only the button's offer is one-use. */
+function saveSpotKey() {
+  if (!S) return "";
+  if (isRealm()) { var d = S.dim; return "d6:" + (S.runNumber || 0) + ":" + (d ? (d.attempt || 1) : 1); }
+  return "d3:" + (S.runNumber || 0);
+}
+function saveSpotSpent() {
+  var k = saveSpotKey();
+  return !!k && k === saveSpotSpentKey;
+}
 function writeSave() {
   if (!S) return;
   if (!saveScreenOn && !saveWindowOpen()) return; /* the screen's SAVE choice writes from inside its own freeze, where saveWindowOpen reads false (paused) — the screen IS the window there */
@@ -10761,6 +10773,7 @@ function writeSave() {
 function openSaveScreen() {
   if (saveScreenOn || !S || S.paused || pauseCountingIn) return;
   if (!saveWindowOpen()) return;
+  if (saveSpotSpent()) return; /* ?b=3523: a spent spot does not reopen — the button is gone and there is no path back in for the rest of the visit */
   saveScreenOn = true;
   S.paused = true;
   savePauseStartedAt = Date.now();
@@ -10781,7 +10794,7 @@ function closeSaveScreen(doSave) {
      in-tap audio restart and the deadline shift are best-effort;
      the close itself (unpause, hide, thaw, resume) ALWAYS runs. A
      stuck modal is the worst outcome this screen can produce. */
-  if (doSave) { try { writeSave(); } catch (e) {} } /* writes from inside the freeze (see its guard), toast and all */
+  if (doSave) { try { writeSave(); saveSpotSpentKey = saveSpotKey(); } catch (e) {} } /* writes from inside the freeze (see its guard), toast and all; ?b=3523: a completed SAVE spends the spot — the syncSaveBtn at the end of this close hides the button, and it stays gone for the rest of the visit. If the write itself throws, the spot is NOT spent (no save happened) but the close still completes below. */
   try { restartBankedAudio(); } catch (e) {} /* inside the tap: the banked sound restarts NOW, while the gesture can still unlock it */
   var dur = Date.now() - (savePauseStartedAt || Date.now());
   try { shiftPauseDeadlines(dur); } catch (e) {}
@@ -10819,8 +10832,10 @@ function saveWindowOpen() {
 var _autoSaveKey = "";
 function syncSaveBtn() {
   var b = $("saveRunBtn"); if (!b) return;
-  var show = false;
-  try { show = saveWindowOpen(); } catch (e) { show = false; }
+  var win = false;
+  try { win = saveWindowOpen(); } catch (e) { win = false; }
+  var show = win;
+  if (show) { try { show = !saveSpotSpent(); } catch (e) { show = false; } } /* ?b=3523: a spent spot hides the button for the rest of the visit — the window itself (and its auto-save below) is untouched */
   var want = show ? "block" : "none";
   if (b.style.display !== want) b.style.display = want;
   /* PART H AMENDMENT (Jimmy, 2026-12-31): "Make all save points
@@ -10828,7 +10843,7 @@ function syncSaveBtn() {
      the player reaches it (Dungeon 3 start, Dungeon 6 Level 1);
      the manual SAVE RUN button stays and does the same write on
      demand. One slot, newest wins, exactly as before. */
-  if (show) {
+  if (win) {
     var key = isRealm() ? "d6" : "d3";
     if (_autoSaveKey !== key) { _autoSaveKey = key; writeSave(); }
   } else _autoSaveKey = "";
