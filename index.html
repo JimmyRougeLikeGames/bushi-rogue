@@ -2636,6 +2636,7 @@ function oneShotEls() {
   if (typeof dimConnectElCache !== "undefined") push(dimConnectElCache);
   if (typeof crackCollapseElCache !== "undefined") push(crackCollapseElCache);
   if (typeof crackEls !== "undefined" && crackEls) for (var ci = 0; ci < crackEls.length; ci++) push(crackEls[ci]);
+  if (typeof clashEls !== "undefined" && clashEls) for (var cli = 0; cli < clashEls.length; cli++) push(clashEls[cli]); /* ?b=3507: the boss clashes bank with the rest */
   if (typeof karateEls !== "undefined" && karateEls) for (var ki = 0; ki < karateEls.length; ki++) push(karateEls[ki]);
   if (typeof specSfxCache !== "undefined" && specSfxCache) for (var sn in specSfxCache) { var se = specSfxCache[sn]; if (se && se.el) push(se.el); }
   ["bishaBlastEl", "dimBangEl", "contChime", "contHoly", "birdsEl"].forEach(function (id) { push(document.getElementById(id)); });
@@ -2971,6 +2972,7 @@ function quitToTitle() {
   bedStop(); pauseBedResume = false; /* quit-to-title: the horde bed stops and rewinds — it never plays on the title screen */
   kfStop(); pauseKfResume = false; /* the karate foley layer stops with the bed — never on the title screen */
   crackStop(); /* no boss crack outlives the run either */
+  clashStop(); /* nor a boss clash (?b=3507) */
   growlStop(); pauseGrowlResume = false; /* the growl never plays on the title screen either */
   playMusic("title");
   scheduleAmbient();
@@ -3650,6 +3652,7 @@ function musicMuteSync() {
   kfSync(); /* SOUND OFF silences the karate foley layer too (same territory logic as the bed) */
   if (S && S.muted) growlStop(); /* SOUND OFF silences a growl mid-roar immediately */
   if (S && S.muted) crackStop(); /* SOUND OFF silences a boss bone crack mid-crack too */
+  if (S && S.muted) clashStop(); /* SOUND OFF silences a boss clash mid-ring too (?b=3507) */
   if (S && S.muted) flameBoomStop(); /* SOUND OFF silences the Flame Rush sonic boom too */
   if (S && S.muted) specSfxStopAll(); /* SOUND OFF silences the specials' signature sounds too */
   if (S && S.muted) yourMoveStop(); /* SOUND OFF silences the samurai voice mid-line too */
@@ -4008,6 +4011,82 @@ function crackCollapsePlay() {
 function crackStop() {
   for (var i = 0; i < 6; i++) { if (!crackEls[i]) continue; try { crackEls[i].pause(); crackEls[i].currentTime = 0; } catch (e) {} }
   if (crackCollapseElCache) { try { crackCollapseElCache.pause(); crackCollapseElCache.currentTime = 0; } catch (e) {} }
+}
+
+/* ================= BOSS CLASHES (streamed one-shots: steel on steel) =================
+   Jimmy's order (?b=3507): "more cinematic clash noises against the
+   1-5 bosses." A steel-and-impact layer over the filmed boss fights,
+   beside the bone cracks: three synthesized steel clangs + a ringing
+   deflection (original numpy synthesis) and one processed CC0
+   cinematic impact — pool of five in ~/workspace/boss-clash/ (build
+   script + provenance in its README). Files sit BESIDE the page like
+   the cracks (never inlined), one plain <audio> element each, modeled
+   on the crack system: lazy, random pick with no identical clash
+   twice in a row, and the elements join the pause one-shot registry
+   (oneShotEls) so a clash sounding when a pause lands banks and
+   resumes with the rest. ONE deliberate deviation from the cracks:
+   a media error does NOT burn a file on first sight — it is usually
+   a transient fetch failure (a stale keep-alive socket after an
+   idle gap; rig-proven in diag-clash2: the same element errors with
+   MEDIA_ERR_NETWORK after ~15s idle, then plays clean after one
+   load() retry — the crack elements suffer it identically). The
+   error listener attempts one recovery load; only if the recovery
+   also errors is the file out for the run, and the pick loop skips
+   a recovering element without burning it. SOUND OFF stops them
+   mid-ring (clashStop in musicMuteSync); clashPreload() warms them
+   in newRun.
+   BOSS FIGHTS ONLY — clashPlay refuses without a live boss, so the
+   horde, Dungeon 6 and the clay realm can never hear one. TRIGGERS:
+   his landed hits (damageBoss, beside the crack — the montage cuts
+   and SWORD FLURRY ride the same funnel), the boss's landed hits
+   (landHit / the hesitation hit / Chain Lightning through a block),
+   shield catches against the boss (resolveCatch, beside SFX.clang —
+   the ringing deflection's home), the boss's technique launches
+   (bossAnswer, beside the attack crack — his big swings), and the
+   SMASH-class beats at full weight: the boss combo montage launch
+   and a landed SWORD FLURRY. Volumes sit UNDER the cracks and the
+   boss music ("Swordsman under the Moon" stays on top) except the
+   crit weight, which punches through. Rate floors keep fast
+   sequences from rattling into mush. clashPlays counts plays
+   (SB_DEBUG.clashes). Jimmy's ears are the verdict, as always. */
+var CLASH_VOL = { hit: 0.5, bosshit: 0.5, block: 0.55, swing: 0.45, crit: 0.78 };
+var CLASH_FILES = ["boss-clash-1.mp3", "boss-clash-2.mp3", "boss-clash-3.mp3", "boss-clash-4.mp3", "boss-clash-5.mp3"];
+var clashEls = [null, null, null, null, null], clashFailed = [false, false, false, false, false], clashRecovering = [false, false, false, false, false];
+var clashLast = -1, clashPlays = 0, clashLastPlayAt = 0, clashLastKind = "";
+function clashElFn(i) {
+  if (!clashEls[i]) {
+    var el = new Audio(); el.src = CLASH_FILES[i]; el.loop = false; el.preload = "auto"; el.volume = 0.5;
+    el.addEventListener("error", function () {
+      if (clashRecovering[i]) { clashRecovering[i] = false; clashFailed[i] = true; return; } /* the recovery load errored too — the file is out for this run */
+      clashRecovering[i] = true;
+      try { el.load(); } catch (e) { clashRecovering[i] = false; clashFailed[i] = true; }
+    });
+    el.addEventListener("canplay", function () { clashRecovering[i] = false; }); /* recovered: the next error earns a fresh retry */
+    clashEls[i] = el;
+  }
+  return clashEls[i];
+}
+function clashPreload() {
+  for (var i = 0; i < 5; i++) { try { var el = clashElFn(i); if (el.load) el.load(); } catch (e) {} }
+}
+function clashPlay(kind) {
+  if (!S || S.muted || S.paused) return false;
+  if (!S.boss) return false; /* boss fights only — the layer's whole charter */
+  var now = Date.now();
+  var floor = (kind === "hit" || kind === "bosshit") ? 170 : 100;
+  if (now - clashLastPlayAt < floor) return false;
+  var ok = [];
+  for (var i = 0; i < 5; i++) { var el = clashElFn(i); if (clashFailed[i] || clashRecovering[i] || el.error || el.networkState === 3) continue; /* skip without burning — the error listener owns recovery and burning */ if (i !== clashLast) ok.push(i); }
+  if (!ok.length) return false;
+  var idx = ok[Math.floor(Math.random() * ok.length)], el2 = clashEls[idx];
+  try { el2.pause(); el2.currentTime = 0; } catch (e) {}
+  el2.volume = CLASH_VOL[kind] || 0.5;
+  clashPlays++; clashLastPlayAt = now; clashLastKind = kind; clashLast = idx;
+  try { var p = el2.play(); if (p && p.catch) p.catch(function (err) { if (err && err.name === "AbortError") return; clashFailed[idx] = true; }); } catch (e) { clashFailed[idx] = true; }
+  return true;
+}
+function clashStop() {
+  for (var i = 0; i < 5; i++) { if (!clashEls[i]) continue; try { clashEls[i].pause(); clashEls[i].currentTime = 0; } catch (e) {} }
 }
 
 /* ================= FLAME RUSH SONIC BOOM (streamed one-shot: the solo's rush beat) =================
@@ -6109,6 +6188,7 @@ function fireHesitationHit() {
   damagePlayer(dmg, { noHurt: true });
   if (inBoss) bossHitPulse(); /* the boss's hesitation hit lands like his strikes: vignette + heavy shake */
   if (inBoss) crackPlay("bosshit"); /* his body cracks on the hesitation landing too */
+  if (inBoss) clashPlay("bosshit"); /* and the landing clashes (?b=3507) */
   playSam(CLIPS.hurt, { ms: 1100 }).then(inBoss ? hideSam : samIdleShow);
   if (S.hp <= 0) S.pickArmed = false;
   checkDeath();
@@ -6693,6 +6773,7 @@ function startBossComboCut(mv, startSec) {
 }
 function runBossComboMontage() {
   bossComboMontageActive = true;
+  clashPlay("crit"); /* the montage launch is the fight's SMASH-class beat — the clash layer's heavy weight opens it (?b=3507) */
   moveFilmActive = true; /* the montage owns the back layer like a move film: strikes/hurts route to the center layer while it plays */
   hideSam(); /* the duel films carry both fighters, as with a pressed move */
   var st = S; /* the run state this montage belongs to */
@@ -6767,6 +6848,7 @@ function runBossComboMontage() {
          applied directly (see the section head) and printed as it lands */
       bossObj.hp -= dmg;
       crackPlay("hit"); /* every combo cut cracks his body too — it is a solid landed hit */
+      clashPlay("hit"); /* and clashes — the montage cuts land steel-first (?b=3507) */
       bossMidGrowlCheck(); /* combo cuts can cross the half line as well */
       if (cut.id !== "kick") SFX.connect(1); /* cut connect at its swing (kick cut: karate above) */
       total += dmg;
@@ -6800,6 +6882,7 @@ function damageBoss(amount, opts) {
   }
   b.hp -= dmg;
   crackPlay("hit"); /* EVERY landed hit cracks his body now (Jimmy: more violent noise in boss fights) — blocked/decoy swings returned above, so only solid hits reach this line; crackPlay's 300ms floor keeps combos from rattling */
+  clashPlay("hit"); /* and steel answers the landing (?b=3507) — every solid hit on the boss clashes */
   bossMidGrowlCheck(); /* crossing half health earns a growl (once per boss) */
   bossHitReaction(b.kind); /* the landed hit bursts in HIS kind over the neutral film */
   /* stolen passive procs on a landed hit */
@@ -7959,6 +8042,7 @@ async function doPlayerMove(mv, isSecond, t, missed) {
     var dmg = mv.bossDmg + abLvl("heavy") * 4 + (mv.id === "slash" ? abLvl("bane") * 8 : 0);
     var dealt = damageBoss(dmg);
     if (dealt > 0) { centerMsg(dealt + " DAMAGE", 900); bladeConnect(mv, 1, flip, karateClaim); }
+    if (mv.id === "flurry" && dealt > 0) clashPlay("crit"); /* SWORD FLURRY lands as a SMASH-class beat — the heavy clash answers the barrage (?b=3507) */
     /* FLAME RUSH is a fireable ACTIVE now (Jimmy's guarantee law): the
        old first-move-hits-twice passive is gone \u2014 its two hits ride
        the fired card in doStolenActive. */
@@ -8531,6 +8615,7 @@ function defenseRoll(opts) {
       if (defenseCancel === myInterrupt) defenseCancel = null;
       defenseTurnBound = false;
       SFX.clang(!!S.boss && !opts.hordeStrike);
+      if (S.boss && !opts.hordeStrike) clashPlay("block"); /* a boss catch rings steel on steel too (?b=3507) — the deflection layer under the synth clang */
       S.blocks++; addScore(5);
       var heal = abLvl("blocksurge") * 2;
       if (heal > 0) S.hp = Math.min(S.maxHp, S.hp + heal);
@@ -8568,7 +8653,7 @@ function defenseRoll(opts) {
           else killZombies(1, true);
           updateHUD();
         }
-        if (opts.chain) { damagePlayer(6, { chainThrough: true }); crackPlay("bosshit"); /* the chain leaking through the block still lands from his big body — it cracks */ centerMsg("CHAIN LIGHTNING \u2014 6 THROUGH", 1100, "#7fb2ff"); if (checkDeath()) { done("dead"); return; } }
+        if (opts.chain) { damagePlayer(6, { chainThrough: true }); crackPlay("bosshit"); clashPlay("bosshit"); /* the chain leaking through the block still lands from his big body — it cracks, and it clashes (?b=3507) */ centerMsg("CHAIN LIGHTNING \u2014 6 THROUGH", 1100, "#7fb2ff"); if (checkDeath()) { done("dead"); return; } }
         done("blocked");
       }
       playBlockClip().then(afterBlockFilm, afterBlockFilm);
@@ -8710,6 +8795,7 @@ async function landHit(opts) {
   damagePlayer(opts.dmg, { noHurt: true });
   if (S.boss) bossHitPulse(); /* a landed BOSS strike: dark vignette pulse + heavy film shake — boss fights only */
   if (S.boss) crackPlay("bosshit"); /* and his heavy body cracks as the blow lands on the samurai (Jimmy: more violent noise) */
+  if (S.boss) clashPlay("bosshit"); /* and the blow lands with a clash (?b=3507) */
   /* CHAPTER 1 THEMES: a landed ZOMBIE hit carries its dungeon's sting
      (themeStingOnLand — shared with the layered window-expiry landing
      in defenseRoll, the one horde landing that bypasses this funnel) */
@@ -10175,6 +10261,7 @@ async function bossAnswer(t) {
   bossKindBurst(techKind, tech); /* the technique's effect bursts over the boss as it fires */
   growlPlay(); /* every technique the boss fires growls */
   crackPlay("attack"); /* and his body cracks as he launches it — joints and bandages under the strain */
+  clashPlay("swing"); /* and his big swing cuts the air with steel (?b=3507) */
   switch (tech) {
     case "Venom Spit": clip = CLIPS.duelVenom; opts.after = function () { S.poisonRounds = 1; }; break;
     case "Toxic Fog": opts.after = function () { S.toxicRounds = 3; }; break;
@@ -10618,6 +10705,7 @@ function clearSave() {
 }
 function eraseSave() { clearSave(); }
 var saveScreenOn = false; /* the save screen's own freeze is up (see openSaveScreen below) */
+var saveUiGuardUntil = 0; /* ?b=3507: the compat-click quarantine — a tap that opens or closes the save screen echoes a synthesized click a beat later, and the buttons sit ~13px apart with overlapping boxes, so the echo can land on the OTHER button (open-then-instant-save, or close-then-instant-reopen; rig-proven in diag-3507). For 450ms after any open/close, further activations are ignored: a deliberate tap always lands outside that window, an echo never does. */
 var savePauseStartedAt = 0;
 function writeSave() {
   if (!S) return;
@@ -10672,8 +10760,10 @@ function writeSave() {
    writeSave() directly, exactly as before. */
 function openSaveScreen() {
   if (saveScreenOn || !S || S.paused || pauseCountingIn) return;
+  if (Date.now() < saveUiGuardUntil) return; /* ?b=3507: a closing tap's echo must not reopen the screen it just closed */
   if (!saveWindowOpen()) return;
   saveScreenOn = true;
+  saveUiGuardUntil = Date.now() + 450; /* ?b=3507: the opening tap's own click echo lands inside this window and dies here */
   S.paused = true;
   savePauseStartedAt = Date.now();
   _pFreezeTimers();
@@ -10687,21 +10777,29 @@ function openSaveScreen() {
 }
 function closeSaveScreen(doSave) {
   if (!saveScreenOn || !S) return;
-  if (doSave) writeSave(); /* writes from inside the freeze (see its guard), toast and all */
-  restartBankedAudio(); /* inside the tap: the banked sound restarts NOW, while the gesture can still unlock it */
+  if (Date.now() < saveUiGuardUntil) return; /* ?b=3507: the opening tap's echo must not instantly save/cancel the screen it just opened */
+  /* ?b=3507 teardown hardening (Jimmy's phone: the save screen
+     stayed up): every step that can throw is individually guarded,
+     so nothing upstream can strand the screen — the write, the
+     in-tap audio restart and the deadline shift are best-effort;
+     the close itself (unpause, hide, thaw, resume) ALWAYS runs. A
+     stuck modal is the worst outcome this screen can produce. */
+  if (doSave) { try { writeSave(); } catch (e) {} } /* writes from inside the freeze (see its guard), toast and all */
+  try { restartBankedAudio(); } catch (e) {} /* inside the tap: the banked sound restarts NOW, while the gesture can still unlock it */
   var dur = Date.now() - (savePauseStartedAt || Date.now());
-  shiftPauseDeadlines(dur);
+  try { shiftPauseDeadlines(dur); } catch (e) {}
   S.paused = false;
   savePauseStartedAt = 0;
   saveScreenOn = false;
   $("saveScreen").style.display = "none";
   $("stage").classList.remove("paused");
-  _pThawTimers();
-  resumeBankedMedia();
+  try { _pThawTimers(); } catch (e) {}
+  try { resumeBankedMedia(); } catch (e) {}
+  saveUiGuardUntil = Date.now() + 450; /* ?b=3507: the closing tap's echo lands on SAVE RUN (the boxes overlap) — it must not reopen what it just closed */
   dimLastTs = 0; /* the dimension clock restarts clean: no dt debt from the freeze */
   _autoSaveKey = isRealm() ? "d6" : "d3"; /* the save point's automatic write already happened when the window opened — the screen's freeze must not let the 250ms sync re-fire it on close (a CANCEL would otherwise write anyway) */
-  syncSaveBtn();
-  updatePauseBtn();
+  try { syncSaveBtn(); } catch (e) {}
+  try { updatePauseBtn(); } catch (e) {}
 }
 /* the two save windows, and nothing else: Dungeon 3 horde play with
    no boss live (the boss door closes it — startBoss flips the phase
@@ -10878,6 +10976,7 @@ function newRun(fromDeath) {
   bedStop(); bedFailed = false; bedRetrySpent = false; pauseBedResume = false; /* a fresh run never inherits the bed's state: stopped, rewound, and its one failure retry is fresh again */
   kfStop(); kfFailed = false; kfRetrySpent = false; pauseKfResume = false; /* the karate foley layer resets on the same terms */
   crackStop(); /* nor a boss crack */
+  clashStop(); /* nor a boss clash (?b=3507) */
   growlStop(); pauseGrowlResume = false; /* a fresh run never inherits a growl either */
   /* tear down any dimension state so a new run always starts in the realm */
   if (dimRaf) { cancelAnimationFrame(dimRaf); dimRaf = 0; }
@@ -10920,6 +11019,7 @@ function newRun(fromDeath) {
   karatePreload(); /* karate clips warm at run start too */
   risePreload(); /* the boss ground-rise clip warms at run start too, so the first entrance cracks instantly */
   crackPreload(); /* the boss bone cracks warm at run start too, so the first entrance cracks without a fetch hitch */
+  clashPreload(); /* the boss clashes warm at run start too (?b=3507) */
   flameBoomPreload(); /* the Flame Rush sonic boom warms at run start too */
   specSfxPreload(); /* the six signature special sounds warm at run start too */
   blurActive = false; /* a fresh run never inherits an open window's blur state — the next setFilm/setSam deal originals */
@@ -11729,7 +11829,7 @@ function claySeatOff() { document.body.classList.remove("claySeat"); }
 function hideFilmedSeat() {
   _pClearAllTimers();
   cancelBossCombo();
-  bedStop(); kfStop(); crackStop(); growlStop();
+  bedStop(); kfStop(); crackStop(); clashStop(); growlStop();
   hideSoloScreen();
   hideBlurTransition();
   tentFxHide();
@@ -14823,6 +14923,32 @@ var pendingNG = false, pendingTent = false, pendingBisha = null, pendingBishaAt 
 $("saveRunBtn").addEventListener("click", function () { openSaveScreen(); }); /* the button opens the save screen now (Jimmy, 2027-01-01) — the write itself happens on the screen's SAVE */
 $("saveDoBtn").addEventListener("click", function () { closeSaveScreen(true); });
 $("saveCancelBtn").addEventListener("click", function () { closeSaveScreen(false); });
+/* SAVE FLOW TAP HARDENING (?b=3507 — Jimmy's phone: "Save game
+   stays on screen"): the three save buttons ALSO fire on touchend,
+   armed by a touchstart on the same button, so the open / save /
+   cancel lands even if a viewer's synthetic click is eaten (the
+   zoom-kill suppressor's save-screen exemption above is the other
+   half of the fix; the block shield carries the same class of
+   hardening). The click bindings stay as the parallel path —
+   openSaveScreen's and closeSaveScreen's own guards make the
+   second arrival a no-op, so one tap can never open, save, or
+   close twice. */
+(function () {
+  function armOnTouch(btn, fn) {
+    if (!btn) return;
+    var armed = false;
+    btn.addEventListener("touchstart", function () { armed = true; }, { passive: true });
+    btn.addEventListener("touchcancel", function () { armed = false; }, { passive: true });
+    btn.addEventListener("touchend", function () {
+      if (!armed) return;
+      armed = false;
+      fn();
+    }, { passive: true });
+  }
+  armOnTouch($("saveRunBtn"), function () { openSaveScreen(); });
+  armOnTouch($("saveDoBtn"), function () { closeSaveScreen(true); });
+  armOnTouch($("saveCancelBtn"), function () { closeSaveScreen(false); });
+})();
 $("continueBtn").addEventListener("click", function () { continueRun(); });
 $("eraseSaveBtn").addEventListener("click", function () { eraseSave(); });
 $("againBtn").addEventListener("click", function () { ac(); newRun(true); });
@@ -14844,7 +14970,25 @@ document.addEventListener("touchend", function (e) {
   var tch = (e.changedTouches && e.changedTouches[0]) || null;
   if (!tch) return;
   var nowTE = Date.now();
-  if (nowTE - lastTouchEndAt < 320 && Math.abs(tch.clientX - lastTouchEndX) <= 24 && Math.abs(tch.clientY - lastTouchEndY) <= 24) e.preventDefault();
+  /* SAVE SCREEN EXEMPTION (?b=3507 — Jimmy's phone: "Save game stays
+     on screen please close out once game saved is press"): the gold
+     SAVE RUN button and the save screen's SAVE button sit on the
+     SAME center column (measured Δx = 0) and, across the band of
+     viewport heights around his phone's — the bottom safe-area
+     inset lifts the gold button closer still — their centers land
+     INSIDE this suppressor's 24px radius. His natural tap-tap
+     (SAVE RUN, then SAVE a beat later) therefore read as a
+     double-tap: the SAVE tap's touchend was swallowed here, WebKit
+     never synthesized its click, and the screen never closed —
+     rig-reproduced with real touch events (touchend defaultPrevented,
+     zero clicks on the button). The save screen's own two buttons
+     are exempt: their taps have a job to do, the game is paused
+     behind the modal, and a follow-up tap after the close compares
+     against this touchend as usual (the timestamps below still
+     update), so the zoom guard keeps its chain. Gameplay seats are
+     untouched — they read pointerdown and were never eaten. */
+  var onSaveBtn = !!(e.target && e.target.closest && e.target.closest("#saveDoBtn, #saveCancelBtn"));
+  if (!onSaveBtn && nowTE - lastTouchEndAt < 320 && Math.abs(tch.clientX - lastTouchEndX) <= 24 && Math.abs(tch.clientY - lastTouchEndY) <= 24) e.preventDefault();
   lastTouchEndAt = nowTE; lastTouchEndX = tch.clientX; lastTouchEndY = tch.clientY;
 }, { passive: false });
 document.addEventListener("gesturechange", function (e) { e.preventDefault(); });
@@ -15723,6 +15867,7 @@ window.SB_DEBUG = {
   swap: function () { return { armed: swapArmedKey, loaded: S ? (S.stolenLoaded || []).slice() : [] }; },
   karate: function () { var f = []; for (var i = 0; i < 4; i++) if (karateFailed[i]) f.push(KARATE_FILES[i]); return { plays: SFXC.karate, last: karateLast, failed: f }; },
   cracks: function () { var f = []; for (var i = 0; i < 6; i++) if (crackFailed[i]) f.push(CRACK_FILES[i]); return { plays: crackPlays, last: crackLast >= 0 ? CRACK_FILES[crackLast] : null, lastKind: crackLastKind, failed: f, collapsePlays: crackCollapsePlays, collapseFailed: crackCollapseFailed }; },
+  clashes: function () { var f = []; for (var i = 0; i < 5; i++) if (clashFailed[i]) f.push(CLASH_FILES[i]); return { plays: clashPlays, last: clashLast >= 0 ? CLASH_FILES[clashLast] : null, lastKind: clashLastKind, failed: f }; },
   karateBed: function () { var el = kfElCache; return { exists: !!el, src: el ? (el.getAttribute("src") || el.src || "") : null, loop: el ? !!el.loop : false, paused: el ? !!el.paused : true, currentTime: el ? (el.currentTime || 0) : 0, volume: el ? el.volume : KF_VOL, shouldPlay: kfShouldPlay(), failed: kfFailed }; },
   flameBoom: function () { var el = flameBoomElCache; return { plays: flameBoomPlays, failed: flameBoomFailed, exists: !!el, paused: el ? !!el.paused : true, currentTime: el ? (el.currentTime || 0) : -1, src: el ? (el.getAttribute("src") || el.src || "") : "flame-boom.mp3" }; },
   specSfx: function () { var out = {}; for (var name in SPEC_SFX_FILES) { var e = specSfxCache[name]; out[name] = e ? { plays: e.plays, failed: e.failed, paused: !!e.el.paused, currentTime: e.el.currentTime || 0, src: SPEC_SFX_FILES[name] } : { plays: 0, failed: false, paused: true, currentTime: 0, src: SPEC_SFX_FILES[name] }; } return out; },
