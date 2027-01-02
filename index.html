@@ -2846,7 +2846,7 @@ function armAudioRescue() {
 }
 window.__SB_ARM_RESCUE = armAudioRescue; /* the finale modules (chase track, clay realm A2) arm the same rescue when their own play() is rejected */
 function resumeGame() {
-  if (!S || !S.paused || pauseCountingIn) return;
+  if (!S || !S.paused || pauseCountingIn || saveScreenOn) return; /* ?b=3515: while the save screen owns the freeze the gold pause's resume has no work — its overlay can't be up then (pauseGame is blocked by the same S.paused), but a stray call must never unpause behind the save screen (probe-3515-hunt H6b) */
   restartBankedAudio(); /* inside the RESUME tap: restart the banked sound NOW, while the gesture can still unlock it */
   pauseCountingIn = true;
   var ep = ++pauseEpoch;
@@ -10705,7 +10705,7 @@ function clearSave() {
 }
 function eraseSave() { clearSave(); }
 var saveScreenOn = false; /* the save screen's own freeze is up (see openSaveScreen below) */
-var saveUiGuardUntil = 0; /* ?b=3507: the compat-click quarantine — a tap that opens or closes the save screen echoes a synthesized click a beat later, and the buttons sit ~13px apart with overlapping boxes, so the echo can land on the OTHER button (open-then-instant-save, or close-then-instant-reopen; rig-proven in diag-3507). For 450ms after any open/close, further activations are ignored: a deliberate tap always lands outside that window, an echo never does. */
+var saveClickSwallowUntil = 0; /* ?b=3515: the compat-click echo swallow — ONLY the click path is ever swallowed, and only for 600ms after a TOUCHEND-path save action fired (that window is the echo's whole lifetime; see the listener block). ?b=3507's quarantine sat inside open/closeSaveScreen themselves, so it discarded DELIBERATE taps too: Jimmy's tap-tap (SAVE RUN, then SAVE — the buttons sit ~28px apart on his phone, his finger barely moves) lands ~120-250ms after the open, inside the old 450ms, and both the touchend-fired close and its click were refused — the screen stayed up and nothing was written. probe-3515-hunt H2 reproduced the discard on the 3507 bytes at 428x926. A deliberate tap fires its own touchend and is now always honored; a deliberate click (no touch before it) is honored too — only a click that trails a touchend-fired action inside the window reads as the echo it is. */
 var savePauseStartedAt = 0;
 function writeSave() {
   if (!S) return;
@@ -10760,10 +10760,8 @@ function writeSave() {
    writeSave() directly, exactly as before. */
 function openSaveScreen() {
   if (saveScreenOn || !S || S.paused || pauseCountingIn) return;
-  if (Date.now() < saveUiGuardUntil) return; /* ?b=3507: a closing tap's echo must not reopen the screen it just closed */
   if (!saveWindowOpen()) return;
   saveScreenOn = true;
-  saveUiGuardUntil = Date.now() + 450; /* ?b=3507: the opening tap's own click echo lands inside this window and dies here */
   S.paused = true;
   savePauseStartedAt = Date.now();
   _pFreezeTimers();
@@ -10777,7 +10775,6 @@ function openSaveScreen() {
 }
 function closeSaveScreen(doSave) {
   if (!saveScreenOn || !S) return;
-  if (Date.now() < saveUiGuardUntil) return; /* ?b=3507: the opening tap's echo must not instantly save/cancel the screen it just opened */
   /* ?b=3507 teardown hardening (Jimmy's phone: the save screen
      stayed up): every step that can throw is individually guarded,
      so nothing upstream can strand the screen — the write, the
@@ -10795,7 +10792,6 @@ function closeSaveScreen(doSave) {
   $("stage").classList.remove("paused");
   try { _pThawTimers(); } catch (e) {}
   try { resumeBankedMedia(); } catch (e) {}
-  saveUiGuardUntil = Date.now() + 450; /* ?b=3507: the closing tap's echo lands on SAVE RUN (the boxes overlap) — it must not reopen what it just closed */
   dimLastTs = 0; /* the dimension clock restarts clean: no dt debt from the freeze */
   _autoSaveKey = isRealm() ? "d6" : "d3"; /* the save point's automatic write already happened when the window opened — the screen's freeze must not let the 250ms sync re-fire it on close (a CANCEL would otherwise write anyway) */
   try { syncSaveBtn(); } catch (e) {}
@@ -14920,19 +14916,24 @@ $("pauseQuitBtn").addEventListener("click", function () { quitToTitle(); });
 document.addEventListener("visibilitychange", function () { if (document.hidden) pauseGame(); });
 $("startBtn").addEventListener("click", function () { ac(); newRun(false); });
 var pendingNG = false, pendingTent = false, pendingBisha = null, pendingBishaAt = 0;
-$("saveRunBtn").addEventListener("click", function () { openSaveScreen(); }); /* the button opens the save screen now (Jimmy, 2027-01-01) — the write itself happens on the screen's SAVE */
-$("saveDoBtn").addEventListener("click", function () { closeSaveScreen(true); });
-$("saveCancelBtn").addEventListener("click", function () { closeSaveScreen(false); });
-/* SAVE FLOW TAP HARDENING (?b=3507 — Jimmy's phone: "Save game
-   stays on screen"): the three save buttons ALSO fire on touchend,
-   armed by a touchstart on the same button, so the open / save /
-   cancel lands even if a viewer's synthetic click is eaten (the
-   zoom-kill suppressor's save-screen exemption above is the other
-   half of the fix; the block shield carries the same class of
+$("saveRunBtn").addEventListener("click", function () { if (Date.now() < saveClickSwallowUntil) return; openSaveScreen(); }); /* the button opens the save screen now (Jimmy, 2027-01-01) — the write itself happens on the screen's SAVE; ?b=3515: a click trailing a touchend-fired save action inside the swallow window is that tap's echo, not a second activation */
+$("saveDoBtn").addEventListener("click", function () { if (Date.now() < saveClickSwallowUntil) return; closeSaveScreen(true); });
+$("saveCancelBtn").addEventListener("click", function () { if (Date.now() < saveClickSwallowUntil) return; closeSaveScreen(false); });
+/* SAVE FLOW TAP HARDENING (?b=3507, re-scoped ?b=3515 — Jimmy's
+   phone: "Save game stays on screen"): the three save buttons ALSO
+   fire on touchend, armed by a touchstart on the same button, so the
+   open / save / cancel lands even if a viewer's synthetic click is
+   eaten (the zoom-kill suppressor's save-screen exemption is the
+   other half of that fix; the block shield carries the same class of
    hardening). The click bindings stay as the parallel path —
-   openSaveScreen's and closeSaveScreen's own guards make the
-   second arrival a no-op, so one tap can never open, save, or
-   close twice. */
+   openSaveScreen's and closeSaveScreen's own guards make the second
+   arrival a no-op, so one tap can never open, save, or close twice.
+   ?b=3515: the echo discipline moved OUT of open/closeSaveScreen
+   (where ?b=3507's 450ms quarantine also discarded deliberate fast
+   taps — probe-3515-hunt H2) and into the click handlers alone: a
+   touchend-fired action stamps saveClickSwallowUntil, and only a
+   CLICK landing inside that window is ignored. Echoes are clicks;
+   deliberate taps carry their own touchend and always land. */
 (function () {
   function armOnTouch(btn, fn) {
     if (!btn) return;
@@ -14942,6 +14943,7 @@ $("saveCancelBtn").addEventListener("click", function () { closeSaveScreen(false
     btn.addEventListener("touchend", function () {
       if (!armed) return;
       armed = false;
+      saveClickSwallowUntil = Date.now() + 600; /* this tap's compat-click echo — whichever save button it lands on — is not a second activation */
       fn();
     }, { passive: true });
   }
