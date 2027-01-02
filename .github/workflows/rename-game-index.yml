@@ -1,0 +1,20 @@
+name: Rename game-index to index
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  rename:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rename game-index.html to index.html
+        run: |
+          git mv -f game-index.html index.html
+          git config user.name "JimmyRougeLikeGames"
+          git config user.email "jimmyrougelikegames@gmail.com"
+          git commit -m "b=3547 top-down hero in top-down mode"
+          git push
